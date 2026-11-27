@@ -3027,11 +3027,9 @@ class ShakerMaker:
                   h5_database_name=None,
                   # Stage 0 (inter)
                   delta_v_rec=1e-5,
-                  delta_v_src=1e-5,
-                  dh_grid=0.04,
                   order=3,
-                  # Etapa 2: tensor grid, iterative (scheme='tensor')
-                  scheme='grid',
+                  # Tensor grid, iterative
+                  scheme='tensor',
                   src_levels='exact',
                   freq_cut=None,
                   dz_src0=0.32,
@@ -3068,25 +3066,19 @@ class ShakerMaker:
                   verbose=False,
                   debugMPI=False,
                   showProgress=True):
-        """Pipeline with Green's functions interpolated in distance instead of reused.
+        """Pipeline with Green's functions interpolated in distance and source depth.
 
         Same use as run_nearest (``stage`` 0, 1, 2 or 'all', one database per
-        station set), different Stage 0 and Stage 2 (shakermaker/run_inter.py):
+        station set), different Stage 0, Stage 1 and Stage 2
+        (shakermaker/run_inter_tensor.py). ``scheme`` accepts only 'tensor'; any
+        other value raises ValueError.
 
-        - receiver depth exact (``delta_v_rec``, km, default 1 cm);
-        - source depth grouped by source only (``delta_v_src``, km): every source
-          uses one depth level for all receivers, so the two layers of a DRM box
-          see the same source;
-        - for every pair of depths, Green's functions on a regular grid of
-          horizontal distances (multiples of ``dh_grid``, km), all with the
-          wavenumber step of the largest distance of that pair of depths;
-        - every pair mixes the grid nodes around its distance in reduced time:
-          ``order`` 3 = 4-point Lagrange (cubic), 1 = linear; it is placed at its
-          own first arrival, fraction of a sample included.
+        Receiver depth is exact (``delta_v_rec``, km, default 1 cm) and every pair
+        mixes the grid nodes around its distance in reduced time: ``order`` 3 =
+        4-point Lagrange (cubic), 1 = linear; it is placed at its own first arrival,
+        fraction of a sample included.
 
-        Stage 1 is compute_gf on the grid nodes. run_nearest is unchanged.
-
-        ``scheme='tensor'`` (shakermaker/run_inter_tensor.py): the source depth is
+                The source depth is
         interpolated too, on a tensor grid of source-depth levels x distances per
         receiver depth, refined iteratively (start ``dz_src0`` x ``dh0``; a cell is
         accepted when its midpoint is predicted within ``eps_v`` in value and, in
@@ -3102,10 +3094,8 @@ class ShakerMaker:
         ``freq_cut`` (Hz): the FK core stops at 1.4 * freq_cut with a cosine taper
         from freq_cut (frequencies below it are the same operations as without the
         cut); None = up to Nyquist. Recommended: 1.25 times the band of interest.
-        The default ``delta_v_src`` is exact (1e-5 km): 200 m is only usable below
-        ~3 Hz.
 
-        ``decimate`` (tensor scheme, with ``freq_cut``): the database keeps one sample
+        ``decimate`` (with ``freq_cut``): the database keeps one sample
         every q dt (nothing is left above 1.4 * freq_cut) and Stage 2 rebuilds the dt
         samples; the output dt does not change. ``store`` default 'zfp20'.
         ``dh0`` (km): initial node spacing of the bisection; None (default) = 2 * ``dh_min``.
@@ -3123,59 +3113,34 @@ class ShakerMaker:
         default, 0.01, moves the top 10 m of a box onto the free surface). The
         crust's own value is restored at the end, so run_nearest is unchanged.
         """
-        from shakermaker import run_inter as _ri
+        if scheme != 'tensor':
+            raise ValueError(f"run_inter: scheme={scheme!r} is not available; only scheme='tensor' remains")
         if h5_database_name is None:
             raise ValueError("run_inter needs h5_database_name")
         _NODE_MONITOR.start()
-        core_kw = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
-                       pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc, verbose=verbose, debugMPI=debugMPI,
-                       showProgress=showProgress)
         crust = self._crust
         own_tol = crust.__dict__.get("depth_tol")
         crust.depth_tol = depth_tol
         try:
             t_all = perf_counter()
-            if scheme == 'tensor':
-                from shakermaker import run_inter_tensor as _rt
-                if dh0 is None:
-                    dh0 = 2.0 * dh_min
-                fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
-                          pmin=pmin, pmax=pmax, dk=dk, kc=kc, freq_cut=float(freq_cut or 0.0))
-                if stage in (0, 1, 'all'):
-                    t_s = perf_counter()
-                    st = _rt.stage01_tensor(self, h5_database_name, fk, tmax, delta_v_rec=delta_v_rec,
-                                            dz_src0=dz_src0, dh0=dh0, dz_src_min=dz_src_min, dh_min=dh_min,
-                                            eps_v=eps_v, eps_s=eps_s, f_err=f_err, order=order, store=store,
-                                            src_levels=src_levels, decimate=decimate, eps_bands=eps_bands,
-                                        showProgress=showProgress)
-                    _perf_dump('stage01_tensor', {}, perf_counter() - t_s)
-                if stage in (2, 'all'):
-                    _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
-                                      writer=writer, writer_mode=writer_mode, showProgress=showProgress)
-                if rank == 0 and showProgress:
-                    print(f"run_inter (tensor) stage={stage}: {perf_counter() - t_all:.1f} s", flush=True)
-                return
-            if stage in (0, 'all'):
+            from shakermaker import run_inter_tensor as _rt
+            if dh0 is None:
+                dh0 = 2.0 * dh_min
+            fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
+                      pmin=pmin, pmax=pmax, dk=dk, kc=kc, freq_cut=float(freq_cut or 0.0))
+            if stage in (0, 1, 'all'):
                 t_s = perf_counter()
-                _ri.stage0_inter(self, h5_database_name, delta_v_rec=delta_v_rec, delta_v_src=delta_v_src,
-                                 dh_grid=dh_grid, order=order, showProgress=showProgress)
-                _perf_dump('stage0_inter', {}, perf_counter() - t_s)
-            if stage in (1, 'all'):
-                old_fc = os.environ.get("SM_FREQ_CUT")
-                if freq_cut:
-                    os.environ["SM_FREQ_CUT"] = str(float(freq_cut))
-                try:
-                    _ri.stage1_inter(self, h5_database_name, **core_kw)
-                finally:
-                    if old_fc is None:
-                        os.environ.pop("SM_FREQ_CUT", None)
-                    else:
-                        os.environ["SM_FREQ_CUT"] = old_fc
+                _rt.stage01_tensor(self, h5_database_name, fk, tmax, delta_v_rec=delta_v_rec,
+                                        dz_src0=dz_src0, dh0=dh0, dz_src_min=dz_src_min, dh_min=dh_min,
+                                        eps_v=eps_v, eps_s=eps_s, f_err=f_err, order=order, store=store,
+                                        src_levels=src_levels, decimate=decimate, eps_bands=eps_bands,
+                                        showProgress=showProgress)
+                _perf_dump('stage01_tensor', {}, perf_counter() - t_s)
             if stage in (2, 'all'):
-                _ri.stage2_inter(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
-                                 writer=writer, writer_mode=writer_mode, showProgress=showProgress)
+                _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
+                                  writer=writer, writer_mode=writer_mode, showProgress=showProgress)
             if rank == 0 and showProgress:
-                print(f"run_inter stage={stage}: {perf_counter() - t_all:.1f} s", flush=True)
+                print(f"run_inter (tensor) stage={stage}: {perf_counter() - t_all:.1f} s", flush=True)
         finally:
             if own_tol is None:
                 del crust.depth_tol
