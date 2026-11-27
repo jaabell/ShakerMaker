@@ -15,7 +15,7 @@
 set -euo pipefail
 
 [ $# -eq 2 ] || { echo "usage: $0 <worktree> <venv>" >&2; exit 2; }
-WT=$1; VENV=$2
+WT=$(realpath -m "$1"); VENV=$(realpath -m "$2")
 PY=${PY:-$HOME/.local/share/mise/installs/python/3.10.12/bin/python}
 HERE=$(dirname "${BASH_SOURCE[0]}")
 MAIN=${MAIN:-$(dirname "$(cd "$HERE" && git rev-parse --path-format=absolute --git-common-dir)")}
@@ -33,8 +33,6 @@ if [ ! -e "$WT/.git" ]; then
         git -C "$MAIN" worktree add -b "$BRANCH" "$WT" master
     fi
 fi
-WT=$(cd "$WT" && pwd)
-
 [ -x "$VENV/bin/python" ] || "$PY" -m venv "$VENV"
 "$VENV/bin/pip" install -q mpi4py psutil pytest
 
@@ -51,14 +49,19 @@ for rel in "shakermaker/core.$TAG.so" "shakermaker/ffsp/ffsp_core.$TAG.so"; do
 done
 
 SHAKERMAKER_NO_BANNER=1 "$VENV/bin/python" - <<'PYEOF'
+import sys
 import shakermaker, shakermaker.core as c
 print("shakermaker.__file__ =", shakermaker.__file__)
-print("core.subgreen        =", hasattr(c, "subgreen"))
+has_subgreen = hasattr(c, "subgreen")
+print("core.subgreen        =", has_subgreen)
 try:
     import mpi4py
     from mpi4py import MPI
     print("mpi4py               = ok", mpi4py.__version__)
+    has_mpi = True
 except Exception as e:
     print("mpi4py               = FAIL", e)
+    has_mpi = False
+sys.exit(0 if has_subgreen and has_mpi else 1)
 PYEOF
 echo "activate: source $VENV/bin/activate   (worktree: $WT)"
