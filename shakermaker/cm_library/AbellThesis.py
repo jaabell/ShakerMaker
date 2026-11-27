@@ -23,7 +23,7 @@ layers = [
 def AbellThesis(split=1):
     """ Crustal model in Jose Abell's PhD thesis and paper
 
-    .. figure::  ../../docs/source/images/crust_model_abellthesis.png
+    .. figure::  ../../docs/web/assets/images/crust_model_abellthesis.png
        :align:   center
 
     .. note::
