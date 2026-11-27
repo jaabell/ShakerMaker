@@ -72,6 +72,8 @@ shakermaker/
 
 ## The four "run tiers" (pick one before doing anything else)
 
+**Deprecated:** tier 2 (`run_nearest`, `gen_pairs`, `compute_gf`, `run_fast`) is scheduled for removal; use `run_inter(scheme='tensor')` for dense receiver sets and DRM boxes, `run()` for a few stations (B15, B18, P11 explain why slot reuse is unfit for DRM). Two engines stay: tiers 1 and 3.
+
 1. **Legacy / direct** — `ShakerMaker.run(...)`: every (source, receiver)
    pair is computed independently, no reuse. Simple, correct, but O(pairs)
    in FK evaluations. Good for debugging, small models, validation against
