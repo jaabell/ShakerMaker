@@ -143,6 +143,24 @@ class Station:
         add_shifted(self._n, np.asarray(n, dtype=np.float64), mu)
         self._notify(t)
 
+    def set_response(self, z, e, n, t):
+        """Set the response to (z, e, n) on the time grid t, as computed elsewhere.
+
+        Used to hand over a response computed on another MPI rank: adding it
+        again with add_to_response would rebuild the grid from t[1] - t[0],
+        which can differ from the original step in the last bits and change
+        the number of samples by one.
+        """
+        self._z = np.array(z, dtype=np.float64)
+        self._e = np.array(e, dtype=np.float64)
+        self._n = np.array(n, dtype=np.float64)
+        self._t = np.array(t, dtype=np.float64)
+        self._dt = self._t[1] - self._t[0]
+        self._tmin = self._t.min()
+        self._tmax = self._t.max()
+        self._initialized = True
+        self._notify(self._t)
+
     def _add_to_response_whole_samples(self, z, e, n, t, tmin=0, tmax=100.):
         if not self._initialized:
             dt = t[1] - t[0]
