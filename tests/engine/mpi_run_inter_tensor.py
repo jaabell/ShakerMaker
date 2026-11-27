@@ -17,7 +17,7 @@ import numpy as np
 
 import shakermaker.shakermaker as sm
 from shakermaker.shakermaker import comm, rank, nprocs
-from tests.engine.test_run_inter import _Capture, _model, _rel
+from tests.engine.run_inter_common import _Capture, _model, _rel
 from tests.engine.test_run_inter_tensor import FK
 
 
