@@ -1,3 +1,5 @@
 # Docs build dependencies (MkDocs Material site under docs/web/).
 mkdocs-material>=9.5
 mkdocstrings[python]>=0.24
+# mkdocstrings 1.0 is incompatible with pymdown-extensions 12 (Highlight.__init__ needs md)
+pymdown-extensions<12
