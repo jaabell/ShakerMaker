@@ -46,3 +46,7 @@ examples/10_ffsp/logsvf.dat
 examples/10_ffsp/notebooks/calsvf.dat
 examples/10_ffsp/notebooks/calsvf_tim.dat
 examples/10_ffsp/notebooks/logsvf.dat
+
+# Files the real-site notebook writes next to itself
+examples/14_real_site_end_to_end/*.npz
+examples/14_real_site_end_to_end/*.h5
