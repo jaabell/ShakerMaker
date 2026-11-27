@@ -196,6 +196,21 @@ date
 station/subfault count (see the Stage 2 sizing note above; requesting more
 ranks than you can actually use wastes allocation and adds failure surface for free).
 
+## Resource plan of `run_inter`
+
+`ShakerMaker.run_inter` calls `shakermaker/planner.py` first: `read_policy`
+(the `resources=` dict, `shakermaker.toml`, `SM_DEVICE` / `SM_PROCS_PER_NODE` /
+`SM_THREADS` / `SM_MEM_GB` / `SM_STAGE2`, defaults), `detect_resources`
+(collective: processes per machine from the MPI shared-memory split, cores,
+memory of the tightest machine from Slurm, cgroup, HTCondor or `/proc/meminfo`,
+one 256 MB bandwidth copy per machine, GPU through CuPy only when allowed) and
+`plan` (Stage 1 `calls_max` and threads, Stage 2 backend, scheme, precision and
+receiver block, writer, ruptures per pass). Rank 0 plans and broadcasts, so
+every rank uses the same block sizes. One `[plan] ...` line is printed; with
+`dry_run=True` the estimate too, and nothing runs. Rules and the policy table:
+`docs/web/guides/performance.md` section 9. `SM_DEVICE=cpu` guarantees CuPy is
+never imported; a Slurm job without `SLURM_JOB_GPUS` never uses a GPU.
+
 ## Known gotchas
 
 - **Windows large-stack thread (`_win_run`)**: on Windows only, `run`, `compute_gf`,
