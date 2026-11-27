@@ -5,8 +5,7 @@ repo_url: https://github.com/jaabell/ShakerMaker
 repo_name: jaabell/ShakerMaker
 edit_uri: edit/master/docs/web/
 
-# All MkDocs content lives in its own folder so the legacy Sphinx
-# build under docs/source/ stays untouched during the migration.
+# All MkDocs content lives in its own folder.
 docs_dir: docs/web
 
 theme:
