@@ -204,6 +204,49 @@ The wavenumber sums in `subfk` live on the heap (an automatic array of
 `nx*9*2*nfft` complex values would overflow the default stack); the core
 must be rebuilt.
 
+### Bessel table and buffers sized to the computed band
+
+The wavenumbers are `dk/2 + (i-1)*dk` for every frequency, but `subfk`
+evaluated `J0`, `J1` and `J2` at `k*x` inside the frequency loop: the same
+values once per frequency (449 times at `nfft` 4096, `dt` 0.0025 and
+`freq_cut` 31.25 Hz). They are now computed once per (wavenumber, distance)
+into a table before the loop, and every term uses the stored values in the
+same operations and order, so the Green's functions are bit-identical. The
+wavenumber sums are allocated over the computed frequencies (up to
+1.4·`freq_cut`) instead of `2*nfft`, and `core.subgreen` takes an optional
+`ntout`: only the leading `ntout` samples of `tdata` are returned.
+
+One core call, `nfft` 4096, `dt` 0.0025, `freq_cut` 31.25 Hz, one thread:
+
+| Distances per call | Before | After |
+|---|---|---|
+| 1 | 1.4-1.9 s | 1.17 s |
+| 16 | 2.1 s | 1.36 s |
+| 64 | 5.1 s | 1.98 s |
+| 256 | 16.3 s | **4.57 s** |
+
+The cost per extra distance falls from about 58 ms to 13 ms; the fixed cost
+of a call (the wavenumber kernel, about 1.2 s here) does not change. With
+`nfft` 32768 and 64 distances the memory a call adds falls from 214 MB to
+162 MB, and to 47 MB when only the 13 200 samples a 30 s record uses are
+returned.
+
+`run_inter` (tensor scheme) asks the core for the samples it keeps and, by
+default, puts as many distances in one call as fit in half the available
+memory of each rank (`calls_max=None`; it was 64), so each source-depth level
+pays the fixed cost once. On a DRM box of 331 nodes with 16 sources, 12.5 Hz
+band, 20 levels of about 38 candidate distances, Stages 0+1 on one process
+and one thread:
+
+| | `calls_max` 8 (100 calls) | 64 (20 calls) | one call per level |
+|---|---|---|---|
+| Before | 84.0 s | 35.2 s | 35.2 s |
+| After | 67.3 s | 18.3 s | **18.2 s** |
+
+The database is bit-identical in every case. `compute_gf` (`run_nearest`)
+gets the Bessel table too; its `SM_GF_BATCH_MB` estimate still assumes
+`2*nfft` sums and is now conservative.
+
 ### Compact Green's function database
 
 The core returns `tdata` in float32 and, with `smth = 1`, only the first
