@@ -43,7 +43,9 @@ echo "$WT" > "$SP/00_shakermaker_dev.pth"          # worktree first on sys.path
 echo "$CLARK_SP" > "$SP/zz_clark_kent.pth"          # numpy, scipy, h5py, numba, hdf5plugin
 
 # The extension module is shakermaker/core.<tag>.so at package level (shakermaker/core/ is the
-# Fortran source directory); copy only when missing so a recompiled copy is kept.
+# Fortran source directory); copy only when missing so a recompiled copy is kept. After
+# `setup.py build_ext --inplace` the FFSP .so can be gone (its meson step fails): run this
+# script again to restore it.
 for rel in "shakermaker/core.$TAG.so" "shakermaker/ffsp/ffsp_core.$TAG.so"; do
     [ -e "$WT/$rel" ] || cp "$MAIN/$rel" "$WT/$rel"
 done
