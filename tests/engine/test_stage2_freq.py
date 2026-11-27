@@ -1,0 +1,207 @@
+"""run_inter scheme='tensor', stage2='freq' against an exact reference and the time path.
+
+The model of B21 X5: STG crust, DRM box of 331 nodes at 5 m, 16 point sources in
+layer 3 with discrete STFs of 0.4-0.8 s and rupture times 0-2 s, band 12.5 Hz at
+dt 0.005 (freq_cut 15.625: decimated database, q = 4, as production at 25 Hz), zfp20.
+
+The exact reference is the time path with ideal node reconstruction, head overwritten,
+the STF convolution of stage2_tensor (not cut at nkeep: the step of a cut trace would
+ring back into the record once shifted) and every pair placed with an exact FFT phase
+shift instead of the 4-tap Lagrange interpolation. The frequency path must match it to
+round-off; the time path differs from both by the Lagrange placement error (~3e-4).
+Metric: worst max |dif| / peak per trace (traces above 1e-3 of the global peak), after
+a brick-wall low-pass at 1.4 freq_cut (the band the core computes).
+"""
+
+import copy
+import os
+
+import h5py
+import numpy as np
+import pytest
+
+import shakermaker.shakermaker as sm
+from shakermaker.crustmodel import CrustModel
+from shakermaker.faultsource import FaultSource
+from shakermaker.pointsource import PointSource
+from shakermaker.run_inter_tensor import COMPS, stencil4
+from shakermaker.sl_extensions import DRMBox
+from shakermaker.stage2_freq import fft_size
+from tests.engine.test_run_inter import _Capture
+
+FMAX, DT, TMAX = 12.5, 0.005, 10.0
+FREQ_CUT = 1.25 * FMAX
+FK = dict(dt=DT, nfft=4096, tb=200, dk=0.1, taper=0.9, smth=1, sigma=2, pmax=1, kc=30)
+RUN = dict(scheme='tensor', f_err=FMAX, freq_cut=FREQ_CUT, dh_min=0.020 * 20.0 / FMAX, dh0=0.064, eps_v=0.01,
+           eps_s=0.05, store='zfp20', decimate=True, tmin=0.0, tmax=TMAX, showProgress=False, **FK)
+
+
+def _model():
+    from shakermaker.stf_extensions import Discrete
+    crust = CrustModel(4)
+    crust.add_layer(0.200, 1.32, 0.75, 2.40, 1000.0, 1000.0)
+    crust.add_layer(0.800, 2.75, 1.57, 2.50, 1000.0, 1000.0)
+    crust.add_layer(14.50, 5.50, 3.14, 2.50, 1000.0, 1000.0)
+    crust.add_layer(0.000, 7.00, 4.00, 2.67, 1000.0, 1000.0)
+    rng = np.random.default_rng(7)
+    src = []
+    for i in range(4):
+        for j in range(4):
+            tr = 0.4 + 0.4 * rng.random()
+            t = np.linspace(0, tr, max(int(tr / 0.005), 2))
+            svf = np.sin(np.pi * t / tr) ** 2
+            svf /= np.trapezoid(svf, dx=t[1] - t[0])
+            src.append(PointSource([4.0 + 0.3 * i, -0.5 + 0.3 * j, 3.0 + 0.2 * j],
+                                   [10 + 20 * rng.random(), 60 + 20 * rng.random(), 90 + 30 * rng.random()],
+                                   tt=0.5 * i + 0.1 * j, stf=Discrete(svf * (0.5 + rng.random()), t)))
+    box = DRMBox([0.0, 0.0, 0.0], [6, 6, 3], [0.005] * 3, {"name": "box"})
+    return sm.ShakerMaker(crust, FaultSource(src, {"name": "f"}), box)
+
+
+def _traces(data):
+    return {i: np.vstack(v[:3]) for i, v in data.items()}
+
+
+def _reference(m, db):
+    """Exact reference: time path with ideal reconstruction and exact placement."""
+    from scipy import fft as sfft
+    from scipy.interpolate import interp1d
+    from scipy.signal import fftconvolve
+    import hdf5plugin  # noqa: F401
+    hm = h5py.File(db + "_map.h5", "r"); hg = h5py.File(db + "_gf.h5", "r")
+    gt = hm["tensor"]; nkeep = int(gt.attrs["nkeep"]); q = int(gt.attrs["decim"])
+    grids = [dict(zs=gt[f"g{gi}"]["zs"][:], dh=gt[f"g{gi}"]["dh"][:], zr=float(gt[f"g{gi}"].attrs["zr"]),
+                  off=int(gt[f"g{gi}"].attrs["offset"])) for gi in range(int(gt.attrs["ngrids"]))]
+    zr_lev = gt["zr_lev"][:]
+    by_level = {(round(g["zr"], 9), round(float(g["zs"][0]), 9)): gi for gi, g in enumerate(grids)}
+    ds, dsh = hg["tdata"], hg["thead"]
+    srcs = [m._source.get_source_by_id(i) for i in range(m._source.nsources)]
+    nsta = m._receivers.nstations
+    rx = np.array([m._receivers.get_station_by_id(i).x for i in range(nsta)])
+    r_lev = np.array([int(np.argmin(np.abs(zr_lev - z))) for z in rx[:, 2]])
+    nout = len(np.arange(0.0, TMAX, DT))
+    for ps in srcs:
+        ps.stf.dt = DT
+    dur = max(ps.stf.t[-1] - ps.stf.t[0] + DT for ps in srcs)
+    n_fft = fft_size(DT, 0.0, TMAX, nkeep, ds.shape[-1], q, dur)
+    nodes = {}
+
+    def node(s_):
+        if s_ not in nodes:
+            g = np.asarray(ds[s_][COMPS], dtype=np.float64)
+            u = sfft.irfft(q * sfft.rfft(g, n=n_fft // q, axis=-1), n=n_fft, axis=-1)[:, :nkeep]
+            u[:, :dsh.shape[-1]] = dsh[s_][COMPS]
+            nodes[s_] = u
+        return nodes[s_]
+
+    crusts, trav = {}, {}
+
+    def crust_for(z_src, z_rec):
+        key = (float(z_src), float(z_rec))
+        if key not in crusts:
+            aux = copy.deepcopy(m._crust); aux.depth_tol = 1e-6
+            aux.split_at_depth(z_src); aux.split_at_depth(z_rec); crusts[key] = aux
+        return crusts[key]
+
+    tbdt = np.float32(np.float32(FK["tb"]) * np.float32(DT))
+    w = 2 * np.pi * sfft.rfftfreq(n_fft, 1.0)
+    out = {i: np.zeros((3, nout)) for i in range(nsta)}
+    for ps in srcs:
+        stf = ps.stf
+        t_r = np.arange(stf.t[0], stf.t[-1] + DT, DT)
+        stf_r = interp1d(stf.t, stf.data, bounds_error=False, fill_value=0.0)(t_r)
+        pf, df, lf = ps.angles
+        f1 = np.cos(lf)*np.cos(pf) + np.sin(lf)*np.cos(df)*np.sin(pf)
+        f2 = np.cos(lf)*np.sin(pf) - np.sin(lf)*np.cos(df)*np.cos(pf)
+        f3 = -np.sin(lf)*np.sin(df); n1 = -np.sin(pf)*np.sin(df); n2 = np.cos(pf)*np.sin(df); n3 = -np.cos(df)
+        a2c, a2s = f1*n1 - f2*n2, f1*n2 + f2*n1
+        a1c, a1s = f1*n3 + f3*n1, f2*n3 + f3*n2
+        a0 = f3*n3
+        az = np.arctan2(rx[:, 1] - ps.x[1], rx[:, 0] - ps.x[0])
+        c1, s1, c2, s2 = np.cos(az), np.sin(az), np.cos(2*az), np.sin(2*az)
+        z2 = a2c*c2 + a2s*s2; z1 = a1c*c1 + a1s*s1; t2 = a2c*s2 - a2s*c2; t1 = a1c*s1 - a1s*c1
+        x = np.hypot(ps.x[0] - rx[:, 0], ps.x[1] - rx[:, 1])
+        for i in range(nsta):
+            j = r_lev[i]
+            g = grids[by_level[(round(float(zr_lev[j]), 9), round(float(ps.x[2]), 9))]]
+            kf, wd = stencil4(x[i:i + 1], g["dh"])
+            gv = sum(wd[0, k] * node(g["off"] + int(kf[0]) + k) for k in range(4) if wd[0, k] != 0.0)
+            cg = fftconvolve(gv, stf_r[None, :], mode="full", axes=-1) * DT
+            zv = z2[i]*cg[5] + z1[i]*cg[2] - a0*cg[0]
+            rv = z2[i]*cg[6] + z1[i]*cg[3] - a0*cg[1]
+            tv = t2[i]*cg[7] + t1[i]*cg[4]
+            tr3 = np.vstack([zv, -s1[i]*rv - c1[i]*tv, -c1[i]*rv + s1[i]*tv])
+            t0 = sm._subtrav_t0(crust_for, ps.x[2], zr_lev[j], np.float32(x[i]), tbdt, trav)
+            mu = (ps.tt + np.float64(t0)) / DT
+            m0 = int(np.floor(mu))
+            sh = sfft.irfft(sfft.rfft(tr3, n=n_fft, axis=-1) * np.exp(-1j * w * (mu - m0)), n=n_fft, axis=-1)
+            k0 = max(0, -m0); nw = min(n_fft - k0, nout - (m0 + k0))
+            if nw > 0:
+                out[i][:, m0 + k0:m0 + k0 + nw] += sh[:, k0:k0 + nw]
+    hm.close(); hg.close()
+    return out
+
+
+@pytest.fixture(scope="module")
+def runs(tmp_path_factory):
+    db = str(tmp_path_factory.mktemp("x5") / "gf")
+    out = {}
+    w = _Capture("unused")
+    _model().run_inter(stage='all', h5_database_name=db, writer=w, **RUN)
+    out["time"] = _traces(w.data)
+    for name, kw in {"freq": {}, "c128": dict(precision='complex128'), "direct": dict(node_spectrum='direct')}.items():
+        w = _Capture("unused")
+        _model().run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq', **kw, **RUN)
+        out[name] = _traces(w.data)
+        out[name + "_t"] = {i: v[3] for i, v in w.data.items()}
+    out["ref"] = _reference(_model(), db)
+    return out
+
+
+def _dif(a, b, acc=False):
+    """Worst max |a - b| / peak per trace, brick-wall low-passed at 1.4 freq_cut."""
+    worst = peak_all = 0.0
+    peaks, difs = [], []
+    for i in b:
+        x, y = a[i], b[i]
+        if acc:
+            x, y = np.diff(x, axis=-1) / DT, np.diff(y, axis=-1) / DT
+        n = x.shape[-1]
+        keep = int(np.floor(1.4 * FREQ_CUT * n * DT)) + 1
+        x = np.fft.irfft(np.fft.rfft(x, axis=-1)[:, :keep], n=n, axis=-1)
+        y = np.fft.irfft(np.fft.rfft(y, axis=-1)[:, :keep], n=n, axis=-1)
+        peaks.append(np.abs(y).max()); difs.append(np.abs(x - y).max())
+        peak_all = max(peak_all, peaks[-1])
+    for p, d in zip(peaks, difs):
+        if p > 1e-3 * peak_all:
+            worst = max(worst, d / p)
+    return worst
+
+
+def test_output_grid(runs):
+    for i, t in runs["freq_t"].items():
+        assert np.array_equal(t, np.arange(len(t)) * DT)
+
+
+def test_freq_matches_exact_reference(runs):
+    assert _dif(runs["freq"], runs["ref"]) <= 1e-5
+    assert _dif(runs["freq"], runs["ref"], acc=True) <= 1e-5
+
+
+def test_time_path_differs_by_lagrange_placement(runs):
+    d = _dif(runs["time"], runs["freq"])
+    assert 1e-4 <= d <= 1e-3
+
+
+def test_complex64_as_complex128(runs):
+    assert _dif(runs["freq"], runs["c128"]) <= 1e-6
+
+
+def test_direct_node_spectrum(runs):
+    d = _dif(runs["direct"], runs["freq"])
+    assert 3e-5 <= d <= 1e-3
+
+
+def test_freq_needs_tensor_scheme(tmp_path):
+    with pytest.raises(ValueError):
+        _model().run_inter(stage=2, h5_database_name=str(tmp_path / "gf"), scheme='grid', stage2='freq')
