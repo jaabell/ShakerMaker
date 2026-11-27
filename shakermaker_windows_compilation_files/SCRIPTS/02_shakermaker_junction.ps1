@@ -212,13 +212,16 @@ Print-Header "STEP 4 - Update Config File"
 # ==============================================================================
 
 # Only a path typed by hand needs to be remembered. The auto-detected repo is
-# found again on every run, so the (git-tracked) cfg is left untouched.
+# found again on every run. It is saved to shakermaker.local.cfg (ignored by git)
+# so the tracked template shakermaker.cfg is never modified.
 if ($sourceOrigin -eq "typed") {
-    $cfgPath    = "$PSScriptRoot\shakermaker.cfg"
-    $cfgContent = @(Get-Content $cfgPath | Where-Object { $_ -notmatch "^\s*SHAKERMAKER_SOURCE\s*=" })
+    $cfgPath    = "$PSScriptRoot\shakermaker.local.cfg"
+    $cfgContent = @()
+    if (Test-Path $cfgPath) { $cfgContent = @(Get-Content $cfgPath) }
+    $cfgContent = @($cfgContent | Where-Object { $_ -notmatch "^\s*#?\s*SHAKERMAKER_SOURCE\s*=" })
     $cfgContent += "SHAKERMAKER_SOURCE = $sourcePath"
     $cfgContent | Set-Content $cfgPath
-    Print-OK "SHAKERMAKER_SOURCE saved to shakermaker.cfg"
+    Print-OK "SHAKERMAKER_SOURCE saved to shakermaker.local.cfg"
     Log "[OK] Config updated with SHAKERMAKER_SOURCE = $sourcePath"
 } else {
     Print-OK "shakermaker.cfg left unchanged"
