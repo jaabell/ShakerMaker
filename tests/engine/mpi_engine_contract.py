@@ -42,7 +42,9 @@ It checks properties that only show up under MPI:
    4 ranks when more are running (5 ranks make unequal blocks), with rank 1
    slowed down (the blocks then reach the writer out of order), and with
    SM_S2_BATCH=0. The one- and four-rank runs use a sub-communicator; run the
-   contract with -n 5 as well to cover five ranks.
+   contract with -n 5 as well to cover five ranks. Also with tmin = 0.25 and
+   no writer (run_fast): the responses rank 0 holds are those of one rank,
+   time grid included, batched and per-station.
 
 Prints ENGINE_MPI_CONTRACT_PASS on rank 0 when everything holds. Work files go
 to SM_TEST_WORKDIR (default ./_engine_contract_work, removed at the end); it
@@ -443,6 +445,30 @@ def main():
                     check(slowed != sorted(slowed),
                           f"stage 2 batched writer took blocks out of order with rank 1 slowed "
                           f"({tag}, {mode}; first station written {slowed[0]})")
+    # tmin != 0 and no writer: rank 0 keeps every response in memory
+    db = p("gf_s2b_grid.h5")
+    resp = {}
+    for label, n, env in (("1 rank", 1, {}), (f"{nprocs} ranks", nprocs, {}),
+                          (f"{nprocs} ranks, SM_S2_BATCH=0", nprocs, {"SM_S2_BATCH": 0})):
+        with_env(**env)
+        holder = {}
+
+        def go_none():
+            m_ = ShakerMaker(SCEC_LOH_1(), fault_sources(), grid_stations())
+            m_.run_fast(h5_database_name=db, writer=None, tmin=0.25, tmax=TMAX, showProgress=False, **FK)
+            holder["m"] = m_
+        on_ranks(n, go_none)
+        if rank == 0:
+            rr = holder["m"]._receivers
+            resp[label] = [rr.get_station_by_id(i).get_response() for i in range(rr.nstations)]
+    if rank == 0:
+        ref = resp["1 rank"]
+        for label, v in resp.items():
+            if label == "1 rank":
+                continue
+            same = all(len(a) == len(b) and all(x.shape == y.shape and np.array_equal(x, y) for x, y in zip(a, b))
+                       for a, b in zip(v, ref))
+            check(same, f"stage 2 tmin=0.25, no writer: {label} == 1 rank (responses and time grid)")
     with_env()
 
     # ---------------------------------------------------------------- 11
