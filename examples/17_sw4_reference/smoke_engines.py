@@ -4,7 +4,7 @@
 # at 3.14 km/s) under six point sources at three depths, with different mechanisms and rupture times.
 #
 #   exact    run_nearest with 1 cm tolerances (one Green's function per pair) and one wavenumber step per pair of
-#            depths (SM_GF_XMAX=common), depth_tol 1 mm: the reference
+#            depths (xmax_common=True), depth_tol 1 mm: the reference
 #   nearest  run_nearest with the production tolerances (40 m, 5 m, 200 m): one Green's function per slot, copied
 #   tensor   run_inter(scheme='tensor'), adaptive distance grid, tolerances 1 % / 5 %
 #
@@ -73,13 +73,10 @@ def run(engine, folder):
     model = make_model()
     db = os.path.join(folder, engine)
     w = Capture("unused")
-    os.environ.pop("SM_GF_XMAX", None)
     if engine == "exact":
-        os.environ["SM_GF_XMAX"] = "common"
         model._crust.depth_tol = 1e-6
         model.run_nearest(stage="all", h5_database_name=db, delta_h=1e-5, delta_v_rec=1e-5, delta_v_src=1e-5,
-                          writer=w, **window, **fk)
-        os.environ.pop("SM_GF_XMAX")
+                          xmax_common=True, writer=w, **window, **fk)
     elif engine == "nearest":
         model.run_nearest(stage="all", h5_database_name=db, delta_h=0.04, delta_v_rec=0.005, delta_v_src=0.2,
                           writer=w, **window, **fk)
