@@ -66,6 +66,7 @@ HDF5 database -- two files (separated to keep mapping light):
 
 import copy
 import os
+import warnings
 import re
 import sys
 import threading
@@ -480,6 +481,14 @@ def _close_with_timeout(f, timeout=30.0, label=""):
               f"and continuing.", flush=True)
     elif 'exc' in result:
         raise result['exc']
+
+
+
+def _warn_deprecated(name):
+    warnings.warn(
+        f"ShakerMaker.{name} is scheduled for removal; use run_inter(scheme='tensor') "
+        "for dense receiver sets and DRM boxes, run() for a few stations",
+        DeprecationWarning, stacklevel=3)
 
 
 class ShakerMaker:
@@ -1010,6 +1019,7 @@ class ShakerMaker:
         :param showProgress: Print per-rank timing lines.
         :type showProgress: bool
         """
+        _warn_deprecated('gen_pairs')
         # Rank 0 builds the map alone (see _gen_pairs_fast); the others wait.
         if rank == 0:
             self._gen_pairs_fast(h5_database_name, delta_h, delta_v_rec,
@@ -1254,6 +1264,7 @@ class ShakerMaker:
             cosine taper from freq_cut); None or 0 = up to Nyquist.
         :type freq_cut: double or None
         """
+        _warn_deprecated('compute_gf')
         # Windows change: relaunch in a 64 MB stack thread so the
         # Fortran FK core has enough stack for large nfft values.
         if sys.platform == 'win32' and not getattr(threading.current_thread(), '_sm_large_stack', False):
@@ -1876,6 +1887,7 @@ class ShakerMaker:
         :type tmax: double
         (remaining parameters identical to :meth:`run`)
         """
+        _warn_deprecated('run_fast')
         # Windows change: relaunch in a 64 MB stack thread so the
         # Fortran FK core has enough stack for large nfft values.
         if sys.platform == 'win32' and not getattr(threading.current_thread(), '_sm_large_stack', False):
@@ -2917,6 +2929,7 @@ class ShakerMaker:
         :param showProgress: Print ETA.
         :type showProgress: bool
         """
+        _warn_deprecated('run_nearest')
         assert h5_database_name is not None, \
             "run_nearest: h5_database_name is required"
         assert stage in (0, 1, 2, '0_1', 'all'), \
