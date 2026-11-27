@@ -59,9 +59,9 @@ exposes them as `model.mpi_rank`/`model.mpi_nprocs`/`model.mpi_is_master_process
 | Call | MPI behavior |
 |---|---|
 | `run()` (legacy) | Pair-by-pair; parallelizes across (source, receiver) pairs. Full detail in `06_engine_run_modes.md`. |
-| `gen_pairs()` (Stage 0) | Geometry computation (distances) is vectorised and distributed across ranks (`Gatherv` to rank 0); the greedy slot-finding itself runs **only on rank 0**, Numba-JIT-compiled if `numba` is installed (100-500x vs. plain Python — same algorithm, bit-for-bit identical slots either way). All ranks synchronise on a final `Barrier`. |
-| `compute_gf()` (Stage 1) | Dynamic master-worker: rank 0 hands the next slot to whichever worker finishes first (longest slots first), workers send zlib-compressed slots, and rank 0 also computes in its main thread while a receiver thread does MPI and the HDF5 writes (`write_direct_chunk`). Needs the `threadsafe` core wrappers and `MPI_THREAD_MULTIPLE`. `SM_GF_STATIC=1` restores the round-robin loop; `SM_GF_RANK0_COMPUTE=0` keeps rank 0 as a pure receiver; `SM_GF_COSTFILE` orders slots by a previous run's `<gf_file>.slotcost.npy`. |
-| `run_fast()` (Stage 2) | With fewer stations than ranks, every station's sources are split over all ranks; each rank sums its share on the station's output grid and an MPI `Reduce` adds the parts on rank 0, which writes the station. Otherwise (e.g. a DRM box) station `i` belongs to rank `i % nprocs`. `SM_S2_SPLIT=1`/`0` forces either mode. Split crust models are cached per exact depth pair. |
+| `gen_pairs()` (Stage 0) | **Rank 0 alone** builds the map (Numba): slots found through a hash table (linear in the number of pairs), geometry computed per block of stations (~4 bytes per pair), representative = the pair that opened the slot; the grouping is compiled with `nogil=True` so the node monitor keeps sampling. The other ranks wait at a `Barrier`. One node and one process are enough. |
+| `compute_gf()` (Stage 1) | Dynamic master-worker: rank 0 hands the next slot to whichever worker finishes first (longest slots first), workers send zlib-compressed slots, and rank 0 also computes in its main thread while a receiver thread does MPI and the HDF5 writes (`write_direct_chunk`). Needs the `threadsafe` core wrappers and `MPI_THREAD_MULTIPLE`. `SM_GF_STATIC=1` restores the round-robin loop; `SM_GF_RANK0_COMPUTE=0` keeps rank 0 as a pure receiver; `SM_GF_COSTFILE` orders slots by a previous run's `<gf_file>.slotcost.npy`. Slots that share the source and receiver depths and lie within `hs` (the finite thickness of the split crust) are computed in one multi-distance core call, bit-identical to one call each; `SM_GF_BATCH=0` disables it, `SM_GF_BATCH_MB`/`SM_GF_BATCH_MAX` cap the distances per call. `SM_GF_F32=1` writes the compact database (float32, non-zero samples only, attribute `nt_full`). |
+| `run_fast()` (Stage 2) | With fewer stations than ranks, every station's sources are split over all ranks; each rank sums its share on the station's output grid and an MPI `Reduce` adds the parts on rank 0, which writes the station. Otherwise (e.g. a DRM box) station `i` belongs to rank `i % nprocs`. `SM_S2_SPLIT=1`/`0` forces either mode. Split crust models are cached per exact depth pair. Reads both database layouts. `SM_S2_CONV=fast` convolves with each STF resampled once (per exact pair time step), the three components in one FFT, cropped to the kept samples (1e-7 of the default). `SM_S2_GROUP=1` (grouped Stage 2) convolves the slot components once per (source, slot, pair time step) and applies each receiver's mechanism-azimuth coefficients and shift (Numba kernel, `SM_S2_FUSED`), only on the kept samples; receivers go in chunks (`SM_S2_CHUNK` / `SM_S2_CHUNK_MB`), each rank owns slots balanced by pair count (`SM_S2_ORDER=slot`, or `source`) and one Reduce per chunk sums them. Float64 combination: differs from the per-pair path by its single-precision round-off (~1e-5). DRM box of 8179 receivers: 3.1 vs 27.5 node-hours. |
 
 Launch any of them the same way: `mpiexec -n N python script.py` (or `mpirun` — see the
 SLURM example below). No special flag is needed to "enable" MPI; it activates
@@ -211,11 +211,8 @@ ranks than you can actually use wastes allocation and adds failure surface for f
   method directly to "skip the overhead") — doing so risks a silent segfault with large
   `nfft`, not a clean error. This mechanism is a no-op on Linux/macOS (`_win_run` just
   calls the function directly if `sys.platform != 'win32'`).
-- **Numba is optional, not required.** `gen_pairs` (Stage 0) tries
-  `from numba import njit`; if unavailable, it falls back to a pure-Python
-  implementation of the exact same greedy algorithm (correct, just 100-500x slower). No
-  code change needed either way — just `pip install numba` for the speedup on large
-  campaigns. A missing Numba install is never a correctness problem, only a speed one.
+- **Numba is required by `gen_pairs`** (Stage 0): `pip install numba`. Without it the
+  call raises `ImportError`.
 - **Plotting inside an MPI script is safe.** `ZENTPlot`, `StationPlot`, and `SourcePlot`
   (see `10_plotting.md`) all check MPI internally and only draw on rank 0 — you can call
   them unconditionally at the end of an MPI-launched script without wrapping them in an
