@@ -1,5 +1,4 @@
-"""Stage 0: the default grouping (hash table, rank 0 alone) writes the same
-_map.h5 as the legacy greedy (SM_S0_LEGACY=1), dataset by dataset.
+"""Stage 0: grouping by hash table on rank 0 alone.
 
 The cases put receivers every 2.5 m with a 5 m receiver-depth tolerance, so
 some depth differences equal the tolerance exactly, and one case splits the
@@ -47,15 +46,31 @@ def _maps_equal(a, b):
 
 @pytest.mark.parametrize("tol", [(0.040, 0.005, 0.200), (0.040, 0.002, 0.200),
                                  (0.010, 0.002, 0.012)])
-@pytest.mark.parametrize("block_pairs", [1 << 21, 600])
-def test_default_map_equals_legacy(tmp_path, monkeypatch, tol, block_pairs):
+def test_blocks_do_not_change_the_map(tmp_path, monkeypatch, tol):
+    """The geometry is computed one block of stations at a time; the map must
+    not depend on the block size."""
     model = _model(12, 6, [6, 6, 6], 0.0025)
-    monkeypatch.setattr(sm, "_S0_BLOCK_PAIRS", block_pairs)   # 600: 8 stations per block
     dh, dvr, dvs = tol
-    monkeypatch.setenv("SM_S0_LEGACY", "1")
-    model.gen_pairs(str(tmp_path / "legacy"), delta_h=dh, delta_v_rec=dvr,
+    monkeypatch.setattr(sm, "_S0_BLOCK_PAIRS", 1 << 21)
+    model.gen_pairs(str(tmp_path / "whole"), delta_h=dh, delta_v_rec=dvr,
                     delta_v_src=dvs, showProgress=False)
-    monkeypatch.delenv("SM_S0_LEGACY")
-    model.gen_pairs(str(tmp_path / "default"), delta_h=dh, delta_v_rec=dvr,
+    monkeypatch.setattr(sm, "_S0_BLOCK_PAIRS", 600)           # 8 stations per block
+    model.gen_pairs(str(tmp_path / "blocks"), delta_h=dh, delta_v_rec=dvr,
                     delta_v_src=dvs, showProgress=False)
-    _maps_equal(tmp_path / "legacy_map.h5", tmp_path / "default_map.h5")
+    _maps_equal(tmp_path / "whole_map.h5", tmp_path / "blocks_map.h5")
+
+
+@pytest.mark.parametrize("tol", [(0.040, 0.005, 0.200), (0.010, 0.002, 0.012)])
+def test_slots_cover_their_pairs(tmp_path, tol):
+    """Every pair maps to a slot, each slot's representative pair maps to itself,
+    and the slots are fewer than the pairs (receivers 2.5 m apart share slots)."""
+    model = _model(12, 6, [6, 6, 6], 0.0025)
+    dh, dvr, dvs = tol
+    model.gen_pairs(str(tmp_path / "m"), delta_h=dh, delta_v_rec=dvr,
+                    delta_v_src=dvs, showProgress=False)
+    with h5py.File(tmp_path / "m_map.h5", "r") as f:
+        p2s, rep = f["pair_to_slot"][()], f["pairs_to_compute"][()]
+        nsrc = int(f["nsources"][()])
+    n_slots = len(rep)
+    assert p2s.min() >= 0 and p2s.max() == n_slots - 1 and n_slots < len(p2s)
+    assert np.array_equal(p2s[rep[:, 0] * nsrc + rep[:, 1]], np.arange(n_slots))
