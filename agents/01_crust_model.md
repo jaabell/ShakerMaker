@@ -173,7 +173,7 @@ from shakermaker.crust1 import Crust1
 from shakermaker.crustmodel import CrustModel
 
 c1 = Crust1()
-p = c1.profile_at(lat=40.85, lon=-124.13)   # near Samoa Beach, Humboldt Co., CA
+p = c1.profile_at(lat=40.85, lon=-124.13)   # coastal site, northern California
 
 crust = CrustModel(5)
 # water and ice are SKIPPED on purpose (see Gotchas) -- only sediments + crust + mantle
@@ -190,7 +190,7 @@ snippet (with the water/ice layers already commented out and the
 zero-thickness ones already excluded) and paste it:
 
 ```python
-c1.print_shakermaker((40.85, -124.13, "Samoa Beach"), Qa=1000., Qb=1000.)
+c1.print_shakermaker((40.85, -124.13, "coastal_site"), Qa=1000., Qb=1000.)
 # prints a ready-to-copy `crust = CrustModel(N); crust.add_layer(...)` block
 ```
 
