@@ -316,8 +316,7 @@ Recommended: 1.25 × the band of use. Measured with `nfft` 65 536 and `dt`
 0.0025 s: the core is 33, 57, 122 and 292 times faster for bands of 20, 15, 10
 and 5 Hz, with the band-limited traces equal to ~1e-5. Content above
 `freq_cut` is tapered and above 1.4 × `freq_cut` it is zero: do not use the
-output there. `freq_cut` is an argument of `run_inter`; for the other paths
-the environment variable `SM_FREQ_CUT` does the same in `compute_gf`.
+output there. `freq_cut` is an argument of `run_inter`, `run_nearest` and `compute_gf`.
 
 ## Full parameter map
 
