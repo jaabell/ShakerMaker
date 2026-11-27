@@ -45,7 +45,10 @@ sparse stations where reuse is acceptable.
 - `shakermaker/station.py` — `lagrange4_taps`, `add_shifted` (placement with a
   fraction of a sample; used by every Stage 2 path, `run_nearest` included).
 - `shakermaker/core/subfk.f`, `subgreen.f`, `core.pyf` — optional `fcutin`
-  (frequency cut) and `xmaxin` (common wavenumber step) of `core.subgreen`.
+  (frequency cut), `xmaxin` (common wavenumber step) and `ntout` (leading
+  samples returned) of `core.subgreen`; `subfk` keeps a Bessel table per
+  (wavenumber, distance) and sums only over the computed band (bit-identical
+  to the previous core, `tests/engine/test_core_contracts.py`).
 
 ## Signature (tensor scheme, the relevant arguments)
 
@@ -139,7 +142,15 @@ before Stage 2.
   bit-identical with older runs, also for `run_nearest`.
 - **Database folder**: `run_inter` creates it; `run_nearest` does not.
 - **The core must be rebuilt** after updating (Fortran `subfk.f`,
-  `subgreen.f`, `core.pyf` changed).
+  `subgreen.f`, `subfocal.f`, `subgreen2.f`, `core.pyf` changed).
+- **Distances per core call (`calls_max`)** is an argument of
+  `stage01_tensor`, not of `run_inter`. Default `None`: the largest `nx` with
+  `nx*9*(jtop*8 + ntout*4 + 2*nfft*4)` bytes within half the available memory
+  of each rank on the node (`psutil`; 64 without it), where `jtop` is the
+  number of computed frequencies and `ntout = max(nkeep, nstore, nhead)`; a
+  level with fewer candidates is one call. The value is printed once. Each
+  call pays a fixed cost (the wavenumber kernel) and each distance ~1 % of it,
+  so one call per level is the fastest; the database does not depend on it.
 - **`depth_tol`**: `CrustModel.depth_tol` stays 0.01 km for `run`/
   `run_nearest`; `run_inter` sets 1e-6 km on the crust only while it runs.
 
