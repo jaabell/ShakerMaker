@@ -296,4 +296,4 @@ MPI scaling is cleaner. Windows is convenient for desktop exploration.
 
 ## Next
 
-[Getting started](first_steps.md) · [Running a simulation](running.md)
+[Getting started](first_steps.md) · [Running a simulation](running.md) · [Development on Linux](development.md)
