@@ -33,7 +33,7 @@ moment unit is 1e15 N m, nothing is fitted):
 
 - correlation with the best lag within 0.15 s, and that lag;
 - peak ratio, ShakerMaker over SW4, absolute;
-- first-arrival lag in samples: first sample above 5 % of the 3-component peak of the band-passed trace;
+- first-arrival lag in samples: first sample above 20 % of the 3-component peak of the band-passed trace;
 - DRM layer difference: normalised RMS of (outer - inner layer of the box) of the engine against the same difference
   of the exact engine, low-passed at the top of the band.
 
