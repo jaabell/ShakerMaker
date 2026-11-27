@@ -1,5 +1,7 @@
 # Engine run modes — legacy `run()` vs. the OP pipeline (`gen_pairs`/`compute_gf`/`run_fast`/`run_nearest`)
 
+**Deprecated:** `run_nearest`, `gen_pairs`, `compute_gf` and `run_fast` are scheduled for removal; use `run_inter(scheme='tensor')` for dense receiver sets and DRM boxes, `run()` for a few stations (B15, B18, P11 explain why slot reuse is unfit for DRM). They emit a `DeprecationWarning`.
+
 ## What this is
 
 `ShakerMaker` offers two fundamentally different ways to turn a
