@@ -220,10 +220,6 @@ ranks than you can actually use wastes allocation and adds failure surface for f
   (see `10_plotting.md`) all check MPI internally and only draw on rank 0 — you can call
   them unconditionally at the end of an MPI-launched script without wrapping them in an
   `if rank == 0:` guard yourself (though doing so anyway doesn't hurt).
-- **`build_pair_to_slot_from_legacy_h5`** (see `06_engine_run_modes.md`) is itself
-  MPI+KDTree parallel (each rank builds an identical `cKDTree`, queries its station
-  slice, results are `Gatherv`'d to rank 0) — same launch pattern (`mpiexec -n N`)
-  applies when migrating a large legacy database.
 
 ## Combines with
 
