@@ -1,11 +1,14 @@
 # Running a simulation
 
 `ShakerMaker(crust, source, receivers)` pairs every source with every
-receiver and computes the motion. Three ways to run it: a single `run()` call
-for small problems, the optimised MPI pipeline `run_nearest()` for large
-receiver sets and finite faults, and `run_inter()` (Green's functions
-interpolated in distance) for DRM boxes and other dense receiver sets whose
-neighbouring receivers must stay coherent.
+receiver and computes the motion. Two engines remain: a single `run()` call
+for a few stations, and `run_inter()` (Green's functions interpolated in
+distance and source depth, MPI) for DRM boxes and other dense receiver sets
+whose neighbouring receivers must stay coherent.
+
+!!! warning "Deprecated"
+    `run_nearest()`, `gen_pairs()`, `compute_gf()` and `run_fast()` are scheduled for removal; use `run_inter(scheme='tensor')` for dense receiver sets and DRM boxes, `run()` for a few stations.
+    Slot reuse is unfit for DRM boxes (see the [DRM guide](drm.md)).
 
 ## Input: `run()`
 
