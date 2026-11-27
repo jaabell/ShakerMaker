@@ -38,7 +38,7 @@ part of the DRM boundary itself.
 ## Sizing a `DRMBox` (or any DRM-oriented grid)
 
 The spacing rule seen throughout the repo (e.g.
-`examples/legacy_examples/example2_drm.py`): pick element size from the
+`examples/08_drm/`): pick element size from the
 highest frequency you need to resolve and the slowest shear-wave velocity
 in the model —
 
