@@ -3096,7 +3096,9 @@ class ShakerMaker:
                   # General
                   verbose=False,
                   debugMPI=False,
-                  showProgress=True):
+                  showProgress=True,
+                  resources=None,
+                  dry_run=False):
         """Pipeline with Green's functions interpolated in distance and source depth.
 
         Same use as run_nearest (``stage`` 0, 1, 2 or 'all', one database per
@@ -3143,11 +3145,28 @@ class ShakerMaker:
         and get_layer); 1e-6 keeps every receiver at its own depth (the CrustModel
         default, 0.01, moves the top 10 m of a box onto the free surface). The
         crust's own value is restored at the end, so run_nearest is unchanged.
+
+        ``resources`` (dict, optional): the resource policy, above ``shakermaker.toml`` and the
+        ``SM_*`` variables (shakermaker/planner.py): ``device`` 'auto' | 'cpu' | 'gpu',
+        ``procs_per_node``, ``threads``, ``mem_gb`` (per machine), ``stage2`` 'auto' | 'time' |
+        'freq', ``precision`` 'complex64' | 'complex128'. The planner detects the machine or
+        job, prints one ``[plan] ...`` line on rank 0 and returns the plan dict that sets
+        Stage 1 ``calls_max`` and the Stage 2 receiver block. ``dry_run=True`` prints the plan
+        and the time estimate and returns the plan without computing anything.
         """
         if scheme != 'tensor':
             raise ValueError(f"run_inter: scheme={scheme!r} is not available; only scheme='tensor' remains")
+        from shakermaker import planner
         if h5_database_name is None:
             raise ValueError("run_inter needs h5_database_name")
+        if dh0 is None:
+            dh0 = 2.0 * dh_min
+        fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
+                  pmin=pmin, pmax=pmax, dk=dk, kc=kc, freq_cut=float(freq_cut or 0.0))
+        run_plan = planner.plan_run_inter(self, fk, tmin, tmax, dh_min, dh0, order, delta_v_rec,
+                                          resources=resources, dry_run=dry_run, show=showProgress)
+        if dry_run:
+            return run_plan
         _NODE_MONITOR.start()
         crust = self._crust
         own_tol = crust.__dict__.get("depth_tol")
@@ -3155,21 +3174,18 @@ class ShakerMaker:
         try:
             t_all = perf_counter()
             from shakermaker import run_inter_tensor as _rt
-            if dh0 is None:
-                dh0 = 2.0 * dh_min
-            fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
-                      pmin=pmin, pmax=pmax, dk=dk, kc=kc, freq_cut=float(freq_cut or 0.0))
             if stage in (0, 1, 'all'):
                 t_s = perf_counter()
                 _rt.stage01_tensor(self, h5_database_name, fk, tmax, delta_v_rec=delta_v_rec,
                                         dz_src0=dz_src0, dh0=dh0, dz_src_min=dz_src_min, dh_min=dh_min,
                                         eps_v=eps_v, eps_s=eps_s, f_err=f_err, order=order, store=store,
-                                        src_levels=src_levels, decimate=decimate, eps_bands=eps_bands,
-                                        showProgress=showProgress)
+                                        calls_max=run_plan["stage1"]["calls_max"], src_levels=src_levels,
+                                        decimate=decimate, eps_bands=eps_bands, showProgress=showProgress)
                 _perf_dump('stage01_tensor', {}, perf_counter() - t_s)
             if stage in (2, 'all'):
                 _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
-                                  writer=writer, writer_mode=writer_mode, showProgress=showProgress)
+                                  writer=writer, writer_mode=writer_mode, showProgress=showProgress,
+                                  receiver_block=run_plan["stage2"]["receiver_block"])
             if rank == 0 and showProgress:
                 print(f"run_inter (tensor) stage={stage}: {perf_counter() - t_all:.1f} s", flush=True)
         finally:
