@@ -2636,13 +2636,15 @@ class ShakerMaker:
             return station
 
         # ------------------------------------------------------------------
-        # Batched path (>= 3 ranks): rank 0 only receives and writes; ranks
+        # Batched path (>= 4 ranks): rank 0 only receives and writes; ranks
         # 1..P-1 compute blocks of contiguous stations and send one message
         # per block (isend, up to 4 blocks in flight), so workers run ahead of
-        # the writer instead of waiting for it station by station. The block
-        # size comes from the record length (about 4 MB per message, at least
-        # 4 blocks per worker), so it needs no setting. SM_S2_BATCH=0 keeps the
-        # original per-station lockstep loop.
+        # the writer instead of waiting for it station by station. Rank 0
+        # takes the blocks in arrival order (the tag is the block id), so a
+        # slow rank does not hold back the writer. The block size comes from
+        # the record length (about 4 MB per message, at least 4 blocks per
+        # worker), so it needs no setting. SM_S2_BATCH=0 keeps the original
+        # per-station lockstep loop.
         # ------------------------------------------------------------------
         # Needs >= 4 ranks (with 3, a dedicated writer costs a third of the compute)
         # and >= 8 stations per rank (few stations with many sources stay on the
@@ -2655,6 +2657,9 @@ class ShakerMaker:
             nt_out = int(np.ceil((tmax - tmin) / dt)) + 2
             bsz = int(max(1, min(4 * 1024**2 // (32 * nt_out),
                                  -(-nstations // (4 * nworkers)))))
+            # block ids are message tags: keep them under the MPI tag bound
+            tag_ub = comm.Get_attr(MPI.TAG_UB) or 32767
+            bsz = max(bsz, -(-nstations // tag_ub))
             nblocks = -(-nstations // bsz)
             if rank == 0:
                 print(f"  Stage 2 batched: {nblocks} blocks of {bsz} stations, "
@@ -2678,9 +2683,12 @@ class ShakerMaker:
                         r.wait()
                     c['send'] += perf_counter() - t1
                 else:
-                    for b in range(nblocks):
+                    status = MPI.Status()
+                    for i_block in range(nblocks):
                         t1 = perf_counter()
-                        out = comm.recv(source=1 + b % nworkers, tag=b)
+                        out = comm.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG,
+                                        status=status)
+                        b = status.Get_tag()
                         c['recv'] += perf_counter() - t1
                         for j, (z_r, e_r, n_r, t_r) in enumerate(out):
                             i_station = b * bsz + j
@@ -2691,7 +2699,8 @@ class ShakerMaker:
                             if writer_mode == 'progressive' and writer:
                                 sta.clear_response()
                         if showProgress:
-                            print(f"  [rank=0] written block {b + 1}/{nblocks}", flush=True)
+                            print(f"  [rank=0] written block {b + 1} "
+                                  f"({i_block + 1}/{nblocks})", flush=True)
             except Exception:
                 traceback.print_exc()
                 comm.Abort()
