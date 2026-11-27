@@ -41,7 +41,7 @@ The FK method computes the complete seismic wavefield for a point source embedde
 | **Source** | Earthquake source: a `PointSource` (single point with strike/dip/rake) or an `FaultSource` (collection of point sources forming an extended fault), optionally driven by a `SourceTimeFunction` |
 | **Receiver** | Recording location: `Station` (single point), `StationList` (collection), `DRMBox` (3D box for DRM), `SurfaceGrid` (regular grid), or `PointCloudDRMReceiver` (arbitrary points) |
 
-These three are combined into a `ShakerMaker` instance and dispatched via `.run()` (sequential) or `.gen_pairs()` → `.compute_gf()` → `.run_fast()` (three-stage, MPI-parallel). Results are stored in each `Station` object and optionally written to disk.
+These three are combined into a `ShakerMaker` instance and dispatched via one of two engines: `.run()` (a few stations) or `.run_inter(scheme='tensor')` (interpolated Green's functions, MPI-parallel, for DRM boxes and dense receiver sets). The slot-reuse pipeline `.run_nearest()` (`gen_pairs` → `compute_gf` → `run_fast`) is deprecated. Results are stored in each `Station` object and optionally written to disk.
 
 ---
 
@@ -208,7 +208,7 @@ Key parameters:
 - `smth` — smoothing flag
 - `writer` — `StationListWriter` instance for direct HDF5 output
 
-The three-stage pipeline (`gen_pairs()` → `compute_gf()` → `run_fast()`) separates pair generation from computation, enabling MPI-parallel execution.
+The deprecated slot-reuse pipeline (`gen_pairs()` → `compute_gf()` → `run_fast()`) is scheduled for removal; use `run_inter(scheme='tensor')` for dense receiver sets and DRM boxes, `run()` for a few stations.
 
 ### Output Writers (`slw_extensions`)
 
