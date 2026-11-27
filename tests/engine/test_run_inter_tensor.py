@@ -1,6 +1,6 @@
 """run_inter scheme='tensor' against run_nearest without reuse.
 
-The model of test_run_inter (twelve sources at three depths, small DRM box) with a
+The model of run_inter_common (twelve sources at three depths, small DRM box) with a
 finer wavenumber step (dk 0.05), so that the step itself, one per receiver depth
 here and one per pair of depths in the reference, does not hide the interpolation
 error. The iterative tensor grid must converge to the exact motion as the tolerance
@@ -13,7 +13,7 @@ import os
 import numpy as np
 import pytest
 
-from tests.engine.test_run_inter import FK as FK0, ENV, _Capture, _model, _rel, _rel_diff
+from tests.engine.run_inter_common import FK as FK0, ENV, _Capture, _model, _rel, _rel_diff
 
 FK = dict(FK0, dk=0.05)
 
@@ -81,3 +81,9 @@ def test_zstd_is_lossless(runs):
 
 def test_zfp_close(runs):
     assert _rel(runs["loose_zfp"], runs["loose_f32"]) < 1e-4
+
+
+def test_only_tensor_scheme(tmp_path):
+    with pytest.raises(ValueError, match="only scheme='tensor'"):
+        _model().run_inter(stage='all', h5_database_name=str(tmp_path / "gf"), scheme='grid',
+                           showProgress=False)
