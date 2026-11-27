@@ -236,6 +236,15 @@ ranks than you can actually use wastes allocation and adds failure surface for f
   everywhere) keeps peak per-rank RAM O(1) during Stage 2, which matters more the more
   ranks/stations a job has.
 
+## Linux development environment
+
+To test MPI code on a Linux PC without touching an installed venv, build a
+throw-away worktree + venv with `tools/dev/linux_env.sh <worktree> <venv>` and run
+`tools/dev/accept.sh` (pytest, every `tests/*/mpi_*.py` under
+`mpirun --oversubscribe -n 4`, and `examples/run_all_smoke.py --pytest --mpi 4`).
+Local `mpirun` needs `--oversubscribe` when ranks exceed physical cores. See
+`docs/web/guides/development.md`.
+
 ## See also
 
 - `examples/14_SFSI/DRM/run.sh`, `examples/14_SFSI/Surface/run.sh` — real launch scripts.
