@@ -2,12 +2,23 @@
 # One-command acceptance run: pytest, every tests/*/mpi_*.py under mpirun, smoke examples.
 #
 # Usage (from the worktree, with the dev venv's python first on PATH or in $PYTHON):
-#   tools/dev/accept.sh [nranks]          # default 4
+#   tools/dev/accept.sh [nranks] [--validation | --validation-full]     # nranks default 4
+#
+# --validation       also runs the fast validation cases (validation/README.md): minutes on a PC
+# --validation-full  also runs the slow ones (finite faults and buried boxes against SW4): about an hour
 # MPLBACKEND=Agg keeps plt.show() from blocking. Exit code is non-zero if any item fails.
 set -u
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
-NP=${1:-4}
+NP=4
+VALIDATION=""
+for arg in "$@"; do
+    case "$arg" in
+        --validation) VALIDATION=fast ;;
+        --validation-full) VALIDATION=all ;;
+        *) NP=$arg ;;
+    esac
+done
 PYTHON=${PYTHON:-python}
 export OMP_NUM_THREADS=1 HDF5_USE_FILE_LOCKING=FALSE SHAKERMAKER_NO_BANNER=1 MPLBACKEND=Agg
 # run_all_smoke.py relaunches the MPI contracts through this launcher
@@ -39,6 +50,10 @@ done
 run_item "mpirun -n 5 tests/engine/mpi_engine_contract.py" \
     mpirun --oversubscribe -n 5 "$PYTHON" tests/engine/mpi_engine_contract.py
 run_item "run_all_smoke.py --pytest --mpi $NP" "$PYTHON" examples/run_all_smoke.py --pytest --mpi "$NP"
+if [ -n "$VALIDATION" ]; then
+    run_item "validation cases ($VALIDATION)" bash -c \
+        "mpirun --oversubscribe -n $NP '$PYTHON' validation/run_case.py --tier $VALIDATION && '$PYTHON' validation/report.py --tier $VALIDATION"
+fi
 
 echo
 echo "==== acceptance summary ===="
