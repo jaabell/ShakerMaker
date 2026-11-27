@@ -10,6 +10,8 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 NP=${1:-4}
 PYTHON=${PYTHON:-python}
 export OMP_NUM_THREADS=1 HDF5_USE_FILE_LOCKING=FALSE SHAKERMAKER_NO_BANNER=1 MPLBACKEND=Agg
+# run_all_smoke.py relaunches the MPI contracts through this launcher
+export SM_MPIRUN="mpirun --oversubscribe"
 cd "$ROOT"
 
 LOGDIR=$(mktemp -d "${TMPDIR:-/tmp}/sm_accept.XXXXXX")
