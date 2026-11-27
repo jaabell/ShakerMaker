@@ -16,7 +16,7 @@ from shakermaker.stationlistwriter import StationListWriter
 from shakermaker.stf_extensions import Discrete
 
 FK = dict(dt=0.01, nfft=256, dk=0.2, tb=40, smth=1, sigma=2)
-ENV = ("SM_S2_GROUP", "SM_S2_ORDER", "SM_S2_FUSED", "SM_S2_CHUNK", "SM_S2_CHUNK_MB", "SM_GF_XMAX")
+ENV = ("SM_S2_GROUP", "SM_S2_ORDER", "SM_S2_FUSED", "SM_S2_CHUNK", "SM_S2_CHUNK_MB")
 
 
 class _Capture(StationListWriter):
