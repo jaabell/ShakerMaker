@@ -181,19 +181,45 @@ def _jtop(fk):
     return min(nfft2, je)
 
 
-def calls_max_from_memory(fk, ntout, ranks_per_node=1, fallback=64):
+def _nk_max(fk, crust, zs, zr, xmax_max):
+    """Upper bound of the wavenumber count of subfk (its Bessel table), with a 25 % margin.
+
+    subfk counts n = (sqrt(kc'^2 + (pmax' w)^2) - dk'/2) / dk' with kc' = kc/hs
+    (hs = |zs - zr|, at least the 50 m of subgreen), pmax' = pmax/vs and dk' =
+    dk*pi/xmax, where subgreen's xmax is at least the total finite thickness. vs is
+    the Vs just below the source depth, or just above it when the receiver is deeper
+    (subgreen flips the model), raised to 1e-4 as subgreen does. Evaluated for every
+    (zs, zr) pair at the highest computed frequency and the largest xmax.
+    """
+    zs, zr = np.meshgrid(np.asarray(zs, dtype=np.float64), np.asarray(zr, dtype=np.float64))
+    thick = np.asarray(crust.d, dtype=np.float64)
+    tops = np.cumsum(thick)[:-1]
+    b = np.maximum(np.asarray(crust.b, dtype=np.float64), 1e-4)
+    layer = np.where(zr > zs, np.searchsorted(tops, zs - 1e-9, side="right"),
+                     np.searchsorted(tops, zs + 1e-9, side="right"))
+    vs = b[np.minimum(layer, len(b) - 1)]
+    xmax_max = max(xmax_max, float(thick.sum()))
+    w_top = (_jtop(fk) - 1) * 2 * np.pi / (fk["nfft"] * fk["dt"])
+    kc = fk["kc"] / np.maximum(np.abs(zs - zr), 0.05)
+    dk = fk["dk"] * np.pi / xmax_max
+    n = (np.sqrt(kc ** 2 + (fk["pmax"] / vs * w_top) ** 2) - dk / 2) / dk
+    return int(1.25 * max(float(n.max()), 1.0)) + 1
+
+
+def calls_max_from_memory(fk, ntout, nk_max, ranks_per_node=1, fallback=64):
     """Distances per core call that fit in half the available memory of one rank.
 
     Per distance a call holds its spectra over the computed band (9 complex
-    jtop), the returned traces (9 float32 ntout) and the Python-side copies
-    (about 9 float32 2*nfft). Without psutil the fallback is returned.
+    jtop), the returned traces (9 float32 ntout), the Python-side copies
+    (about 9 float32 2*nfft) and its share of the Bessel table (4 float32 per
+    wavenumber, nk_max from _nk_max). Without psutil the fallback is returned.
     """
     try:
         import psutil
         avail = psutil.virtual_memory().available
     except ImportError:
         return fallback
-    per = 9 * (_jtop(fk) * 8 + ntout * 4 + 2 * fk["nfft"] * 4)
+    per = 9 * (_jtop(fk) * 8 + ntout * 4 + 2 * fk["nfft"] * 4) + 16 * nk_max
     return max(1, int(0.5 * avail / max(ranks_per_node, 1) // per))
 
 
@@ -397,7 +423,11 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
             node = comm.Split_type(smod.MPI.COMM_TYPE_SHARED)
             per_node = node.Get_size()
             node.Free()
-        calls_max = calls_max_from_memory(fk, core_call.ntout, per_node)
+        nk_max = _nk_max(fk, model._crust, np.unique(np.round(sx[:, 2], 9)), zr_lev, max(xmax.values()))
+        calls_max = calls_max_from_memory(fk, core_call.ntout, nk_max, per_node)
+        if use_mpi and nprocs > 1:
+            # rank 0 sizes the tasks, the workers run them: the smallest value fits every rank
+            calls_max = comm.allreduce(calls_max, op=smod.MPI.MIN)
         if rank == 0 and showProgress:
             print(f"[Stage 1 tensor] up to {calls_max} distances per core call "
                   f"(half the available memory of each of {per_node} ranks per node)", flush=True)
