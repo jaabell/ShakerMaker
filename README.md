@@ -1,4 +1,4 @@
-![ShakerMaker](docs/source/images/logo.png)
+![ShakerMaker](docs/web/assets/images/logo.png)
 
 ---
 Author   = Jose A. Abell, Jorge Crempien D., and Matias Recabarren
@@ -144,9 +144,9 @@ Each STF is convolved with the computed Green's function via `fftconvolve` to pr
 
 | SRF2 | Dirac |
 |---|---|
-| ![SRF2](docs/source/images/SRF2.png) | ![Brune](docs/source/images/stf_dirac.png) |
+| ![SRF2](docs/web/assets/images/SRF2.png) | ![Brune](docs/web/assets/images/stf_dirac.png) |
 | Brune | Gaussian |
-| ![Brune](docs/source/images/stf_brune.png) | ![Gaussian](docs/source/images/stf_gaussian.png) |
+| ![Brune](docs/web/assets/images/stf_brune.png) | ![Gaussian](docs/web/assets/images/stf_gaussian.png) |
 
 ### Station and StationList
 
@@ -168,7 +168,7 @@ stations = StationList([s])
 | `SurfaceGrid(origin, shape, spacing)` | Regular 2D grid on the free surface |
 | `PointCloudDRMReceiver(points)` | Arbitrary set of DRM receiver points |
 
-![DRM box geometry](docs/source/images/drmbox.png)
+![DRM box geometry](docs/web/assets/images/drmbox.png)
 
 ### FFSPSource
 
