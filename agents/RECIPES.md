@@ -239,7 +239,7 @@ c1.print_shakermaker([(lat, lon)])   # prints a ready-to-paste CrustModel snippe
 ```
 Remember: layers with `Vs=0` (water/ice) must be skipped by hand when
 building the `CrustModel` — "ShakerMaker FK fails with Vs=0" (see
-`01_crust_model.md`, confirmed pattern from `examples/14_SFSI/
+`01_crust_model.md`, confirmed pattern from `examples/14_real_site_end_to_end/
 example_documented.ipynb`). Feed the resulting `CrustModel` into any recipe
 above.
 
