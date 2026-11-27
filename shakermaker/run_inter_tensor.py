@@ -862,8 +862,12 @@ def _stage01_exact_streamed(model, h5_database_name, sx, rx, zr_lev, r_lev, core
 
 
 def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., tmax=100.,
-                  writer=None, writer_mode='progressive', showProgress=True):
-    """Stage 2 of the tensor scheme (virtual source-depth nodes, then distance per receiver)."""
+                  writer=None, writer_mode='progressive', showProgress=True, receiver_block=None):
+    """Stage 2 of the tensor scheme (virtual source-depth nodes, then distance per receiver).
+
+    receiver_block: receivers per block, from the resource plan (shakermaker/planner.py);
+    SM_S2_CHUNK overrides it; None keeps 1 GiB of output buffers per process.
+    """
     from scipy.signal import fftconvolve
     from shakermaker import shakermaker as smod
     from shakermaker.station import lagrange4_taps
@@ -1009,7 +1013,8 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
             c['add'] += perf_counter() - t1
     buf_ref = [None]
     nout0 = len(np.arange(tmin, tmax, dt))
-    chunk = int(os.environ.get("SM_S2_CHUNK", "0") or 0) or max(1, int(1024 * 2**20 // (3 * (nout0 + 2) * 8)))
+    chunk = int(os.environ.get("SM_S2_CHUNK", "0") or 0) or receiver_block or \
+        max(1, int(1024 * 2**20 // (3 * (nout0 + 2) * 8)))
     chunk = min(chunk, nsta)
     lo, hi = (rank * nsrc) // nprocs, ((rank + 1) * nsrc) // nprocs
     for c0 in range(0, nsta, chunk):
