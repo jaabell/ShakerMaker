@@ -16,18 +16,26 @@ function Read-ShakerConfig {
 
     $cfg = @{}
 
-    Get-Content $ConfigPath | ForEach-Object {
-        $line = $_.Trim()
-        # Skip empty lines and comments
-        if ($line -eq "" -or $line.StartsWith("#")) { return }
-        if ($line -match "^([^=]+)=(.*)$") {
-            $key   = $matches[1].Trim()
-            $value = $matches[2].Trim()
-            # Skip lines where value is empty (e.g. commented-out SHAKERMAKER_SOURCE)
-            if ($value -ne "") {
-                # Expand %USERNAME%
-                $value = $value -replace "%USERNAME%", $env:USERNAME
-                $cfg[$key] = $value
+    # The tracked template first, then the optional shakermaker.local.cfg
+    # (ignored by git) on top of it, so personal values override the template.
+    $localPath = Join-Path (Split-Path $ConfigPath -Parent) "shakermaker.local.cfg"
+    $files = @($ConfigPath)
+    if (Test-Path $localPath) { $files += $localPath }
+
+    foreach ($file in $files) {
+        Get-Content $file | ForEach-Object {
+            $line = $_.Trim()
+            # Skip empty lines and comments
+            if ($line -eq "" -or $line.StartsWith("#")) { return }
+            if ($line -match "^([^=]+)=(.*)$") {
+                $key   = $matches[1].Trim()
+                $value = $matches[2].Trim()
+                # Skip lines where value is empty (e.g. commented-out SHAKERMAKER_SOURCE)
+                if ($value -ne "") {
+                    # Expand %USERNAME%
+                    $value = $value -replace "%USERNAME%", $env:USERNAME
+                    $cfg[$key] = $value
+                }
             }
         }
     }
