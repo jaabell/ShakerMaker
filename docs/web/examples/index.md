@@ -92,7 +92,6 @@ source–receiver distance and reuses it everywhere.
 |---|---|
 | `nearest_all.py` | `run_nearest(..., stage='all')` on a small surface grid |
 | `stage_by_stage.py` | the same run split into `gen_pairs → compute_gf → run_fast` |
-| `legacy_migration.py` | upgrading a legacy GF database to the new format (SKIPs if no legacy DB is present) |
 
 Notebook: `notebooks/nearest_explained.ipynb` (calc-vs-reuse comparison).
 
