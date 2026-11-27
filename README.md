@@ -238,7 +238,7 @@ concept. Each script is a small, self-contained input → result; most end in
 | `03_stf/` | Source time functions | `stf_gallery.py` (Dirac, Discrete, Brune, Gaussian, SRF2) |
 | `04_receivers/` | Receiver layouts | `single_station.py`, `drmbox.py`, `surface_grid.py`, `pointcloud_drm.py` |
 | `05_engine_direct/` | Classic FK pipeline | `run_simple.py`, `check_parameters.py`, `core_subgreen.py` |
-| `06_nearest_method/` | Green's-function reuse | `nearest_all.py`, `stage_by_stage.py`, `legacy_migration.py` |
+| `06_nearest_method/` | Green's-function reuse | `nearest_all.py`, `stage_by_stage.py` |
 | `07_writers/` | Persisting results | `hdf5_writer.py`, `drm_writer.py`, `save_load_station.py`, `explore_h5_output.py` |
 | `08_drm/` | Domain Reduction Method | `drm_vs_direct.py`, `export_drm_geometry.py` |
 | `09_sw4_export/` | SW4 finite-difference export | `export_sw4.py`, `export_sw4_topo.py`, `package_h5_roundtrip.py`, `build_h5drm_from_sw4.py` |
