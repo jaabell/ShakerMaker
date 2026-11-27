@@ -13,9 +13,17 @@ Each test pins a bug that was fixed or a property the engine relies on:
   (Stage 1 batches slots on this property);
 - the Bessel table, the spectra sized to the computed band and the trimmed
   output (ntout) leave the Green's functions bit-identical to the core
-  before them: data/subgreen_reference.npz was written by the core of fork
-  master 6db339a (python -m tests.engine.test_core_contracts, run before the
-  change), and ntout returns the leading samples of the full trace.
+  before them: data/subgreen_reference.npz was written on Linux (gfortran
+  16.2, -O3 -funroll-loops) by the core of fork master 6db339a (python -m
+  tests.engine.test_core_contracts, run before the change); ntout returns the
+  leading samples of the full trace and is rejected outside 1..2*nfft.
+
+The reference holds the SHA-256 of every output of the 12 reference calls and
+the values of 9 of them (not the 7-distance calls at nfft 2048: with them the
+file would exceed 1 MB). On Linux, where the reference was made, every call
+must match its hash: the comparison is exact. Another compiler or platform may
+round the float32 arithmetic differently, so elsewhere the stored values are
+compared within 1e-5 of their peak and the hashes are not used.
 """
 
 import hashlib
@@ -144,10 +152,10 @@ def test_several_distances_per_call_match_one_call_each():
 
 # ---------------------------------------------------------------------------
 # Reference Green's functions: crust of tests/engine/test_run_inter.py (two
-# layers over a half-space), 4 distances including x = 0 (the removable
-# singularities of J1/z and J2/z), nfft 1024; a surface receiver and a receiver
-# below the source (flipped model) with fcut 10 Hz, and the surface receiver
-# without fcut.
+# layers over a half-space); a surface receiver and a receiver below the source
+# (flipped model) with fcut 10 Hz, and the surface receiver without fcut; 1 and
+# 7 distances (x = 0 among the 7: the removable singularities of J1/z and
+# J2/z); nfft 512 and 2048.
 REF_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "subgreen_reference.npz")
 REF_XS = np.array([0.0, 0.35, 1.2, 3.7])
 REF_CASES = {
@@ -156,6 +164,10 @@ REF_CASES = {
     "surface_nofcut": dict(zs=1.5, zr=0.0, fcut=0.0),
 }
 REF_NFFT, REF_DT = 1024, 0.01
+REF_SETS = {1: np.array([1.2]), 7: np.array([0.0, 0.05, 0.35, 1.2, 2.2, 3.7, 4.4])}
+REF_NFFTS = (512, 2048)
+REF_OUTPUTS = ("tdata", "zz", "ee", "nn", "t0")
+REF_EXACT = sys.platform.startswith("linux")
 
 
 def _ref_crust():
@@ -166,24 +178,44 @@ def _ref_crust():
     return c
 
 
-def _ref_call(zs, zr, fcut, **kw):
+def _ref_call(zs, zr, fcut, xs=REF_XS, nfft=REF_NFFT, **kw):
     c = _ref_crust()
     c.split_at_depth(zs)
     c.split_at_depth(zr)
     return core.subgreen(
         c.nlayers, c.get_layer(zs) + 1, c.get_layer(zr) + 1, 2, 0, c.d, c.a, c.b, c.rho, c.qa, c.qb,
-        REF_DT, REF_NFFT, 50, len(REF_XS), 2.0, 1, 1, 2, 0.0, 1.0, 0.3, 15.0, 0.9, REF_XS,
+        REF_DT, nfft, 50, len(xs), 2.0, 1, 1, 2, 0.0, 1.0, 0.3, 15.0, 0.9, xs,
         0.3, 1.1, 0.7, 0.0, 0.0, 1.0, 0.5, 4.0, fcut, **kw)
 
 
+def _ref_key(name, nx, nfft):
+    return f"{name}/nx{nx}/nfft{nfft}"
+
+
+def _ref_stored(nx, nfft):
+    """Calls whose values are in the reference file (all of them have hashes)."""
+    return nx == 1 or nfft == REF_NFFTS[0]
+
+
+@pytest.mark.parametrize("nfft", REF_NFFTS)
+@pytest.mark.parametrize("nx", list(REF_SETS))
 @pytest.mark.parametrize("name", list(REF_CASES))
-def test_subgreen_bit_identical_to_reference(name):
+def test_subgreen_matches_reference(name, nx, nfft):
     ref = np.load(REF_DATA)
-    tdata, z, e, n, t0 = _ref_call(**REF_CASES[name])
-    for key, val in (("tdata", tdata), ("zz", z), ("ee", e), ("nn", n), ("t0", t0)):
-        r = ref[f"{name}/{key}"]
-        assert val.shape == r.shape and val.dtype == r.dtype, key
-        assert np.array_equal(val, r), f"{name}: {key} differs (max {np.abs(val - r).max()})"
+    key = _ref_key(name, nx, nfft)
+    out = dict(zip(REF_OUTPUTS, _ref_call(**REF_CASES[name], xs=REF_SETS[nx], nfft=nfft)))
+    for k, val in out.items():
+        assert np.all(np.isfinite(val)), f"{key}: {k} has NaN"
+        if REF_EXACT:
+            assert hashlib.sha256(val.tobytes()).hexdigest() == str(ref[f"{key}/{k}/sha256"]), \
+                f"{key}: {k} differs from the reference"
+        elif _ref_stored(nx, nfft):
+            r = ref[f"{key}/{k}"]
+            assert val.shape == r.shape and val.dtype == r.dtype, f"{key}: {k}"
+            assert np.abs(val - r).max() <= 1e-5 * np.abs(r).max(), f"{key}: {k} differs from the reference"
+    if REF_EXACT and _ref_stored(nx, nfft):
+        for k, val in out.items():                       # the stored values match their hash too
+            assert np.array_equal(val, ref[f"{key}/{k}"]), f"{key}: {k}"
 
 
 @pytest.mark.parametrize("name", list(REF_CASES))
@@ -200,14 +232,25 @@ def test_subgreen_ntout_is_leading_samples(name, ntout):
         assert np.array_equal(a[:ntout], b[:ntout]) and not a[ntout:].any()
 
 
+@pytest.mark.parametrize("ntout", [0, 2 * REF_NFFT + 1])
+def test_subgreen_rejects_ntout_out_of_range(ntout):
+    with pytest.raises(Exception):
+        _ref_call(**REF_CASES["surface_fcut10"], ntout=ntout)
+
+
 if __name__ == "__main__":
-    # Write the reference arrays with the core that is imported now.
+    # Write the reference with the core that is imported now: hashes of every call,
+    # values of the calls _ref_stored selects.
     out = {}
     for name, case in REF_CASES.items():
-        tdata, z, e, n, t0 = _ref_call(**case)
-        assert np.all(np.isfinite(tdata)), name
-        for key, val in (("tdata", tdata), ("zz", z), ("ee", e), ("nn", n), ("t0", t0)):
-            out[f"{name}/{key}"] = val
+        for nx, xs in REF_SETS.items():
+            for nfft in REF_NFFTS:
+                key = _ref_key(name, nx, nfft)
+                for k, val in zip(REF_OUTPUTS, _ref_call(**case, xs=xs, nfft=nfft)):
+                    assert np.all(np.isfinite(val)), key
+                    out[f"{key}/{k}/sha256"] = np.array(hashlib.sha256(val.tobytes()).hexdigest())
+                    if _ref_stored(nx, nfft):
+                        out[f"{key}/{k}"] = val
     os.makedirs(os.path.dirname(REF_DATA), exist_ok=True)
     np.savez_compressed(REF_DATA, **out)
     print(REF_DATA, os.path.getsize(REF_DATA), "bytes", "core:", core.__file__, file=sys.stderr)
