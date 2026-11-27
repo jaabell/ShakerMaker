@@ -3350,6 +3350,7 @@ class ShakerMaker:
         from shakermaker import run_inter as _ri
         if h5_database_name is None:
             raise ValueError("run_inter needs h5_database_name")
+        _NODE_MONITOR.start()
         core_kw = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
                        pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc, verbose=verbose, debugMPI=debugMPI,
                        showProgress=showProgress)
