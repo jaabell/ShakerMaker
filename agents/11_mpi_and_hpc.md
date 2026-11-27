@@ -23,8 +23,6 @@ loudly, it **hangs** a job silently for hours until someone kills it.
   (cross-node filesystem hardening).
 - `shakermaker/shakermaker.py:2455-2468` — `enable_mpi`, `mpi_is_master_process`,
   `mpi_rank`, `mpi_nprocs`.
-- `examples/14_SFSI/DRM/run.sh`, `examples/14_SFSI/Surface/run.sh` — real SLURM launch
-  scripts used in production.
 - Commit `1093948` — "fix(engine): retry opening `_map.h5`/`_gf.h5` across a cross-node
   visibility lag" (this is `_wait_and_open_h5`).
 
@@ -96,9 +94,8 @@ With dozens to hundreds of MPI ranks opening the *same two* `.h5` files concurre
 (`<root>_map.h5`, `<root>_gf.h5`), HDF5's default file-locking behavior over a network
 filesystem routinely causes spurious lock-acquisition failures that have nothing to do
 with real data races (ShakerMaker's own read/write ordering — rank 0 writes, others read
-after a `Barrier` — already prevents real concurrent-write corruption). Both real SLURM
-scripts in this repo (`examples/14_SFSI/DRM/run.sh`, `Surface/run.sh`) set this
-unconditionally before `mpirun`.
+after a `Barrier` — already prevents real concurrent-write corruption). The SLURM launcher below
+sets this unconditionally before `mpirun`.
 
 ## Known hang #1 (fixed): Stage 2 (`run_fast`) hangs after computation finishes
 
@@ -169,7 +166,7 @@ just wrote — you don't call it directly from user code.
 
 ## Minimal working example — SLURM launcher
 
-Adapted from `examples/14_SFSI/DRM/run.sh` (a real, previously-run production script).
+Adapted from a real, previously-run production script.
 **The venv path and the `mpirun` binary path are specific to that one cluster — do not
 copy them verbatim onto a different machine; only the structure is the reusable part.**
 
@@ -222,8 +219,7 @@ ranks than you can actually use wastes allocation and adds failure surface for f
 
 - `06_engine_run_modes.md` — the stage semantics this file assumes (Stage 0/1/2, `run()`
   vs `run_nearest`).
-- `08_drm_workflow.md` and `RECIPES.md` — real DRM/HPC campaigns (e.g.
-  `examples/14_SFSI/DRM/drm.py`) combine `PointCloudDRMReceiver` + the OP pipeline +
+- `08_drm_workflow.md` and `RECIPES.md` — real DRM/HPC campaigns combine `PointCloudDRMReceiver` + the OP pipeline +
   this MPI/SLURM pattern together.
 - `07_writers_persistence.md` — `writer_mode='progressive'` (the default almost
   everywhere) keeps peak per-rank RAM O(1) during Stage 2, which matters more the more
@@ -237,10 +233,3 @@ throw-away worktree + venv with `tools/dev/linux_env.sh <worktree> <venv>` and r
 `mpirun --oversubscribe -n 4`, and `examples/run_all_smoke.py --pytest --mpi 4`).
 Local `mpirun` needs `--oversubscribe` when ranks exceed physical cores. See
 `docs/web/guides/development.md`.
-
-## See also
-
-- `examples/14_SFSI/DRM/run.sh`, `examples/14_SFSI/Surface/run.sh` — real launch scripts.
-- `examples/EXAMPLES_REFERENCE.md` §14_SFSI — documents that neither HPC script in that
-  folder ships an output artifact in-repo but both are confirmed to have run to
-  completion on a cluster.
