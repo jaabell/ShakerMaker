@@ -3,13 +3,13 @@
 #
 # Usage (from the worktree, with the dev venv's python first on PATH or in $PYTHON):
 #   tools/dev/accept.sh [nranks]          # default 4
-# Exit code is non-zero if any item fails.
+# MPLBACKEND=Agg keeps plt.show() from blocking. Exit code is non-zero if any item fails.
 set -u
 
 ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 NP=${1:-4}
 PYTHON=${PYTHON:-python}
-export OMP_NUM_THREADS=1 HDF5_USE_FILE_LOCKING=FALSE SHAKERMAKER_NO_BANNER=1
+export OMP_NUM_THREADS=1 HDF5_USE_FILE_LOCKING=FALSE SHAKERMAKER_NO_BANNER=1 MPLBACKEND=Agg
 cd "$ROOT"
 
 LOGDIR=$(mktemp -d "${TMPDIR:-/tmp}/sm_accept.XXXXXX")
@@ -33,6 +33,9 @@ run_item "pytest tests -q" "$PYTHON" -m pytest tests -q
 for f in tests/*/mpi_*.py; do
     run_item "mpirun -n $NP $f" mpirun --oversubscribe -n "$NP" "$PYTHON" "$f"
 done
+# The engine contract has a path that only runs with 5 ranks.
+run_item "mpirun -n 5 tests/engine/mpi_engine_contract.py" \
+    mpirun --oversubscribe -n 5 "$PYTHON" tests/engine/mpi_engine_contract.py
 run_item "run_all_smoke.py --pytest --mpi $NP" "$PYTHON" examples/run_all_smoke.py --pytest --mpi "$NP"
 
 echo
