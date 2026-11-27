@@ -236,9 +236,8 @@ with runs made before this change.
   processing on a big DRM box or surface grid.
 - **A `_m`-style tolerance constant many orders of magnitude smaller than
   your coordinate precision is a red flag, not a safety margin** — see the
-  Stage 0 tolerance note above; this exact mistake was found in two example
-  scripts under `examples/14_SFSI/` during review (an extra unintended
-  `/1e12` factor collapsing `delta_h` to `~1e-15` km).
+  Stage 0 tolerance note above; an extra unintended `/1e12` factor once
+  collapsed `delta_h` to `~1e-15` km in two example scripts (removed).
 
 ## Combines with
 
