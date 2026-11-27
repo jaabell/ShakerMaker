@@ -32,7 +32,7 @@ Stage 2: the source depth level weights are the same for all receivers of a sour
 so for every source and every distance node its receivers need, the levels are
 combined first (a virtual node at the source's exact depth), convolved once with the
 source time function, and every receiver interpolates in distance over those virtual
-nodes with the compiled kernel of run_inter, placed at its own first arrival.
+nodes with the compiled kernel (_fused), placed at its own first arrival.
 """
 
 import copy
@@ -64,6 +64,60 @@ def _require_hdf5plugin(store):
                 "package for its compressed Green's-function database "
                 "(pip install hdf5plugin). Use store='f32' to avoid this dependency."
             ) from exc
+
+
+def _levels(z, tol):
+    """Depth levels: sorted unique depths grouped greedily within tol (km).
+
+    Returns the level depths (the first depth of each group) and the level of
+    every input depth (nearest level). tol below the spacing of the depths gives
+    one level per distinct depth.
+    """
+    zr = np.round(np.asarray(z, dtype=np.float64), 9)
+    reps = []
+    for v in np.unique(zr):
+        if not reps or v - reps[-1] > tol:
+            reps.append(v)
+    reps = np.array(reps)
+    idx = np.searchsorted(reps, zr, side="right") - 1
+    nxt = np.minimum(idx + 1, len(reps) - 1)
+    idx = np.where(np.abs(reps[nxt] - zr) < np.abs(reps[idx] - zr), nxt, idx)
+    return reps, idx
+
+
+_FUSED = [None]
+
+
+def _fused():
+    """Numba kernel: like _stage2_grouped's, with the weight folded into K."""
+    if _FUSED[0] is None:
+        try:
+            from numba import njit
+
+            @njit(nogil=True, cache=False)
+            def fused(buf, K, cg, mem, H):
+                keep = cg.shape[1]
+                for q in range(mem.shape[0]):
+                    m, m0, k0, nk = mem[q, 0], mem[q, 1], mem[q, 2], mem[q, 3]
+                    Z2, Z1, A0, T2, T1, cc, ss = K[q, 0], K[q, 1], K[q, 2], K[q, 3], K[q, 4], K[q, 5], K[q, 6]
+                    for t in range(nk):
+                        k = k0 + t
+                        zv = 0.0; rv = 0.0; tv = 0.0
+                        for j in range(4):
+                            s = k - j
+                            if s < 0 or s >= keep:
+                                continue
+                            w = H[q, j]
+                            zv += w * (Z2 * cg[5, s] + Z1 * cg[2, s] - A0 * cg[0, s])
+                            rv += w * (Z2 * cg[6, s] + Z1 * cg[3, s] - A0 * cg[1, s])
+                            tv += w * (T2 * cg[7, s] + T1 * cg[4, s])
+                        buf[m, 0, m0 + k] += zv
+                        buf[m, 1, m0 + k] += -ss * rv - cc * tv
+                        buf[m, 2, m0 + k] += -cc * rv + ss * tv
+            _FUSED[0] = fused
+        except ImportError:
+            _FUSED[0] = False
+    return _FUSED[0]
 
 
 def decimation(dt, freq_cut, guard=1.1, atten=120.0):
@@ -380,7 +434,6 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
     """
     _require_hdf5plugin(store)
     from shakermaker import shakermaker as smod
-    from shakermaker.run_inter import _levels
     comm, rank, nprocs, use_mpi = getattr(smod, "comm", None), smod.rank, smod.nprocs, smod.use_mpi
     t_begin = perf_counter()
     nsrc, nsta = model._source.nsources, model._receivers.nstations
@@ -813,7 +866,6 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
     """Stage 2 of the tensor scheme (virtual source-depth nodes, then distance per receiver)."""
     from scipy.signal import fftconvolve
     from shakermaker import shakermaker as smod
-    from shakermaker.run_inter import _fused
     from shakermaker.station import lagrange4_taps
     from shakermaker.stationlistwriter import StationListWriter
     comm, rank, nprocs, use_mpi = getattr(smod, "comm", None), smod.rank, smod.nprocs, smod.use_mpi
