@@ -1,14 +1,15 @@
-      subroutine subfocal(pf,df,lf,tdata,j,nx,nfft,
+C     nt: samples per trace in tdata and in z, e, n (2*nfft for a full trace).
+      subroutine subfocal(pf,df,lf,tdata,j,nx,nt,
      & sx,sy,rx,ry,z,e,n)
       IMPLICIT NONE
 C       include 'constants.h'
 C       include 'model.h'
-      integer j,nfft,nx
-      real tdata(nx,9,2*nfft)
+      integer j,nt,nx
+      real tdata(nx,9,nt)
       real sx,sy,rx,ry
       real rr,dx,dy
-      real z(2*nfft),r(2*nfft),t(2*nfft)
-      real e(2*nfft),n(2*nfft)
+      real z(nt),r(nt),t(nt)
+      real e(nt),n(nt)
 
       real f1,f2,f3,n1,n2,n3,lf,pf,df,p,theta
 
