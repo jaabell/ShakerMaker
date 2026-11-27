@@ -4,7 +4,6 @@
 # requires migrating to meson-python / scikit-build.
 from setuptools import setup
 from numpy.distutils.core import Extension, setup as np_setup
-import importlib.util
 import os
 import sys
 import shutil
@@ -255,7 +254,6 @@ class InplaceBuildExt(_build_ext):
 
 # =============================================================================
 
-found_sphinx    = importlib.util.find_spec('sphinx') is not None
 cmdclass        = {'install': PostInstallCommand, 'build_ext': InplaceBuildExt}
 command_options = {}
 
@@ -310,6 +308,19 @@ np_setup(
             'ffsp.pyf',
         ],
         'shakermaker.crust1': ['crust1.0/*'],
+    },
+    install_requires = [
+        "numpy<2.0",
+        "scipy",
+        "h5py",
+        "numba",
+        "pandas",
+        "matplotlib",
+    ],
+    extras_require = {
+        "mpi": ["mpi4py"],
+        "perf": ["psutil"],
+        "compression": ["hdf5plugin"],
     },
     ext_modules     = ext_modules,
     cmdclass        = cmdclass,
