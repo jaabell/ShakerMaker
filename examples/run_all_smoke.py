@@ -6,7 +6,7 @@
 #   python run_all_smoke.py --mpi 4         # also every MPI test in tests/*/mpi_*.py
 #   python run_all_smoke.py --timeout 1800  # per-script limit in seconds (default 1800)
 #
-# Skipped always: legacy_examples/, notebooks, generated "_*" folders, and
+# Skipped always: notebooks, generated "_*" folders, and
 # 14_SFSI/ (production launch scripts for a cluster, hours long, no checks).
 # --mpi and --full need `mpirun` on PATH (or the launcher in SM_MPIRUN, e.g. srun inside a Slurm
 # job); use one node's worth of ranks or fewer.
@@ -20,7 +20,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO_ROOT = os.path.dirname(HERE)
-SKIP_DIRS = {"legacy_examples", "notebooks", "14_SFSI"}
+SKIP_DIRS = {"notebooks", "14_SFSI"}
 # Long runs, only with --full and under MPI: 13_shakermaker_sw4 (nfft 32768, 200 core calls,
 # 40 min to 6 h on one process). 12_validation (LOH.1, LOH.3, ~30 s) and 17_sw4_reference
 # (stored SW4 solutions, ~30 s) run by default: they compare against independent solutions.
@@ -30,7 +30,7 @@ SLOW_DIRS = {"13_shakermaker_sw4"}
 def collect(full):
     scripts = []
     for root, dirs, files in os.walk(HERE):
-        # skip helper/legacy/notebook dirs and generated output dirs ("_*")
+        # skip helper/notebook dirs and generated output dirs ("_*")
         dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not d.startswith("_")]
         rel = os.path.relpath(root, HERE)
         top = rel.split(os.sep)[0]
