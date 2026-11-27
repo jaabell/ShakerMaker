@@ -62,11 +62,20 @@ class HDF5StationListWriter(StationListWriter):
       then interpolates, integrates and writes everything at ``close()``.
       Compatible with all existing JAA workflows.
 
-    - **'progressive'**: writes each station immediately to disk after
-      ``write_station()`` is called.  Requires ``tmin``, ``tmax`` and ``dt``
-      to be passed to ``initialize()`` so the datasets can be pre-allocated.
-      RAM usage is O(1) per station regardless of total station count --
-      critical for large DRM runs (8 000+ stations).
+    - **'progressive'**: each station is interpolated onto the output grid
+      when ``write_station()`` is called and written in blocks of rows (one
+      write per dataset and one flush per block; the block size comes from
+      the available RAM, see ``_block_stations``).  Requires ``tmin``,
+      ``tmax`` and ``dt`` to be passed to ``initialize()`` so the datasets
+      can be pre-allocated.  RAM is bounded by the block, not by the total
+      station count -- critical for large DRM runs (8 000+ stations).
+      Signal datasets use chunks of whole stations of about 64 KB
+      (``_chunk_rows``).
+
+    ``/Data.attrs['n_written']`` (progressive mode) counts the stations
+    written so far. It is a count, not a row position: after a crash, the
+    rows past it are unwritten zeros only when the stations arrived in index
+    order (the batched Stage 2 may deliver blocks out of order).
     """
 
     def __init__(self, filename):
@@ -272,8 +281,8 @@ class HDF5StationListWriter(StationListWriter):
             d['velocity'][3 * i0:3 * i1] = vel[a:b].reshape(-1, nt)
             d['acceleration'][3 * i0:3 * i1] = acc[a:b].reshape(-1, nt)
             d['displacement'][3 * i0:3 * i1] = dis[a:b].reshape(-1, nt)
-        # progress marker: stations written so far (rows of a crashed run past
-        # this count are unwritten zeros)
+        # progress marker: stations written so far (a count, not a row
+        # position; see the class docstring)
         d.attrs['n_written'] = int(d.attrs.get('n_written', 0)) + n
         self._h5file.flush()
         self._nbuf = 0
