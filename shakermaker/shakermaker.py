@@ -42,9 +42,6 @@ Debug / validation (no database):
 STKO geometry export:
   export_drm_geometry()
 
-Legacy HDF5 migration (JAA / PXP databases with tdata_dict):
-  build_pair_to_slot_from_legacy_h5()
-
 HDF5 database -- two files (separated to keep mapping light):
   {name}_map.h5
     /pairs_to_compute  (n_slots, 2)   int32   representative [i_sta, i_src]
@@ -2176,9 +2173,7 @@ class ShakerMaker:
         Owner of station i: owner = i % nprocs. Rank 0 always knows which rank
         to receive from at each step — no deadlock possible.
 
-        Requires ``/pair_to_slot`` in the HDF5 file. Use
-        :meth:`build_pair_to_slot_from_legacy_h5` to add it to legacy
-        JAA / PXP databases without recomputing any Green's Functions.
+        Requires ``/pair_to_slot`` in the HDF5 file (written by Stage 0).
 
         :param h5_database_name: HDF5 file path (full path, including .h5).
         :type h5_database_name: str
@@ -3349,10 +3344,6 @@ class ShakerMaker:
                 print(f"  Total time: {total/3600:.2f} hrs")
             print("=" * 70 + "\n")
 
-    # =========================================================================
-    # Legacy migration  --  build_pair_to_slot_from_legacy_h5
-    # =========================================================================
-
     def run_inter(self,
                   stage='all',
                   h5_database_name=None,
@@ -3512,234 +3503,6 @@ class ShakerMaker:
                 del crust.depth_tol
             else:
                 crust.depth_tol = own_tol
-
-    def build_pair_to_slot_from_legacy_h5(self,
-                                          h5_database_name,
-                                          delta_h=None,
-                                          delta_v_rec=None,
-                                          delta_v_src=None,
-                                          showProgress=True):
-        """Migrate a legacy JAA / PXP Green's Function database to OP format.
-
-        Reads ``h5_database_name`` (which must already contain
-        ``/dh_of_pairs``, ``/zrec_of_pairs``, ``/zsrc_of_pairs``, and
-        ``/tdata_dict``) and writes three new datasets:
-
-        - ``/pair_to_slot``  (nstations * nsources,)  int32
-        - ``/nstations``     scalar
-        - ``/nsources``      scalar
-
-        After this call the database is fully compatible with :meth:`run_fast`
-        and :meth:`run_nearest` (stage=2), reusing all previously
-        computed Green's Functions without any recomputation.
-
-        **Algorithm** (MPI + KDTree):
-
-        1. Rank 0 reads slot geometry arrays and tolerances from the HDF5 file
-           and broadcasts them to all ranks via ``comm.bcast``.
-        2. Each rank builds an identical :class:`scipy.spatial.cKDTree` from
-           the slot coordinates normalised by the respective tolerances.
-        3. Each rank owns a contiguous station slice ``[i_start, i_end)`` and
-           assembles the full ``(my_nstations * nsources, 3)`` query matrix
-           in a single vectorised operation (no Python loop over sources).
-        4. A single ``tree.query(queries, workers=-1)`` call answers all
-           queries in parallel using all available threads.
-        5. Rank 0 collects partial arrays from all ranks via ``comm.Gatherv``
-           and writes the assembled ``pair_to_slot`` plus ``nstations`` /
-           ``nsources`` to the HDF5 file.
-
-        If ``delta_h``, ``delta_v_rec``, or ``delta_v_src`` are ``None``,
-        the values stored in the HDF5 file are used (the original tolerances
-        from the JAA/PXP run).
-
-        :param h5_database_name: HDF5 file path (full path, including .h5).
-        :type h5_database_name: str
-        :param delta_h: Horizontal distance tolerance (km). Uses stored value
-            if None.
-        :type delta_h: double or None
-        :param delta_v_rec: Receiver depth tolerance (km). Uses stored value
-            if None.
-        :type delta_v_rec: double or None
-        :param delta_v_src: Source depth tolerance (km). Uses stored value
-            if None.
-        :type delta_v_src: double or None
-        :param showProgress: Print progress messages.
-        :type showProgress: bool
-        """
-        from scipy.spatial import cKDTree
-
-        nsources  = self._source.nsources
-        nstations = self._receivers.nstations
-
-        # ------------------------------------------------------------------
-        # Step 1: rank 0 reads slot geometry + tolerances, broadcasts to all
-        # ------------------------------------------------------------------
-        if rank == 0:
-            # Support both legacy (single file) and new split-file layout.
-            # If a _map.h5 sibling exists use it; otherwise fall back to the
-            # original file (JAA / old PXP databases).
-            _base = h5_database_name.replace('.h5', '')
-            _map_candidate = _base + '_map.h5'
-            import os as _os
-            _read_file = _map_candidate if _os.path.exists(_map_candidate) else h5_database_name
-            with h5py.File(_read_file, 'r', locking=False) as hf:
-                dh_of_pairs   = hf["/dh_of_pairs"][:]
-                zrec_of_pairs = hf["/zrec_of_pairs"][:]
-                zsrc_of_pairs = hf["/zsrc_of_pairs"][:]
-                dh_tol = float(hf["/delta_h"][()])     if delta_h    is None else delta_h
-                vr_tol = float(hf["/delta_v_rec"][()]) if delta_v_rec is None else delta_v_rec
-                vs_tol = float(hf["/delta_v_src"][()]) if delta_v_src is None else delta_v_src
-        else:
-            dh_of_pairs = zrec_of_pairs = zsrc_of_pairs = None
-            dh_tol = vr_tol = vs_tol = None
-
-        if use_mpi and nprocs > 1:
-            dh_of_pairs   = comm.bcast(dh_of_pairs,   root=0)
-            zrec_of_pairs = comm.bcast(zrec_of_pairs, root=0)
-            zsrc_of_pairs = comm.bcast(zsrc_of_pairs, root=0)
-            dh_tol  = comm.bcast(dh_tol,  root=0)
-            vr_tol  = comm.bcast(vr_tol,  root=0)
-            vs_tol  = comm.bcast(vs_tol,  root=0)
-
-        n_slots      = len(dh_of_pairs)
-        npairs_total = nstations * nsources
-
-        if rank == 0:
-            title = (f"ShakerMaker build_pair_to_slot_from_legacy_h5 -- "
-                     f"{h5_database_name}")
-            print(f"\n\n{title}")
-            print("-" * len(title))
-            print(f"  Stations    : {nstations}")
-            print(f"  Sources     : {nsources}")
-            print(f"  Slots in DB : {n_slots}")
-            print(f"  delta_h     : {dh_tol}")
-            print(f"  delta_v_rec : {vr_tol}")
-            print(f"  delta_v_src : {vs_tol}")
-            print(f"  MPI ranks   : {nprocs}")
-            print(f"  Strategy    : MPI station partitioning + KDTree O(log n) lookup")
-            print(f"  NOTE: tdata format (nt,9) C-order is identical. "
-                  f"Only adding pair_to_slot mapping.")
-
-        # ------------------------------------------------------------------
-        # Step 2: build KDTree (identical on every rank)
-        # Normalise so each tolerance dimension spans unit radius.
-        # sqrt(3) is the L2 cutoff enclosing the unit L-inf tolerance cube.
-        # ------------------------------------------------------------------
-        slots_norm = np.column_stack([
-            dh_of_pairs   / dh_tol,
-            zsrc_of_pairs / vs_tol,
-            zrec_of_pairs / vr_tol,
-        ])
-        tree     = cKDTree(slots_norm)
-        max_dist = np.sqrt(3.0)
-
-        # ------------------------------------------------------------------
-        # Step 3: partition stations across ranks (contiguous slices)
-        # ------------------------------------------------------------------
-        base, rem    = divmod(nstations, nprocs)
-        i_start      = rank * base + min(rank, rem)
-        i_end        = i_start + base + (1 if rank < rem else 0)
-        my_nstations = i_end - i_start
-
-        # Pre-fetch coordinates once to avoid repeated Python attribute lookups
-        my_sta_coords = np.array(
-            [self._receivers.get_station_by_id(i).x for i in range(i_start, i_end)],
-            dtype=np.float64)                            # (my_nstations, 3)
-        src_coords = np.array(
-            [self._source.get_source_by_id(j).x for j in range(nsources)],
-            dtype=np.float64)                            # (nsources, 3)
-
-        # ------------------------------------------------------------------
-        # Step 4: build full query matrix and run a single vectorised KDTree
-        # query with workers=-1 (uses all available threads internally)
-        # ------------------------------------------------------------------
-        sta_rep  = np.repeat(my_sta_coords, nsources, axis=0)  # (my_n*nsrc, 3)
-        src_tile = np.tile(src_coords, (my_nstations, 1))      # (my_n*nsrc, 3)
-
-        d_xy   = sta_rep[:, :2] - src_tile[:, :2]
-        dh_q   = np.sqrt(np.einsum('ij,ij->i', d_xy, d_xy))   # horizontal dist
-        zsrc_q = src_tile[:, 2]
-        zrec_q = sta_rep[:, 2]
-
-        queries_norm = np.column_stack([
-            dh_q   / dh_tol,
-            zsrc_q / vs_tol,
-            zrec_q / vr_tol,
-        ])
-
-        t0_q = perf_counter()
-        dists, slots = tree.query(queries_norm, workers=-1)
-        t1_q = perf_counter()
-
-        if showProgress:
-            print(f"  [Rank {rank}] KDTree query "
-                  f"({len(queries_norm):,} points): {t1_q - t0_q:.2f}s")
-
-        # Assign slot 0 to any out-of-tolerance pairs and warn
-        out_of_bounds = dists > max_dist
-        n_oob = int(np.sum(out_of_bounds))
-        if n_oob > 0:
-            slots[out_of_bounds] = 0
-            print(f"  [Rank {rank}] WARNING: {n_oob} pairs outside tolerance "
-                  f"-- assigned slot 0. Verify model / tolerance consistency.")
-
-        my_partial = slots.astype(np.int32)   # (my_nstations * nsources,)
-
-        # ------------------------------------------------------------------
-        # Step 5: gather all partial arrays to rank 0 via Gatherv
-        # ------------------------------------------------------------------
-        if use_mpi and nprocs > 1:
-            my_size  = np.array([len(my_partial)], dtype=np.int32)
-            all_sizes = np.empty(nprocs, dtype=np.int32) if rank == 0 else None
-            comm.Gather(my_size, all_sizes, root=0)
-
-            if rank == 0:
-                displacements     = np.concatenate([[0], np.cumsum(all_sizes[:-1])])
-                pair_to_slot_full = np.empty(npairs_total, dtype=np.int32)
-                comm.Gatherv(
-                    my_partial,
-                    [pair_to_slot_full, all_sizes, displacements, MPI.INT],
-                    root=0)
-            else:
-                comm.Gatherv(my_partial, None, root=0)
-                pair_to_slot_full = None
-        else:
-            pair_to_slot_full = my_partial
-
-        # ------------------------------------------------------------------
-        # Step 6: rank 0 validates and writes to HDF5
-        # ------------------------------------------------------------------
-        if rank == 0:
-            n_unassigned = int(np.sum(pair_to_slot_full < 0))
-            if n_unassigned > 0:
-                raise RuntimeError(
-                    f"[build_pair_to_slot] {n_unassigned} pairs unassigned. "
-                    "The current model may not match the original database. "
-                    "Check sources, stations, and tolerances.")
-
-            elapsed = t1_q - t0_q
-            print(f"\nMapping complete. Time: {elapsed:.1f}s")
-            print(f"  Unique slots used : "
-                  f"{len(np.unique(pair_to_slot_full))} / {n_slots}")
-            if n_oob > 0:
-                print(f"  WARNING: {n_oob} pairs had no match. "
-                      "Verify model consistency.")
-
-            _write_file = _map_candidate if _os.path.exists(_map_candidate) else h5_database_name
-            with h5py.File(_write_file, 'r+', locking=False) as hf:
-                for key in ('pair_to_slot', 'nstations', 'nsources'):
-                    if key in hf:
-                        del hf[key]
-                hf.create_dataset("pair_to_slot", data=pair_to_slot_full)
-                hf.create_dataset("nstations",    data=nstations)
-                hf.create_dataset("nsources",     data=nsources)
-
-            print(f"pair_to_slot, nstations, nsources written to: "
-                  f"{_write_file}")
-            print("Database is now compatible with run_fast (Stage 2).")
-
-        if use_mpi and nprocs > 1:
-            comm.Barrier()
 
     # =========================================================================
     # STKO export  --  export_drm_geometry
