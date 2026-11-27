@@ -8,8 +8,15 @@ which is kept here (`_reference_rows`): interp1d per component, backward
 difference, cumulative trapezoid, rows E, N, Z of station i at 3*i.
 
 The MPI side (batched Stage 2 against one rank, arrival-order receive) is
-checked in tests/engine/mpi_engine_contract.py.
+checked in tests/engine/mpi_engine_contract.py. Here, under mpirun: a writer
+whose last block fails inside close() aborts every rank instead of leaving
+them waiting (run this module with mpirun to get that case).
 """
+
+import os
+import shutil
+import subprocess
+import sys
 
 import h5py
 import numpy as np
@@ -139,3 +146,72 @@ def test_drm_writer_matches_per_station_path(tmp_path, monkeypatch, on_grid, blo
         assert np.array_equal(d["internal"][...], [s.is_internal for s in stations[:-1]])
         assert np.array_equal(qa["xyz"][0], stations[-1].x)
         assert int(d.attrs["n_written"]) == n
+
+
+def test_set_response_keeps_the_grid():
+    # A response handed over with set_response is the original, grid included;
+    # adding it again rebuilds the grid from t[1] - t[0] and in some of these
+    # windows gains or loses a sample.
+    rng = np.random.default_rng(0)
+    readded_differs = 0
+    for dt in (0.005, 0.01, 0.025):
+        for tmin in (0.0, 0.1, 0.37):
+            for _ in range(100):
+                tmax = tmin + rng.integers(100, 2000) * dt * rng.choice([1.0, 0.9999])
+                t_arr = np.arange(0, 1024 * dt, dt) + rng.uniform(-1, 3)
+                z = rng.standard_normal(1024)
+                a = Station([0, 0, 0]); a.add_to_response(z, -z, 2 * z, t_arr, tmin, tmax)
+                ref = a.get_response()
+                b = Station([0, 0, 0]); b.set_response(*ref)
+                assert all(np.array_equal(x, y) for x, y in zip(b.get_response(), ref))
+                c = Station([0, 0, 0]); c.add_to_response(*ref, tmin, tmax)
+                readded_differs += len(c.get_response()[3]) != len(ref[3])
+    assert readded_differs > 0
+
+
+class _FailingCloseWriter(HDF5StationListWriter):
+    """Raises in the flush of the last block, which close() writes."""
+
+    def close(self):
+        self._closing = True
+        super().close()
+
+    def _flush_block(self):
+        if getattr(self, "_closing", False):
+            raise RuntimeError("injected failure in the last block")
+        super()._flush_block()
+
+
+def _failing_close_run(work):
+    from mpi4py import MPI
+    from shakermaker.cm_library.LOH import SCEC_LOH_1
+    from shakermaker.faultsource import FaultSource
+    from shakermaker.pointsource import PointSource
+    from shakermaker.shakermaker import ShakerMaker
+    from shakermaker.stf_extensions.gaussian import Gaussian
+    stf = Gaussian(t0=0.36, freq=1 / 0.06, M0=1000.0, derivative=False)
+    src = FaultSource([PointSource([0.0, 0.0, 1.5], [0.0, 90.0, 0.0], stf=stf)], {})
+    sta = StationList([Station([2.0 + 0.5 * i, -1.0 + 0.5 * j, 0.0]) for i in range(8) for j in range(5)], {})
+    model = ShakerMaker(SCEC_LOH_1(), src, sta)
+    w = _FailingCloseWriter(os.path.join(work, "out.h5")) if MPI.COMM_WORLD.rank == 0 else None
+    model.run_nearest(h5_database_name=os.path.join(work, "db.h5"), dt=0.02, nfft=256, dk=0.1, tb=50,
+                      delta_h=0.0025, delta_v_rec=0.0025, delta_v_src=0.2, writer=w,
+                      writer_mode="progressive", tmin=0.0, tmax=4.0, showProgress=False)
+
+
+@pytest.mark.skipif(shutil.which("mpirun") is None, reason="mpirun not available")
+def test_failing_writer_close_aborts_every_rank(tmp_path):
+    env = dict(os.environ, SHAKERMAKER_NO_BANNER="1", OMP_NUM_THREADS="1", HDF5_USE_FILE_LOCKING="FALSE")
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    cmd = ["mpirun", "--oversubscribe", "-n", "4", sys.executable, "-m", "tests.engine.test_stage2_batched",
+           str(tmp_path)]
+    try:
+        out = subprocess.run(cmd, cwd=root, env=env, capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        pytest.fail("a failing writer close() left the ranks waiting")
+    assert out.returncode != 0
+    assert "injected failure in the last block" in out.stdout + out.stderr
+
+
+if __name__ == "__main__":
+    _failing_close_run(sys.argv[1])
