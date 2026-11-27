@@ -111,6 +111,9 @@ large boxes are feasible.
     [run_inter guide](run_inter.md) and
     [Interpolated Green's functions](../background/gf_interpolation.md).
 
+!!! warning "Deprecated"
+    `run_nearest()` and its stages are scheduled for removal; use `run_inter(scheme='tensor')` for dense receiver sets and DRM boxes, `run()` for a few stations.
+
 ## The H5DRM file
 
 ```
