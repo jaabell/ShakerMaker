@@ -1200,7 +1200,9 @@ class ShakerMaker:
                       kc=15.0,
                       verbose=False,
                       debugMPI=False,
-                      showProgress=True):
+                      showProgress=True,
+                      xmax_common=False,
+                      freq_cut=None):
         """Stage 1 of the OP pipeline.
 
         Computes the FK kernel (tdata) for every unique slot k produced by
@@ -1243,6 +1245,14 @@ class ShakerMaker:
         :type debugMPI: bool
         :param showProgress: Print ETA on rank 0.
         :type showProgress: bool
+        :param xmax_common: Integrate every slot of one (z_src, z_rec) with the
+            wavenumber step of the largest distance of that pair of depths
+            (dk*pi/xmax), instead of the step of its own call; every slot of a
+            pair of depths is then batched.
+        :type xmax_common: bool
+        :param freq_cut: Frequency (Hz) above which the FK core stops (1.4 * freq_cut,
+            cosine taper from freq_cut); None or 0 = up to Nyquist.
+        :type freq_cut: double or None
         """
         # Windows change: relaunch in a 64 MB stack thread so the
         # Fortran FK core has enough stack for large nfft values.
@@ -1361,7 +1371,7 @@ class ShakerMaker:
                 tdata, z, e, n, t0 = self._call_core(
                     dt, nfft, tb, nx, sigma, smth,
                     wc1, wc2, pmin, pmax, dk, kc,
-                    taper, aux_crust, psource, station, verbose, xmax=xmax)
+                    taper, aux_crust, psource, station, verbose, xmax=xmax, fcut=freq_cut)
                 dtc = perf_counter() - t1
                 c['core'] += dtc
                 if _gf_f32:
@@ -1390,13 +1400,13 @@ class ShakerMaker:
             _per_dist = 9 * 2 * nfft * 12
             _gmax = max(1, min(int(os.environ.get("SM_GF_BATCH_MAX", "64")),
                                int(float(os.environ.get("SM_GF_BATCH_MB", "512")) * 2**20 // _per_dist)))
-            # SM_GF_XMAX=common: every slot of one (z_src, z_rec) is integrated with
+            # xmax_common: every slot of one (z_src, z_rec) is integrated with
             # the wavenumber step of the largest distance of that pair of depths
             # (dk*pi/xmax), instead of the step of its own call. With one
             # k grid per pair of depths, a call with many distances returns exactly
             # what separate calls return at any distance, so all the slots of a
             # pair of depths are batched, not only those within hs.
-            _xmax_common = os.environ.get("SM_GF_XMAX", "call") == "common"
+            _xmax_common = bool(xmax_common)
             _xkey = {}
             groups = []
             group_xmax = []
@@ -1454,7 +1464,7 @@ class ShakerMaker:
                 tdata, t0 = self._call_core_multi(
                     dt, nfft, tb, sigma, smth, wc1, wc2, pmin, pmax, dk, kc, taper,
                     aux_crust, psource, station, np.array(xs, dtype=np.float64),
-                    xmax=group_xmax[g])
+                    xmax=group_xmax[g], fcut=freq_cut)
                 dtc = perf_counter() - t1
                 c['core'] += dtc
                 out = []
@@ -1622,17 +1632,17 @@ class ShakerMaker:
                     c['send'] += perf_counter() - t1
                     comm.Recv(task, source=0, tag=TAG_TASK)
 
-        # SM_GF_XMAX=common in the static route too: the largest distance of each
+        # xmax_common in the static route too: the largest distance of each
         # (z_src, z_rec) sets its wavenumber step.
         _xkey_s = {}
-        if not _dyn and os.environ.get("SM_GF_XMAX", "call") == "common":
+        if not _dyn and xmax_common:
             for i_station, i_psource in pairs_to_compute:
                 st_ = self._receivers.get_station_by_id(int(i_station))
                 ps_ = self._source.get_source_by_id(int(i_psource))
                 key_ = (float(ps_.x[2]), float(st_.x[2]))
                 x_ = float(np.sqrt((ps_.x[0] - st_.x[0])**2 + (ps_.x[1] - st_.x[1])**2))
                 _xkey_s[key_] = max(_xkey_s.get(key_, 0.0), x_)
-        # One process with SM_GF_XMAX=common: every slot of a (z_src, z_rec) in
+        # One process with xmax_common: every slot of a (z_src, z_rec) in
         # batched calls (one k grid per pair of depths, so a call with many
         # distances returns exactly what a call per slot returns), written at its
         # own index; the per-slot loop below is then skipped.
@@ -1671,7 +1681,7 @@ class ShakerMaker:
                     tdata, t0v = self._call_core_multi(
                         dt, nfft, tb, sigma, smth, wc1, wc2, pmin, pmax, dk, kc, taper,
                         aux_crust, psource, station, np.array(xs, dtype=np.float64),
-                        xmax=_xkey_s[key_])
+                        xmax=_xkey_s[key_], fcut=freq_cut)
                     c['core'] += perf_counter() - t1
                     t_w0 = perf_counter()
                     for ix, ip in enumerate(blk):
@@ -1712,7 +1722,7 @@ class ShakerMaker:
                         dt, nfft, tb, nx, sigma, smth,
                         wc1, wc2, pmin, pmax, dk, kc,
                         taper, aux_crust, psource, station, verbose,
-                        xmax=_xkey_s.get((float(z_src), float(z_rec)), 0.0))
+                        xmax=_xkey_s.get((float(z_src), float(z_rec)), 0.0), fcut=freq_cut)
                     c['core'] += perf_counter() - t1
                     if verbose:
                         print("calling core END")
@@ -2838,7 +2848,9 @@ class ShakerMaker:
                            # General
                            verbose=False,
                            debugMPI=False,
-                           showProgress=True):
+                           showProgress=True,
+                           xmax_common=False,
+                           freq_cut=None):
         """Orchestrator for the full OP pipeline.
 
         Runs Stage 0, 1, and/or 2 according to the ``stage`` parameter.
@@ -2898,6 +2910,10 @@ class ShakerMaker:
         :type verbose: bool
         :param debugMPI: Write per-rank debug files.
         :type debugMPI: bool
+        :param xmax_common: Passed to :meth:`compute_gf` (Stage 1).
+        :type xmax_common: bool
+        :param freq_cut: Passed to :meth:`compute_gf` (Stage 1).
+        :type freq_cut: double or None
         :param showProgress: Print ETA.
         :type showProgress: bool
         """
@@ -2951,7 +2967,8 @@ class ShakerMaker:
                 sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
                 pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc,
                 verbose=verbose, debugMPI=debugMPI,
-                showProgress=showProgress)
+                showProgress=showProgress,
+                xmax_common=xmax_common, freq_cut=freq_cut)
             if rank == 0:
                 print(f"Stage 1 complete -> {h5_database_name}")
                 total = perf_counter() - perf_time_begin
@@ -2984,7 +3001,8 @@ class ShakerMaker:
                 sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
                 pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc,
                 verbose=verbose, debugMPI=debugMPI,
-                showProgress=showProgress)
+                showProgress=showProgress,
+                xmax_common=xmax_common, freq_cut=freq_cut)
             if stage == 1:
                 if rank == 0:
                     print(f"Stage 1 complete -> {h5_database_name}")
@@ -3468,9 +3486,8 @@ class ShakerMaker:
         # (a common k grid for every distance of one (zs, zr)); 0 keeps the
         # step of this call alone.
         # fcut (Hz): frequencies above 1.4*fcut are not computed, cosine taper from
-        # fcut; None reads SM_FREQ_CUT, 0 = up to Nyquist.
-        if fcut is None:
-            fcut = float(os.environ.get("SM_FREQ_CUT", "0") or 0)
+        # fcut; None or 0 = up to Nyquist.
+        fcut = float(fcut or 0.0)
         tdata, z, e, n, t0 = core.subgreen(mb, src, rcv, stype, updn, d, a, b, rho, qa, qb, dt, nfft, tb, nx, sigma,
                                            smth, wc1, wc2, pmin, pmax, dk, kc, taper, x, pf, df, lf, sx, sy, rx, ry,
                                            float(xmax), float(fcut))
@@ -3497,7 +3514,7 @@ class ShakerMaker:
             crust.qa, crust.qb, dt, nfft, tb, len(xs), sigma, smth, wc1, wc2, pmin,
             pmax, dk, kc, taper, xs, psource.angles[0], psource.angles[1],
             psource.angles[2], psource.x[0], psource.x[1], station.x[0], station.x[1],
-            float(xmax), float(os.environ.get("SM_FREQ_CUT", "0") or 0) if fcut is None else float(fcut))
+            float(xmax), float(fcut or 0.0))
         return tdata, t0
 
     def _check_slot_t0(self, hfile, hfile_gf, crust_for, dt, tb):
