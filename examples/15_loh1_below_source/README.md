@@ -4,8 +4,7 @@ Check the FK engine for **receivers deeper than the source** against the **SW4**
 finite-difference solver, on the SCEC LOH.1 model (a 1 km slow layer over a half-space,
 a vertical strike-slip point source at 2 km depth).
 
-When a receiver is deeper than the source, the FK core (`subgreen.f`, `subgreen2.f`,
-`subrt.f`) turns the layered model upside down so that the receiver is above the source
+When a receiver is deeper than the source, the FK core (`subgreen.f`, `subgreen2.f`) turns the layered model upside down so that the receiver is above the source
 (the *flip* of Zhu's `fk.f`). SW4 has neither the flip nor a wavenumber integral, so it is
 an independent reference for those receivers. Ten receivers on two verticals, from the
 surface to 4 km below the source:
