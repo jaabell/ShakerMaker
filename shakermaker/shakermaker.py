@@ -2693,7 +2693,7 @@ class ShakerMaker:
                         for j, (z_r, e_r, n_r, t_r) in enumerate(out):
                             i_station = b * bsz + j
                             sta = self._receivers.get_station_by_id(i_station)
-                            sta.add_to_response(z_r, e_r, n_r, t_r, tmin, tmax)
+                            sta.set_response(z_r, e_r, n_r, t_r)
                             if writer:
                                 _timed_write(writer, sta, i_station, c, perf_time_begin)
                             if writer_mode == 'progressive' and writer:
@@ -2759,9 +2759,9 @@ class ShakerMaker:
                     c['recv'] += perf_counter() - t1
                     printMPI(f"rank=0 recv sta={i_station} from owner={owner}")
 
-                    sta.add_to_response(
-                        data[:, 0], data[:, 1], data[:, 2], data[:, 3],
-                        tmin, tmax)
+                    # the owner's response and grid as they are (re-adding them
+                    # would rebuild the grid from t[1] - t[0])
+                    sta.set_response(data[:, 0], data[:, 1], data[:, 2], data[:, 3])
 
                     if writer:
                         _timed_write(writer, sta, i_station, c, perf_time_begin)
@@ -2811,7 +2811,16 @@ class ShakerMaker:
 
         if rank == 0 and writer:
             t_wc = perf_counter()
-            writer.close()
+            # close() writes the last block (and, in legacy mode, everything):
+            # a failure there must abort every rank, not leave them waiting in
+            # the reductions below
+            try:
+                writer.close()
+            except Exception:
+                traceback.print_exc()
+                if use_mpi and nprocs > 1:
+                    comm.Abort(1)
+                raise
             c['wclose'] += perf_counter() - t_wc
             _dbg("closed writer")
 
