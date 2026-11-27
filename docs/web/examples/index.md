@@ -184,16 +184,6 @@ are copied from a real SW4 run. Needs `obspy`. See the
 
 ---
 
-## Legacy examples
-
-[`examples/legacy_examples/`](https://github.com/jaabell/ShakerMaker/tree/master/examples/legacy_examples)
-holds José Abell's original upstream examples (`example0_readme_example.py`,
-`example1_simple.py`, `example2_drm.py`, `example3-save-station.py`,
-`example4-load-station.py`, `example5-exploregreen.py`). They are kept
-**unmodified** as a regression reference and are skipped by `run_all_smoke.py`.
-
----
-
 ## Generating the figures
 
 Every figure in this documentation is produced by a small, comment-free
