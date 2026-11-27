@@ -56,9 +56,10 @@ NumPy 1.x fails to import under NumPy 2.x: `ImportError: numpy.core.multiarray
 failed to import`), together with `setuptools<60`, under Python 3.8–3.11.
 `shakermaker.sl_extensions` also imports `pandas` unconditionally, so it's
 needed even for a minimal install, and `gen_pairs` (Stage 0) needs `numba`.
-`setup.py` declares `numpy<2.0`, `scipy`, `h5py`, `numba`, `pandas` and `matplotlib` as
-requirements and `mpi4py` (`mpi`), `psutil` (`perf`) and `hdf5plugin` (`compression`)
-as extras:
+`setup.py` declares `numpy>=1.24`, `scipy`, `h5py` and `numba` as requirements and
+`mpi4py` (`mpi`), `psutil` (`perf`), `hdf5plugin` (`compression`) and `matplotlib` +
+`pandas` (`plot`) as extras (the build itself still needs NumPy 1.x on Python 3.12-less
+setups, as above):
 
 ```bash
 pip install "setuptools<60.0" "numpy<2.0" wheel scipy h5py numba mpi4py matplotlib pandas
