@@ -41,10 +41,14 @@ tools/dev/accept.sh        # 4 MPI ranks; tools/dev/accept.sh 8 for another coun
 ```
 
 It sets `OMP_NUM_THREADS=1`, `HDF5_USE_FILE_LOCKING=FALSE` and
-`SHAKERMAKER_NO_BANNER=1` and runs, in order:
+`SHAKERMAKER_NO_BANNER=1` and `MPLBACKEND=Agg` (otherwise a script that calls
+`plt.show()`, such as `examples/01_crustmodel/crust1_sites.py`, hangs the smoke run on a
+desktop session) and runs, in order:
 
 1. `python -m pytest tests -q`
-2. `mpirun --oversubscribe -n 4 python <file>` for every `tests/*/mpi_*.py`
+2. `mpirun --oversubscribe -n 4 python <file>` for every `tests/*/mpi_*.py`, and
+   `tests/engine/mpi_engine_contract.py` once more with `-n 5` (it has a path that only
+   runs with 5 ranks)
 3. `python examples/run_all_smoke.py --pytest --mpi 4`
 
 It prints one `PASS`/`FAIL` line per item and a final summary, and exits non-zero
