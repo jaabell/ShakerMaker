@@ -90,8 +90,7 @@ shakermaker/
    high-frequency input. See `13_run_inter.md`.
 4. **Raw kernel** — `shakermaker.core.subgreen(...)` directly, bypassing
    the whole object model. Only for exploring the FK kernel itself
-   (`examples/05_engine_direct/core_subgreen.py`,
-   `examples/legacy_examples/example5-exploregreen.py`). Not documented
+   (`examples/05_engine_direct/core_subgreen.py`). Not documented
    further here — see `references/api.md` in the `shakemaker-skill` (or
    read `core.pyf`) if you need this.
 
