@@ -33,7 +33,6 @@ source realizations (e.g. FFSP ensembles — see `03_ffsp_source.md` §
 - `compute_gf` (Stage 1) — line 1098
 - `run_fast` (Stage 2) — line 1363
 - `run_nearest` (orchestrator) — line 1767
-- `build_pair_to_slot_from_legacy_h5` (migration helper) — line 1974
 
 ## 1. Legacy: `run(...)`
 
@@ -123,8 +122,7 @@ Appends `/tdata_dict` to `<root>_gf.h5` (a **second** file, sibling to
 For each (station, source) pair, looks up the precomputed `tdata` via the
 `pair_to_slot` index (O(1), no FK integration), convolves with each
 source's STF, and accumulates the station response. **Requires
-`/pair_to_slot` to already exist** in the database (written by Stage 0, or
-retrofitted via `build_pair_to_slot_from_legacy_h5`, below).
+`/pair_to_slot` to already exist** in the database (written by Stage 0).
 
 MPI: single unified pass — every rank iterates all stations in canonical
 order; owner of station `i` is `i % nprocs`; each station is computed,
@@ -211,25 +209,6 @@ a sample included (`station.add_shifted`, 4 Lagrange taps); a contribution
 on the output grid is added exactly as before. Results are not bit-identical
 with runs made before this change.
 
-## 3. Migrating an old-format database — `build_pair_to_slot_from_legacy_h5`
-
-```python
-build_pair_to_slot_from_legacy_h5(self, h5_database_name,
-                                   delta_h=None, delta_v_rec=None,
-                                   delta_v_src=None, showProgress=True)
-```
-
-Older ("JAA/PXP") Green's-Function databases hold `/dh_of_pairs`,
-`/zrec_of_pairs`, `/zsrc_of_pairs`, `/tdata_dict` but not the
-`/pair_to_slot` index `run_fast`/`run_nearest(stage=2)` need. This method
-adds `/pair_to_slot`, `/nstations`, `/nsources` **into the same file, in
-place** (per its docstring) using an MPI + KDTree nearest-neighbor match
-against the stored slot geometry, normalised by tolerance. After the call,
-the same file works directly with `run_fast`/`run_nearest(stage=2)` — no
-Green's-Function recomputation needed. If `delta_h`/`delta_v_rec`/
-`delta_v_src` are left `None`, the tolerances **stored in the file** (the
-original run's values) are reused.
-
 ## Gotchas
 
 - **`nfft` must be a power of 2** in every tier — `check_parameters`
@@ -239,9 +218,13 @@ original run's values) are reused.
   `run_nearest` — they append the suffixes themselves.
 - **Stage 2 needs Stage 0's `/pair_to_slot`** to already exist in the
   `_map.h5` file — running `run_fast`/`run_nearest(stage=2)` cold, without
-  ever running Stage 0 (or the legacy-migration helper), will fail.
-- **Numba absence silently degrades Stage 0**, not fails it — 100-500×
-  slower, same result. Install `numba` for any non-trivial receiver count.
+  ever running Stage 0, will fail.
+- **Numba absence silently degrades Stage 0**, not fails it — it falls back
+  to the legacy greedy (pairs x slots), same result. Install `numba` for any
+  non-trivial receiver count.
+- **Stage 0 needs one process.** Running it inside a many-node `stage='all'`
+  job only keeps those nodes waiting for a few minutes; a separate
+  `stage=0` job on one node is enough (several stations' maps fit at once).
 - **`writer_mode='progressive'` is the default and the right choice for
   large campaigns** — `'legacy'` mode buffers every station in memory
   before writing, which defeats the whole point of O(1)-RAM staged
@@ -273,6 +256,6 @@ original run's values) are reused.
 
 - `examples/05_engine_direct/` — legacy `run()` walkthrough.
 - `examples/06_nearest_method/` — `run_nearest(stage='all')` vs. explicit
-  `stage_by_stage.py`, plus `legacy_migration.py` and the
+  `stage_by_stage.py`, plus the
   `nearest_explained.ipynb` visual proof of Stage-0 dedup.
 - `examples/08_drm/drm_loh1.py` — full OP pipeline against a real `DRMBox`.
