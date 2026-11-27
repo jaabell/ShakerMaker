@@ -245,7 +245,6 @@ concept. Each script is a small, self-contained input → result; most end in
 | `10_ffsp/` | Stochastic finite faults | `ffsp_run.py`, `ffsp_io.py` |
 | `11_plotting/` | Plotting helpers | `plotting_tools.py` |
 | `12_validation/` | SCEC LOH.1 benchmark | `LOH1.py`, `LOH1_check.py` |
-| `legacy_examples/` | José Abell's original upstream examples (kept unmodified for regression) |
 
 Every folder ships a `notebooks/` subdirectory whose `.ipynb` files re-run the
 same recipes interactively and save `.png` previews next to them.
@@ -262,7 +261,7 @@ python run_all_smoke.py --full   # also run the slow 12_validation cases
 
 A two-layer crustal model with a strike-slip point source at 4 km depth
 and a single receiver, plotted with `ZENTPlot`
-(see `examples/legacy_examples/example0_readme_example.py`):
+(see `examples/02_sources/` and `examples/04_receivers/`):
 
 ```python
 from shakermaker.shakermaker import ShakerMaker
