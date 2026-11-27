@@ -65,8 +65,12 @@ CPATH=~/.local/share/mise/installs/python/3.10.12/include/python3.10 \
 ~/wt/venv-my-change/bin/python setup.py build_ext --inplace && rm -rf build
 ```
 
-The new `.so` files stay in the worktree (they are ignored by git). `linux_env.sh`
-does not overwrite them.
+The core is rebuilt correctly, but on this PC the build then fails at the FFSP step
+(no `meson`) and deletes `shakermaker/ffsp/ffsp_core.*.so`. Restore it from the main
+checkout by running `tools/dev/linux_env.sh <worktree> <venv>` again (it copies any
+missing `.so` and never overwrites an existing one), or run `pip install meson` in the
+venv before the build so that FFSP compiles too. The new `.so` files stay in the
+worktree (they are ignored by git).
 
 ## Working in a worktree
 
