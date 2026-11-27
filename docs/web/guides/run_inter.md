@@ -50,7 +50,7 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 
 | Parameter | Recommended | Meaning |
 |---|---|---|
-| `scheme` | `'tensor'` | the validated scheme (`'grid'`, a fixed distance grid per pair of depths, and `src_levels='interp'` are experimental) |
+| `scheme` | `'tensor'` | the only scheme (any other value raises `ValueError`); `src_levels='interp'` is experimental |
 | `f_err` | the band of use (Hz) | band in which the interpolation error is measured |
 | `freq_cut` | 1.25 × band | the core stops at 1.4 × `freq_cut`; nothing changes below `freq_cut` |
 | `dh_min` | 0.020 × 20 / band (km): 20 m at 20 Hz, 27 m at 15 Hz, 40 m at 10 Hz, 80 m at 5 Hz | spacing of the candidate distances; smaller in the near field (below) |
