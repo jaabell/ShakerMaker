@@ -143,6 +143,8 @@ For a fresh installation on a new machine, choose **[4] Run All Steps in Order**
 
 The single source of truth for all scripts. All paths, version numbers, virtual environment names, and Python dependencies are defined here. No other file needs to be edited.
 
+Personal values (for example `SHAKERMAKER_SOURCE`) can go in an optional `SCRIPTS\shakermaker.local.cfg`, which is ignored by git and overrides the template. The junction script writes the validated source path there, so the tracked `shakermaker.cfg` stays unmodified.
+
 ---
 
 ### `00_shakermaker_common.ps1` — Shared Functions
@@ -181,7 +183,7 @@ The ShakerMaker source repository may live inside a path with spaces (for exampl
 - **STEP 1** — Locates the source: `SHAKERMAKER_SOURCE` from `shakermaker.cfg` if it points to a valid repo, otherwise the repository these scripts live in. Only asks for a path when neither works
 - **STEP 2** — Checks the junction at `COMPILER_DIR\ShakerMaker`. If it already points to the source nothing is done; if it points elsewhere it is replaced
 - **STEP 3** — Creates the `COMPILER_DIR` folder if it does not exist, then creates the junction using `mklink /J`
-- **STEP 4** — Saves the source path to `shakermaker.cfg` only when it was typed by hand
+- **STEP 4** — Saves the source path to `shakermaker.local.cfg` (ignored by git) only when it was typed by hand
 - **STEP 5** — Verifies the junction is a valid reparse point and that `setup.py` is reachable through it
 
 **Result:** `C:\shakermaker_compiler\ShakerMaker\` → your actual repository
