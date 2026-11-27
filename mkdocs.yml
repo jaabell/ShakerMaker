@@ -110,6 +110,7 @@ nav:
       - Interpolated Green's functions: background/gf_interpolation.md
   - Guides:
       - Installation & compilation: guides/installation.md
+      - Development on Linux: guides/development.md
       - Getting started: guides/first_steps.md
       - Crust model: guides/crust_model.md
       - Sources: guides/sources.md
