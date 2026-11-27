@@ -10,7 +10,12 @@ Each test pins a bug that was fixed or a property the engine relies on:
   of threads;
 - one call with several distances that share the wavenumber step returns,
   for each distance, exactly what a call with that distance alone returns
-  (Stage 1 batches slots on this property).
+  (Stage 1 batches slots on this property);
+- the Bessel table, the spectra sized to the computed band and the trimmed
+  output (ntout) leave the Green's functions bit-identical to the core
+  before them: data/subgreen_reference.npz was written by the core of fork
+  master 6db339a (python -m tests.engine.test_core_contracts, run before the
+  change), and ntout returns the leading samples of the full trace.
 """
 
 import hashlib
@@ -22,6 +27,8 @@ import numpy as np
 import pytest
 
 core = pytest.importorskip("shakermaker.core")
+
+from shakermaker.crustmodel import CrustModel
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -133,3 +140,74 @@ def test_several_distances_per_call_match_one_call_each():
         one, _, _, _, t0_one = _subgreen_loh1_multi([x])
         assert np.array_equal(tdata[i], one[0]), f"tdata differs at x = {x}"
         assert t0[i] == t0_one[0], f"t0 differs at x = {x}"
+
+
+# ---------------------------------------------------------------------------
+# Reference Green's functions: crust of tests/engine/test_run_inter.py (two
+# layers over a half-space), 4 distances including x = 0 (the removable
+# singularities of J1/z and J2/z), nfft 1024; a surface receiver and a receiver
+# below the source (flipped model) with fcut 10 Hz, and the surface receiver
+# without fcut.
+REF_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "subgreen_reference.npz")
+REF_XS = np.array([0.0, 0.35, 1.2, 3.7])
+REF_CASES = {
+    "surface_fcut10": dict(zs=1.5, zr=0.0, fcut=10.0),
+    "below_fcut10": dict(zs=0.1, zr=0.6, fcut=10.0),
+    "surface_nofcut": dict(zs=1.5, zr=0.0, fcut=0.0),
+}
+REF_NFFT, REF_DT = 1024, 0.01
+
+
+def _ref_crust():
+    c = CrustModel(3)
+    c.add_layer(0.2, 1.32, 0.75, 2.4, 1000.0, 1000.0)
+    c.add_layer(0.8, 2.75, 1.57, 2.5, 1000.0, 1000.0)
+    c.add_layer(0.0, 5.50, 3.14, 2.5, 1000.0, 1000.0)
+    return c
+
+
+def _ref_call(zs, zr, fcut, **kw):
+    c = _ref_crust()
+    c.split_at_depth(zs)
+    c.split_at_depth(zr)
+    return core.subgreen(
+        c.nlayers, c.get_layer(zs) + 1, c.get_layer(zr) + 1, 2, 0, c.d, c.a, c.b, c.rho, c.qa, c.qb,
+        REF_DT, REF_NFFT, 50, len(REF_XS), 2.0, 1, 1, 2, 0.0, 1.0, 0.3, 15.0, 0.9, REF_XS,
+        0.3, 1.1, 0.7, 0.0, 0.0, 1.0, 0.5, 4.0, fcut, **kw)
+
+
+@pytest.mark.parametrize("name", list(REF_CASES))
+def test_subgreen_bit_identical_to_reference(name):
+    ref = np.load(REF_DATA)
+    tdata, z, e, n, t0 = _ref_call(**REF_CASES[name])
+    for key, val in (("tdata", tdata), ("zz", z), ("ee", e), ("nn", n), ("t0", t0)):
+        r = ref[f"{name}/{key}"]
+        assert val.shape == r.shape and val.dtype == r.dtype, key
+        assert np.array_equal(val, r), f"{name}: {key} differs (max {np.abs(val - r).max()})"
+
+
+@pytest.mark.parametrize("name", list(REF_CASES))
+@pytest.mark.parametrize("ntout", [1, 333, 1024, 2047])
+def test_subgreen_ntout_is_leading_samples(name, ntout):
+    full, z, e, n, t0 = _ref_call(**REF_CASES[name])
+    cut, zc, ec, nc, t0c = _ref_call(**REF_CASES[name], ntout=ntout)
+    assert cut.shape == (len(REF_XS), 9, ntout)
+    assert np.array_equal(cut, full[:, :, :ntout])
+    assert np.array_equal(t0c, t0)
+    # the combined traces keep their 2*nfft length: the leading samples, zeros after
+    for a, b in ((zc, z), (ec, e), (nc, n)):
+        assert a.shape == b.shape
+        assert np.array_equal(a[:ntout], b[:ntout]) and not a[ntout:].any()
+
+
+if __name__ == "__main__":
+    # Write the reference arrays with the core that is imported now.
+    out = {}
+    for name, case in REF_CASES.items():
+        tdata, z, e, n, t0 = _ref_call(**case)
+        assert np.all(np.isfinite(tdata)), name
+        for key, val in (("tdata", tdata), ("zz", z), ("ee", e), ("nn", n), ("t0", t0)):
+            out[f"{name}/{key}"] = val
+    os.makedirs(os.path.dirname(REF_DATA), exist_ok=True)
+    np.savez_compressed(REF_DATA, **out)
+    print(REF_DATA, os.path.getsize(REF_DATA), "bytes", "core:", core.__file__, file=sys.stderr)
