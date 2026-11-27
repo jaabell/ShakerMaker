@@ -5,7 +5,7 @@ from shakermaker.sourcetimefunction import SourceTimeFunction
 class Brune(SourceTimeFunction):
     """The Brune Source Time Function
     
-    .. figure::  ../../docs/source/images/stf_brune.png
+    .. figure::  ../../docs/web/assets/images/stf_brune.png
        :scale: 90%
        :align:   center
 
