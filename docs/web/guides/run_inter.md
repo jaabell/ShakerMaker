@@ -65,6 +65,8 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 | `stage` | `'all'`, `1` or `2` | `1` builds the database; `2` convolves with an existing one |
 | `resources` | `None` (default) | resource policy dict (`device`, `procs_per_node`, `threads`, `mem_gb`, `stage2`, `precision`), above `shakermaker.toml` and the `SM_*` variables |
 | `dry_run` | `False` (default) | `True` prints the plan and the time estimate and returns without computing |
+| `stage2` | `'time'` (default) | Stage 2 in the time domain or in the frequency domain (`'freq'`, below) |
+| `precision`, `node_spectrum` | `'complex64'`, `'truncated'` (default) | options of `stage2='freq'` |
 
 **Time step.** `dt` is the time step of the output and is set by the model
 that reads it (for a finite element model, its stability limit). For a 20 Hz
@@ -103,6 +105,60 @@ for rupture in ruptures:                                                        
 
 On a cluster, copy the database to the node-local disk before Stage 2: every
 rank reads it many times.
+
+## Stage 2 in the frequency domain
+
+`stage2='freq'` (`shakermaker/stage2_freq.py`, opt-in) reads the same database
+and sums the same pairs as the default time path, but in the frequency domain:
+every node is transformed once (8 components, bins up to 1.4 × `freq_cut`),
+every pair adds
+
+$$U_m(f) \mathrel{+}= e^{-i\omega(t_t + t_0 - t_{min})}\, S(f)\, P_m\Big(\sum_k W_k G_k(f)\Big)$$
+
+to the spectrum of its receiver ($G_k$ its 4 distance nodes, $S$ the source time
+function, $P_m$ the mechanism and azimuth projection), and one inverse FFT per
+receiver gives the motion on the grid `tmin + k dt`. The FFT length covers
+`tmax - tmin`, the stored samples and the longest source time function, so no
+contribution wraps around.
+
+**Why it is more exact.** The time path places every pair at its first arrival
+with a 4-point Lagrange interpolation, whose amplitude error near the top of
+the band is a few 1e-4 (1.7e-4 in velocity and 9.7e-4 in acceleration on the
+B21 X5 test, 12.5 Hz band at `dt` 0.005 s). In the frequency domain the
+placement is an exact phase shift: against an exact reference (the time path
+with an exact FFT shift instead of the Lagrange taps) the frequency path agrees
+to 4e-7 in velocity and 1e-6 in acceleration, low-passed at 1.4 × `freq_cut`.
+The difference between `'time'` and `'freq'` (~3e-4) is therefore the error of
+the time path.
+
+**The start of the trace.** A stored node starts `tb` before its first arrival
+but not at zero (pre-arrival noise of the FK solution, 1e-5 to 1e-4 of the
+peak). Its band-limited spectrum treats the first sample as a step, which rings
+backwards and, once the pair is shifted, enters the record before the first
+arrival (~1.7e-4 of the peak). The default `node_spectrum='truncated'` avoids it
+by building exactly what the time path combines: the decimated trace rebuilt at
+`dt` by ideal band-limited interpolation, its head overwritten with the stored
+`dt` samples and cut at the stored length, and only then transformed.
+`node_spectrum='direct'` transforms the decimated trace as stored: 8 to 17
+times cheaper per node, for speed tests only.
+
+| Option | Values | Meaning |
+|---|---|---|
+| `stage2` | `'time'` (default), `'freq'` | which Stage 2 runs; `'freq'` needs `scheme='tensor'` and `order=3` |
+| `precision` | `'complex64'` (default), `'complex128'` | spectra and receiver accumulation; complex64 agrees with complex128 to 4e-7 |
+| `node_spectrum` | `'truncated'` (default), `'direct'` | see above |
+
+**Memory.** Every process keeps the spectra of all receivers,
+`nsta × 3 × nf × 8` bytes in complex64 (16 in complex128), with `nf` the bins up
+to 1.4 × `freq_cut` (about `1.4 freq_cut × N dt`): 1.4 GB for 8 179 receivers
+and 7 168 bins. On top of that, the spectra of the nodes of one source depth
+(`8 × nf × 8` bytes per node). With MPI the sources are split among the ranks
+and the spectra are summed with one `Reduce` at the end.
+
+```python
+model.run_inter(stage=2, h5_database_name=db, scheme="tensor", stage2="freq",
+                writer=writer, **params)
+```
 
 ## Reading the output of Stage 1
 
