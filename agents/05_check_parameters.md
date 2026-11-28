@@ -18,7 +18,7 @@ corrupts the whole seismogram without raising any error.
 
 ## Source of truth
 
-`shakermaker/shakermaker.py:287-511` (`ShakerMaker.check_parameters`).
+`shakermaker/shakermaker.py:86-310` (`ShakerMaker.check_parameters`).
 
 ## The model organized around two numbers you actually choose
 
@@ -44,7 +44,7 @@ check_parameters(self, dt, nfft, dk, tb, tmax=100., tmin=0.,
 
 - `dt`, `nfft`, `dk`, `tb`, `tmax`, `tmin`, `sigma`, `smth`, `taper`, `wc1`,
   `wc2`, `pmin`, `pmax`, `nx`, `kc` — same meaning/units as `run()`/
-  `run_nearest()` (see `06_engine_run_modes.md`); pass here exactly what
+  `run_inter()` (see `06_engine_run_modes.md`); pass here exactly what
   you intend to pass to the real run.
 - `n_per_wavelength=10` — points per shortest wavelength used **only** for
   the FEM-mesh sizing advice printed in the report (not an FK parameter).
@@ -148,7 +148,7 @@ with its Fortran source line.
 - **`check_parameters` is advisory-only by design and never blocks
   execution.** Its own docstring: *"RESULT separates hard checks (errors
   that corrupt the result) from recommended changes (it runs, but a better
-  value exists)."* Nothing in `run()`/`run_nearest()`/etc. reads its return
+  value exists)."* Nothing in `run()`/`run_inter()` reads its return
   value or refuses to proceed. Multiple notebooks in `examples/12_validation/`
   capture `check_parameters` reporting hard errors (e.g. `tmax` beyond the
   valid record end) and then run anyway with the un-recommended values —
@@ -182,8 +182,7 @@ See `13_run_inter.md`.
 ## Combines with
 
 - `06_engine_run_modes.md` — call `check_parameters` with the exact same
-  `dt/nfft/dk/tb/tmax` you're about to pass to `run()`, `compute_gf()`,
-  `run_fast()`, or `run_nearest()`.
+  `dt/nfft/dk/tb/tmax` you're about to pass to `run()` or `run_inter()`.
 - `04_receivers.md` / `02_sources_and_stf.md` — the geometry it reads
   (`hs`, `r`, `Vs_min`, etc.) comes directly from whatever `CrustModel`,
   `FaultSource`, and receiver `StationList` you already built — build the
