@@ -6,11 +6,7 @@
 # error of the time placement: the Lagrange taps of the time path leave ~2e-4 of the peak in velocity, a placement
 # that is exact in band leaves ~1e-6.
 #
-#   exact_reference(model, db, dt, tb, tmin, nout, pair_step=True) -> (nstations, 3, nout) in z, e, n
-#
-# pair_step: the time path resamples the source time function with the pair's own step, which differs from dt in the
-# last bits and moves the last sample of the function in or out; True reproduces it (isolates the time placement),
-# False resamples with dt as the frequency path does (the exact reference of that path).
+#   exact_reference(model, db, dt, tb, tmin, nout) -> (nstations, 3, nout) in z, e, n
 
 import copy
 
@@ -52,7 +48,7 @@ def place_exact(trace, t_first, tmin, dt, nout):
     return out
 
 
-def exact_reference(model, db, dt, tb, tmin, nout, pair_step=True):
+def exact_reference(model, db, dt, tb, tmin, nout):
     hm = h5py.File(db + "_map.h5", "r", locking=False)
     hg = h5py.File(db + "_gf.h5", "r", locking=False)
     gt = hm["tensor"]
@@ -130,13 +126,12 @@ def exact_reference(model, db, dt, tb, tmin, nout, pair_step=True):
             first, w = int(first[0]), w[0]
             t0 = smod._subtrav_t0(crust_for, ps.x[2], zr_lev[j], np.float32(dist[m]), tbdt, trav)
             arrival = (0.0 + ps.tt) + np.float64(t0)
-            step = ((dt + ps.tt) + np.float64(t0)) - arrival if pair_step else dt
-            stf_r, scale = stf_cache.get(ps.stf, step)
+            stf_r, scale = stf_cache.get(ps.stf, dt)
             zi, wz = stencil(ps.x[2], g["zs"], order)             # virtual source-depth nodes, then distance
             nd = len(g["dh"])
             reduced = sum(wq * w[k] * node(g["off"] + int(iq) * nd + first + k)
                           for iq, wq in zip(zi, wz) for k in range(4) if w[k] != 0.0)
-            c = reduced * scale if stf_r is None else fftconvolve(reduced, stf_r[None, :], mode="full", axes=-1)[:, :nkeep] * step
+            c = reduced * scale if stf_r is None else fftconvolve(reduced, stf_r[None, :], mode="full", axes=-1)[:, :nkeep] * dt
             zv = z2[m] * c[5] + z1[m] * c[2] - a0 * c[0]
             rv = z2[m] * c[6] + z1[m] * c[3] - a0 * c[1]
             tv = t2[m] * c[7] + t1[m] * c[4]
