@@ -121,6 +121,68 @@ writes the database, the other ranks compute core calls; Stage 2 splits the
 sources over all ranks. On a cluster, copy the database to node-local disk
 before Stage 2.
 
+## Running Stage 2 on a GPU (`stage2='freq', backend='gpu'`)
+
+What a fresh agent needs, in order. Nothing of this is required for the CPU
+paths; without CuPy everything else runs as before.
+
+1. **Driver and wheel.** `nvidia-smi` prints the CUDA version of the driver.
+   Install the CuPy wheel of that major version into the venv that runs
+   ShakerMaker: `pip install cupy-cuda13x` (driver CUDA 13, this PC and the
+   Blackwell nodes) or `pip install cupy-cuda12x` (CUDA 12). CuPy 14 needs
+   `numpy >= 2` (the project venvs have 2.2); with numpy 1.x pin
+   `cupy-cuda13x==13.6.0`. No CUDA toolkit is needed on the machine.
+2. **Runtime libraries without a toolkit.** CuPy loads `libnvrtc`,
+   `libcudart` and `libcufft` from the `nvidia-*` wheels (`nvidia-cuda-nvrtc`,
+   `nvidia-cuda-runtime`, `nvidia-cufft`, `nvidia-nvjitlink` for CUDA 13; the
+   `-cu12` names for CUDA 12). The CUDA 13 packages named `*-cu13` on PyPI are
+   1 kB placeholders that do not build: use the unsuffixed names. If the wheels
+   are not in the venv's `site-packages/nvidia/cu13/lib`, point `CUDA_PATH` at
+   a folder that holds `lib/libnvrtc.so.13` and `lib/libcufft.so.12` (on this
+   PC: `CUDA_PATH=~/wt/gpu_libs13/nvidia/cu13` with
+   `PYTHONPATH=~/wt/gpu_libs13`).
+3. **Check** before any run (compiles a kernel and runs cuFFT):
+
+   ```bash
+   python -c "import cupy; print(cupy.cuda.runtime.getDeviceCount(), cupy.cuda.Device().compute_capability); \
+   cupy.fft.irfft(cupy.zeros((2, 5), cupy.complex128), n=8); print('cupy ok')"
+   ```
+
+4. **Run.** The same `run_inter` call with two keywords; `precision` must stay
+   `'complex64'` (the kernel is single precision):
+
+   ```python
+   model.run_inter(stage=2, h5_database_name=db, scheme='tensor', stage2='freq', backend='gpu',
+                   writer=DRMHDF5StationListWriter("box.h5drm"), **params)
+   ```
+
+   With MPI (`mpirun -n N`) every rank owns `nsta/N` receivers and keeps their
+   spectra on the device it sees; ranks of one machine share its GPU. One GPU
+   per machine: 1 to 16 ranks all work (the ranks also do the CPU pair
+   preparation, which is the bottleneck); several GPUs per machine need one
+   rank per GPU with `CUDA_VISIBLE_DEVICES` set per rank by the launcher. The
+   planner (PR85) decides `backend` from `SM_DEVICE=auto|cpu|gpu` once both are
+   merged; until then `backend` is this explicit argument.
+5. **What you should see.** Rank 0 prints one line per Stage 2:
+   `[Stage 2 freq] 331 stations x 16 sources, N 8192, nf 898 (complex64, truncated, gpu, NVIDIA GeForce RTX 4050 Laptop GPU, kernel 0.0 s, 94 MB), 1 ranks: 0.7 s (...)`.
+   `kernel` is the device time of the sum (CUDA events), the MB figure the
+   CuPy pool in use. Expect the same output as `backend='cpu'` to ~1e-7 of the
+   peak (complex64 round-off), bit-identical between GPU runs and between
+   rank counts, and `RuntimeError` with the reason (no cupy / no device /
+   `x GB needed on the device, y GB free`) instead of a silent CPU fallback.
+6. **Checkpoints and resume** work the same as on the CPU (`resume=True`,
+   same rank count): the device spectra are saved every 5 % of the sources.
+7. **Tests** (skip without a device): `pytest tests/engine/test_stage2_freq_gpu.py`,
+   `mpirun -n 2 python -m tests.engine.mpi_stage2_freq_gpu` (prints
+   `MPI_STAGE2_FREQ_GPU_SKIP` without CuPy).
+
+Device memory: `n_own x 3 x nf x 8` B for the own spectra, the node spectra of
+one source depth (`rows x 8 x nf x 8` B, 1.5 GB for a production level at
+`nf` 7 168), 256 sources of pair arrays (~130 MB for 8 179 receivers) and 0.75
+GB of inverse-FFT work area; a 6 GB card holds the production box on one rank.
+Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
+(`docs/web/guides/performance.md`, GPU backend).
+
 ## Reading Stage 1 output
 
 - `[Stage 1 tensor] k/N levels, M nodes, T s` — progress, linear in levels.
