@@ -424,6 +424,13 @@ dh0 = 0.04
 exact_max_rel = 2e-4         # time path: placement by 4-tap Lagrange, ~2e-4 of the peak (B21 section 3.6)
 run_max_rel = 3e-2
 
+# The frequency path places every pair exactly: against its own exact reference it must reach ~1e-5 (B21 criterion).
+[cases.v7_interpolation_method.thresholds_engine.tensor_dec_eps01_freq]
+exact_max_rel = 2e-5
+
+[cases.v7_interpolation_method.thresholds_engine.tensor_dec_eps001_freq]
+exact_max_rel = 2e-5
+
 [engines.tensor_dec_eps01]
 method = "run_inter"
 scheme = "tensor"
