@@ -125,9 +125,9 @@ so a change of colour between two rows is a change of order, never of sign.*
    each distance and pair of depths: vertical, radial, and transverse
    responses to three elementary sources (DD, DS, SS), in the core's internal
    cylindrical frame. They do not depend on the mechanism or the azimuth, which
-   is why they can be reused; the OP pipeline stores them in `_gf.h5` under
-   `/tdata` with shape `(n_slots, nt, 9)`. **They are not physical
-   components**: use them only through `subfocal` / `subgreen2`.
+   is why they can be computed once and interpolated; `run_inter` stores them
+   (the nodes of its tensor grid, compressed) in `<root>_gf.h5`. **They are not
+   physical components**: use them only through `subfocal` / `subgreen2`.
 2. **The station Green's function**: `subfocal` combines the 9 functions with
    strike, dip, rake, and the station azimuth (from North towards East) and
    rotates the result to (down, East, North). With `metadata={"save_gf": True}`,
