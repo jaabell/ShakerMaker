@@ -61,7 +61,7 @@ from shakermaker.cm_library.SOCal_LF import SOCal_LF
     equal-thickness sub-layers (default `split=1`, the layering as
     published). Increasing it refines the depth discretisation without
     changing the velocity/density profile — useful when you need more
-    interfaces for sampling or for the OP pipeline's depth clustering.
+    interfaces for sampling.
 
 `plot_profile()` draws the velocity and density structure versus depth:
 
