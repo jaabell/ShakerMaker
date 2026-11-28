@@ -319,6 +319,9 @@ np_setup(
         "perf": ["psutil"],
         "compression": ["hdf5plugin"],
         "plot": ["matplotlib", "pandas"],
+        # GPU backend of the frequency-domain Stage 2 (run_inter, backend='gpu'): the CuPy wheel must match the
+        # CUDA driver of the machine (cupy-cuda13x for a CUDA 13 driver), see the installation guide.
+        "gpu": ["cupy-cuda12x"],
     },
     ext_modules     = ext_modules,
     cmdclass        = cmdclass,
