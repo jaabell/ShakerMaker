@@ -31,7 +31,7 @@ model = ShakerMaker(crust, fault, box)
 band = 20.0                                  # Hz, band of use
 model.run_inter(
     stage="all", h5_database_name="./gf/gf", scheme="tensor",
-    f_err=band, freq_cut=1.25 * band, dh_min=0.020 * 20.0 / band,
+    f_err=band, dh_min=0.020 * 20.0 / band,
     dt=0.0025, nfft=65536, tb=800, dk=0.1, kc=30, sigma=2, taper=0.9, pmax=1,
     tmin=0.0, tmax=65.5,
     writer=DRMHDF5StationListWriter("./box.h5drm"), writer_mode="progressive",
@@ -52,10 +52,11 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 |---|---|---|
 | `scheme` | `'tensor'` | the only scheme (any other value raises `ValueError`); `src_levels='interp'` is experimental |
 | `f_err` | the band of use (Hz) | band in which the interpolation error is measured |
-| `freq_cut` | 1.25 × band | the core stops at 1.4 × `freq_cut`; it changes the band by a few 1e-3 (see "The frequency cut in the band") |
+| `freq_cut` | default 2.5 × `f_err` (`None`); `0` = no cut | the core stops at 1.4 × `freq_cut`; nothing changes below `freq_cut`. A value below 2 × `f_err` prints a warning (leak, below) |
 | `dh_min` | 0.020 × 20 / band (km): 20 m at 20 Hz, 27 m at 15 Hz, 40 m at 10 Hz, 80 m at 5 Hz | spacing of the candidate distances; smaller in the near field (below) |
 | `dh0` | default (2 × `dh_min`) | initial node spacing of the bisection; starting coarser accepts cells with a larger interior error |
-| `eps_v`, `eps_s` | 0.01, 0.05 (default) | value and slope tolerances of a distance cell |
+| `eps_v`, `eps_s` | 1e-3, 0.05 (default; `eps_v` was 1e-2) | value and slope tolerances of a distance cell |
+| `on_unresolved` | `'raise'` (default) or `'warn'` | cells that miss `eps_v` at `dh_min` with a largest value error above 10 % raise `ValueError` after Stage 1; `'warn'` only prints |
 | `eps_bands` | default (whole band and upper half) | frequency ranges where the tolerances hold |
 | `store` | `'zfp20'` (default) | database compression: `'zfp<bits>'` (lossy, ~1e-4 at 20 bits), `'zstd'` (lossless), `'f32'` |
 | `decimate` | `True` (default) | with `freq_cut`, one sample every *q* in the database, rebuilt in Stage 2 (~4 times smaller) |
@@ -265,7 +266,47 @@ be split below dh_min = 20.0 m (largest value error 173.3 %, tolerance 1.0 %).
 |---|---|---|
 | no warning | every tested cell met the tolerances | none |
 | a few percent | tolerance slightly exceeded in a few cells | usually acceptable; check the DRM layer difference if in doubt |
-| tens of percent or more | the interpolation failed there (near field) | reduce `dh_min` (e.g. 5 m) and rebuild the database |
+| tens of percent or more | the interpolation failed there (near field) | reduce `dh_min` (e.g. 5 m) and rebuild the database; above 10 % `run_inter` raises (`on_unresolved='warn'` keeps going) |
+
+## Accuracy rule
+
+Three settings set the accuracy floor of the new engine, not `dh_min` alone:
+
+1. **`freq_cut`**: the cut leaks into the band. The default is 2.5 × `f_err`
+   (1.25 × was the old behaviour); below 2 × `f_err` `run_inter` prints one
+   warning line and continues.
+2. **`eps_v`**: 1e-3 by default.
+3. **`dh_min`**: it matters in the near field only (below).
+
+| Evidence | 1.25 × band | 2 × | 2.5 × | 5 × |
+|---|---|---|---|---|
+| FK core, cut vs uncut (sigma 2, nfft 1024) | 5.2e-3 | 1.7e-3 | 1.3e-3 | – |
+| V7 box, `run()` with the cut vs the uncut `run()` (max over the peak) | 1.3e-2 | 7.1e-3 | 4.3e-3 | 5.0e-4 |
+| V7, `run_inter` freq path (`eps_v` 1e-2, `dh_min` 40 m) vs the uncut `run()` | 1.5e-2 | – | 7e-3 | – |
+
+The cut itself dominates the error on V7; `eps_v` and `dh_min` change it only
+once the cut is at 5 × the band (time path: 9.1e-4 with `eps_v` 1e-3 and
+`dh_min` 20 m). The price of a longer cut is Stage 1 time (the core runs to
+1.4 × `freq_cut`: 2.2 × the time of 1.25 × on V7) and, with `stage2='freq'`,
+the number of frequencies in Stage 2.
+
+**Source inside the receiver domain** (a cube around a point source, as in the
+IRIS cube of 132 651 receivers every 20 m): use `dh_min` 1 m, `eps_v` 1e-4 and
+`freq_cut` = `f_err` = 20, which gave 5e-5 against the exact `run()` at 60
+receivers from 17 to 860 m; the coarse setting (10 Hz, 40 m, `eps_v` 1e-2)
+left 0.1 to 0.8 of the peak within 150 m of the source. Receivers within two
+cells of the source (35 m on the 20 m grid; 32 of 132 651) are an artefact and
+are left out of statistics. This rule is not in the code.
+
+## Checks of `run_inter`
+
+- Stage 1 ends with the line "cells miss `eps_v`" (rank 0), repeated as the
+  last line of `run_inter`; the counts `unresolved_cells` and
+  `unresolved_max_error` are in the map file attributes (`stat_*`) and in the
+  Stage 1 perf JSON.
+- Stage 2 compares `dt`, `nfft`, `tb` and `tmax` with the database and raises
+  `ValueError` if `dt`, `nfft` or `tb` differ or `tmax` is longer than the
+  database's.
 
 ## The frequency cut in the band
 
@@ -281,11 +322,11 @@ median), and from `run` with the same cut by 2.6e-4. A taper that starts lower
 (at the band edge) lowers that peak but moves the error into the top of the
 band and compares worse with SW4, so the cosine taper from `freq_cut` stays.
 
-For validation-grade references, two settings reduce it, at a cost:
+The default is now 2.5 × `f_err`. The settings and their cost:
 
 | Setting | Leak at the core (one V7 pair) | V7 vs `run` without a cut (median / max) | V1-V4 against SW4 | Stage 1 cost |
 |---|---|---|---|---|
-| `freq_cut` = 1.25 × band (default) | 5.2e-3 | 8.2e-3 / 1.7e-2 | peak ratio 0.982-0.995, lag up to 2 samples | 1 |
+| `freq_cut` = 1.25 × band (the former default) | 5.2e-3 | 8.2e-3 / 1.7e-2 | peak ratio 0.982-0.995, lag up to 2 samples | 1 |
 | `freq_cut` = 2 × band | 1.7e-3 | 3.0e-3 / 9.2e-3 | peak ratio 0.990-1.000, lag up to 1 sample | about 1.6 × the frequencies |
 | `freq_cut` = 2.5 × band | 1.3e-3 | 2.8e-3 / 5.8e-3 | peak ratio 0.990-1.000, lag 0-1 | 2 × the frequencies |
 | `sigma` 1 and `nfft` × 2 | 5e-4 to 1.2e-3 | not measured | not measured | 2 × |
@@ -302,6 +343,8 @@ receivers near the source depth it dips at 2 × band (0.83-0.89, against
   with receivers at a similar depth and less than ~1 km away needs nodes closer
   than $0.1 / (f_\text{max} \Delta p)$, with $\Delta p \approx 1/V_s - 1/V_p$
   of that layer (about 8 m at 20 Hz for $V_s$ = 0.75 km/s). Watch the warning.
+- **A `freq_cut` below 2 × `f_err`.** The default is 2.5 ×; 1.25 × was the old
+  behaviour and leaks about 1e-2 of the peak into the band.
 - **A band above `freq_cut`.** Content above `freq_cut` is tapered and above
   1.4 × `freq_cut` it is zero. Do not use the output above the band of use,
   and expect a few 1e-3 of the peak inside it (see "The frequency cut in the
