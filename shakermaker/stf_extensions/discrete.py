@@ -18,7 +18,8 @@ class Discrete(SourceTimeFunction):
 
         If the supplied STF specification is un-evenly spaced it 
         gets interpolated to the simulation time-step before numerical 
-        convolution. 
+        convolution. The sampled function reaches the last sample of ``t``
+        (older versions stopped one sample short, dropping a non-zero end).
 
     Example::
 
@@ -34,7 +35,9 @@ class Discrete(SourceTimeFunction):
         self._dt_orig = t[1] - t[0]
 
     def _generate_data(self):
-        self._t = np.arange(self._t_orig[0], self._t_orig[-1],self._dt)
+        # the grid reaches the end of the function: the last sample is the end point (arange stops before it)
+        n = int(np.ceil((self._t_orig[-1] - self._t_orig[0]) / self._dt - 1e-9)) + 1
+        self._t = self._t_orig[0] + self._dt * np.arange(n)
         self._data = interpolator(self._t_orig, self._data_orig, self._t)
 
 
