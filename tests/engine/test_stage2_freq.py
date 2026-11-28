@@ -155,6 +155,7 @@ def runs(tmp_path_factory):
         out[name] = _traces(w.data)
         out[name + "_t"] = {i: v[3] for i, v in w.data.items()}
     out["ref"] = _reference(_model(), db)
+    out["db"] = db
     return out
 
 
@@ -205,3 +206,22 @@ def test_direct_node_spectrum(runs):
 def test_freq_needs_tensor_scheme(tmp_path):
     with pytest.raises(ValueError):
         _model().run_inter(stage=2, h5_database_name=str(tmp_path / "gf"), scheme='grid', stage2='freq')
+
+
+def test_plan_without_checkpoints(runs, tmp_path):
+    from shakermaker.stage2_freq import stage2_freq
+    m = _model()
+    m._crust.depth_tol = 1e-6
+    w = _Capture(str(tmp_path / "out"))
+    stage2_freq(m, runs["db"], dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX, writer=w,
+                plan={"stage2": {"checkpoint_fraction": 0.0}}, showProgress=False)
+    assert not os.path.exists(str(tmp_path / "out") + ".ckpt")
+    got = _traces(w.data)
+    assert all(np.array_equal(got[i], runs["freq"][i]) for i in got)
+
+
+def test_plan_with_receiver_blocks_is_refused(runs):
+    from shakermaker.stage2_freq import stage2_freq
+    with pytest.raises(ValueError):
+        stage2_freq(_model(), runs["db"], dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX,
+                    plan={"stage2": {"receivers_per_proc": 1}}, showProgress=False)
