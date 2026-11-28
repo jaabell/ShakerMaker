@@ -339,6 +339,23 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
   defaults are fine.
 - **Do not use the output above the band.** Above `freq_cut` it is tapered,
   above 1.4·`freq_cut` it is zero.
+- **The cut also leaks into the band**: the core multiplies each trace by
+  exp(sigma t) after the inverse FFT over a periodic window, which spreads the
+  removed and uncomputed content back into every band, as a transient at the
+  start of the trace (before the first arrival). One V7 pair, 10 Hz band, sigma
+  2, nfft 1024: 5.2e-3 of the peak before the arrival, ~2e-4 after it; V7
+  motions vs `run` without a cut 1.7 % max (8.2e-3 median), vs `run` with the
+  same cut 2.6e-4. Not a bent taper: a damping-corrected taper changes it by
+  4e-6. A taper starting at the band edge lowers the peak but moves the error
+  into the top of the band (worse against SW4), so the cosine from `freq_cut`
+  stays. Guarded by `test_frequency_cut_leak` (5.3e-3 overall, 5e-4 from 20
+  samples after the arrival).
+- **Validation-grade references** (`docs/web/guides/run_inter.md`, "The
+  frequency cut in the band"): `freq_cut` = 2 x band gives 1.7e-3 at the core
+  and V7 3.0e-3 median / 9.2e-3 max vs `run` without a cut, at about 1.6x the
+  Stage 1 frequencies; 2.5 x band 1.3e-3 and 2.8e-3 / 5.8e-3 at 2x; sigma 1
+  with nfft x 2 gives 5e-4 to 1.2e-3 at the core, at 2x the cost. Defaults
+  unchanged (1.25 x band, sigma 2).
 - **Keep `dh0` at its default.** Starting at 8·`dh_min` let cells with interior
   error pass (4.3 % vs 0.9 % at 5–10 Hz, 10 Hz band).
 - **Databases are not interchangeable**: `run_nearest` and `run_inter`
