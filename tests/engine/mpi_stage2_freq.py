@@ -21,7 +21,9 @@ On the database of tests/engine/test_stage2_freq.py (a four-layer crust, a DRM b
    the three ruptures;
 6. one rank failing alone: rank 1 raising at the second source level, and the writer of
    rank 0 raising on its second receiver: every rank leaves stage2_freq with the same
-   RuntimeError naming the failing rank (none waits in a collective or a receive).
+   RuntimeError naming the failing rank (none waits in a collective or a receive);
+7. SM_STAGE2=freq in the environment and no stage2 argument: the plan picks the
+   frequency Stage 2 and the output equals the explicit stage2='freq' run.
 """
 
 import os
@@ -288,6 +290,20 @@ def main():
         detail = f"stopped {stopped}, rel {err:.2e}, folder removed {gone}"
     check("3 ruptures: checkpoint and resume", comm.bcast(good if rank == 0 else None, root=0),
           detail if rank == 0 else "")
+
+    # 5. the plan obeys SM_STAGE2
+    os.environ["SM_STAGE2"] = "freq"
+    try:
+        w = _Ordered(out)
+        comm.Barrier()
+        _model().run_inter(stage=2, h5_database_name=db, writer=w, **RUN)
+        comm.Barrier()
+    finally:
+        del os.environ["SM_STAGE2"]
+    if rank == 0:
+        err = _rel(w, clean["complex64"])
+    check("SM_STAGE2=freq equals stage2='freq'", comm.bcast(err == 0.0 if rank == 0 else None, root=0),
+          f"rel {err:.2e}" if rank == 0 else "")
 
     if rank == 0:
         shutil.rmtree(work, ignore_errors=True)
