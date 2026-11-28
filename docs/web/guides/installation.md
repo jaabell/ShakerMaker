@@ -90,7 +90,7 @@ ShakerMaker assumes 2 GB and works the same, only with smaller buffers.
     compressed database: `pip install hdf5plugin`. Without it, `run_inter`
     raises a clear `ImportError` up front rather than hanging under MPI or
     failing obscurely later; pass `store='f32'` to avoid the dependency
-    entirely. `run()` and `run_nearest()` never need it.
+    entirely. `run()` never needs it.
 
 ### 4. Build & install
 
@@ -157,11 +157,11 @@ If both print cleanly, the Fortran extensions loaded.
 ### 7. Run with MPI
 
 ```bash
-mpirun -np 4 python examples/06_nearest_method/nearest_all.py
+mpirun -np 4 python -m tests.engine.mpi_run_inter_tensor     # from the repository root, ~40 s
 ```
 
 One MPI rank per CPU core (the FK kernel is single-threaded within a rank, see
-[the pipeline](running.md#the-op-pipeline-run_nearest)).
+[`run_inter`](running.md#many-receivers-run_inter)).
 
 ### 8. Optional: GPU backend of `run_inter`
 
