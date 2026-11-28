@@ -6,8 +6,8 @@ How ShakerMaker gets results out of memory and onto disk. There are three
 independent paths, each for a distinct purpose:
 
 1. **`StationListWriter` (base interface) + its two implementations** — the
-   normal path, wired into the engine (`run()`, `run_fast()`,
-   `run_nearest()`) via the `writer=` kwarg. Writes **all** stations of a
+   normal path, wired into the engine (`run()`, `run_inter()`) via the
+   `writer=` kwarg. Writes **all** stations of a
    `StationList` into a single HDF5 file, component by component (velocity,
    displacement, acceleration).
    - `HDF5StationListWriter` → generic `.h5`/`.hdf5`, for any `StationList`.
@@ -30,8 +30,8 @@ independent paths, each for a distinct purpose:
   `HDF5StationListWriter`.
 - `shakermaker/slw_extensions/drmhdf5stationlistwriter.py` —
   `DRMHDF5StationListWriter` (inherits from `HDF5StationListWriter`).
-- `shakermaker/station.py:193-254` — `Station.save`/`Station.load`.
-- `shakermaker/shakermaker.py:2206-2276` — `ShakerMaker.export_drm_geometry`.
+- `shakermaker/station.py:277-338` — `Station.save`/`Station.load`.
+- `shakermaker/shakermaker.py:731-821` — `ShakerMaker.export_drm_geometry`.
 
 ## Full API reference
 
@@ -44,7 +44,7 @@ class StationListWriter(metaclass=abc.ABCMeta):
     def write(self, station_list, num_samples):
         # orchestrates: initialize() -> write_metadata() -> write_station()
         # per station -> close(). This is the high-level method; in
-        # practice the engine (run/run_fast/run_nearest) calls
+        # practice the engine (run/run_inter) calls
         # initialize/write_metadata/write_station/close directly, not
         # write().
 
@@ -58,7 +58,7 @@ class StationListWriter(metaclass=abc.ABCMeta):
 ```
 
 Wired into the engine by passing an already-constructed instance to the
-`writer=` kwarg of `ShakerMaker.run()`, `run_fast()`, or `run_nearest()`.
+`writer=` kwarg of `ShakerMaker.run()` or `run_inter()`.
 The engine decides internally when to call
 `initialize`/`write_metadata`/`write_station`/`close` — `write()` itself is
 never called manually in the normal flow.
@@ -112,7 +112,7 @@ interpolates with `np.interp(t_final, t, y, left=y[0], right=y[-1])` (same
 rule as the legacy `interp1d` with clamped ends) or copies when
 `t == t_final`; `_flush_block` sorts the buffer by station index and writes
 one slice per run of contiguous indices, so non-contiguous and out-of-order
-indices (the batched Stage 2 delivers blocks in arrival order) are fine.
+indices (the frequency Stage 2 of `run_inter` delivers receivers in arrival order) are fine.
 Signal datasets are chunked in `(_chunk_rows(nt, nstations), nt)`: whole
 stations, about 64 KB (5x faster writes than one station per chunk, same
 single-station read time; 1 MB chunks exceed HDF5's default chunk cache and
@@ -246,15 +246,16 @@ model.run(dt=0.05, nfft=4096, tb=1000, dk=0.3, tmin=0.0, tmax=100,
 #    and /Metadata/{dt,tstart,tend,...}
 ```
 
-### DRM writer, inside the OP pipeline (`run_nearest`)
+### DRM writer, inside `run_inter`
 
 ```python
 from shakermaker.slw_extensions import DRMHDF5StationListWriter
 
 writer = DRMHDF5StationListWriter("motions.h5drm")
-model.run_nearest(stage='all', h5_database_name='gf_db.h5',
-                   dt=0.005, nfft=4096, dk=0.1, tb=500, tmax=60,
-                   writer=writer, writer_mode='progressive')
+model.run_inter(stage='all', h5_database_name='gf_db', scheme='tensor',
+                f_err=10.0, freq_cut=25.0, dh_min=0.040,
+                dt=0.005, nfft=4096, dk=0.1, tb=500, tmax=60,
+                writer=writer, writer_mode='progressive')
 # -> motions.h5drm ready for OpenSees' H5DRMLoadPattern
 ```
 
@@ -314,12 +315,12 @@ z, e, n, t = s.get_response()
   `DRMHDF5StationListWriter` requires `DRMBox`/`SurfaceGrid`/
   `PointCloudDRMReceiver`).
 - `06_engine_run_modes.md` — how `writer=` is passed to
-  `run()`/`run_fast()`/`run_nearest()`, and which writer mode fits which
+  `run()`/`run_inter()`, and which writer mode fits which
   problem size.
 - `08_drm_workflow.md` — the full DRM workflow, including the QA-vs-direct
   comparison.
-- `RECIPES.md` — full combined recipes (station + nearest_method,
-  DRM + nearest_method, etc.) that use these writers end to end.
+- `RECIPES.md` — full combined recipes (station + `run()`,
+  DRM + `run_inter`, etc.) that use these writers end to end.
 
 ## See also
 
