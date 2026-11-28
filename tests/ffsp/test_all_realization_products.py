@@ -143,8 +143,9 @@ class TestAllRealizationProducts(unittest.TestCase):
     def test_effective_corner_frequencies_are_traceable(self):
         self.assertEqual(self.batch.params["fc_main_1_requested"], 0.09)
         self.assertEqual(self.batch.params["fc_main_2_requested"], 3.0)
-        self.assertAlmostEqual(self.batch.params["fc_main_1"], 0.073282577, places=7)
-        self.assertAlmostEqual(self.batch.params["fc_main_2"], 1.7782804, places=6)
+        # relative 1e-6: ifx (Windows) and gfortran differ by 9e-7 in fc_main_2
+        self.assertAlmostEqual(self.batch.params["fc_main_1"], 0.073282577, delta=1e-6 * 0.073282577)
+        self.assertAlmostEqual(self.batch.params["fc_main_2"], 1.7782804, delta=1e-6 * 1.7782804)
 
     def test_invalid_spectral_band_is_rejected_before_fortran(self):
         source = make_source(1, 1)
