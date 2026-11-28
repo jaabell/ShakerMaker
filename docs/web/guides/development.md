@@ -7,7 +7,8 @@ The environment never modifies an installed venv such as `clark_kent`.
 ## The environment
 
 `tools/dev/linux_env.sh <worktree> <venv>` creates a git worktree (branch named
-after the worktree directory, from `master`) and a Python 3.10 venv:
+after the worktree directory, from `master`) and a venv of its own (Python 3.10 by
+default, 3.12 also tested), with nothing borrowed from another environment:
 
 ```bash
 tools/dev/linux_env.sh ~/wt/my-change ~/wt/venv-my-change
@@ -18,14 +19,17 @@ What it does, and what you can override with environment variables:
 
 | Step | Detail | Override |
 |---|---|---|
-| Python | 3.10 from mise, same as `clark_kent` | `PY` |
-| venv | `mpi4py`, `psutil`, `pytest` installed in it | |
+| Python | 3.10.12 from mise (e.g. `PY=$(uv python find 3.12)` for 3.12) | `PY` |
+| venv | `pip install -r requirements-dev.txt`: numpy 2.2.6, scipy, h5py, numba, mpi4py, meson, ninja, pytest, ... | |
 | `00_shakermaker_dev.pth` | the worktree comes first on `sys.path` | |
-| `zz_clark_kent.pth` | numpy, scipy, h5py, numba, hdf5plugin come from `clark_kent`'s site-packages | `CLARK_SP` |
-| compiled modules | `core.*.so` and `ffsp/ffsp_core.*.so` copied from the main checkout when missing | `MAIN` |
+| compiled modules | `core.*.so` and `ffsp/ffsp_core.*.so` built in the worktree against the venv's numpy (`setup.py build_ext --inplace`, a few seconds) | |
+| main checkout | source of `master` for a new worktree | `MAIN` |
 
-It is idempotent and ends by printing `shakermaker.__file__` and whether
-`core.subgreen` and `mpi4py` import.
+It is idempotent (it also removes the `zz_clark_kent.pth` of older versions) and
+ends by printing `shakermaker.__file__`, the numpy that runs and the numpy each
+extension was built with, and whether `core.subgreen` and `mpi4py` import. Several
+Python versions can share a worktree: the `.so` names carry the version
+(`cpython-310`, `cpython-312`).
 
 !!! note
     The extension module is `shakermaker/core.cpython-310-x86_64-linux-gnu.so`, at
@@ -47,7 +51,7 @@ It sets `OMP_NUM_THREADS=1`, `HDF5_USE_FILE_LOCKING=FALSE` and
 desktop session) and runs, in order:
 
 1. `python -m pytest tests -q`
-2. `mpirun --oversubscribe -n 4 python <file>` for every `tests/*/mpi_*.py`, and
+2. `$SM_MPIRUN -n 4 python <file>` (default `mpirun --oversubscribe`) for every `tests/*/mpi_*.py`, and
    `tests/engine/mpi_engine_contract.py` once more with `-n 5` (it has a path that only
    runs with 5 ranks)
 3. `python examples/run_all_smoke.py --pytest --mpi 4`
@@ -56,22 +60,41 @@ It prints one `PASS`/`FAIL` line per item and a final summary, and exits non-zer
 if anything failed. The log of every item is kept in a temporary directory whose
 path is printed on failure.
 
-## Recompiling the Fortran core
+## Recompiling the Fortran extensions
 
-Only needed when something under `shakermaker/core/` changes:
+Needed when something under `shakermaker/core/` or `shakermaker/ffsp/` changes, or
+after the venv's numpy changed:
 
 ```bash
-SETUPTOOLS_USE_DISTUTILS=stdlib \
-CPATH=~/.local/share/mise/installs/python/3.10.12/include/python3.10 \
 ~/wt/venv-my-change/bin/python setup.py build_ext --inplace && rm -rf build
 ```
 
-The core is rebuilt correctly, but on this PC the build then fails at the FFSP step
-(no `meson`) and deletes `shakermaker/ffsp/ffsp_core.*.so`. Restore it from the main
-checkout by running `tools/dev/linux_env.sh <worktree> <venv>` again (it copies any
-missing `.so` and never overwrites an existing one), or run `pip install meson` in the
-venv before the build so that FFSP compiles too. The new `.so` files stay in the
-worktree (they are ignored by git).
+It rebuilds both `core` and `ffsp_core` (f2py meson backend, a few seconds). If a
+tool is missing it stops before building with one line, for example
+`setup.py: 'meson' not found on PATH ...`, and a failed build keeps the previous
+`.so` files. The new `.so` files stay in the worktree (they are ignored by git).
+At import, ShakerMaker compares the numpy each extension was built with
+(`core.__version__`) with the running one and raises
+`ImportError: shakermaker.core was built with numpy X, the running numpy is Y; rebuild it ...`
+on a mismatch of the major version.
+
+## Windows from Git Bash
+
+`tools/dev/accept.sh` runs on Windows too: under Git Bash (`uname` MINGW/MSYS) the MPI
+launcher defaults to `mpiexec` (Intel MPI has no `mpirun` and rejects
+`--oversubscribe`). Any launcher can be set with `SM_MPIRUN`, which
+`examples/run_all_smoke.py` also reads. `SM_PERF_JSON` works on Windows (the JSON has
+no `maxrss_mb`, the `resource` module does not exist there) and `SM_NODE_MONITOR` is
+ignored (its sampler reads `/proc`).
+
+## Esmeralda
+
+`tools/dev/esmeralda_env.sh <repo> <venv>`, run on the login node (internet; the
+compute nodes have none), makes a test venv from `requirements-dev.txt` with mpi4py
+compiled against the cluster MPI (`pip install --no-binary mpi4py`), builds both
+extensions in `<repo>` and prints the versions. Jobs then only need
+`source <venv>/bin/activate` and the Debian 13 stack on `LD_LIBRARY_PATH` (the script
+prints the line). Never point it at the production venv.
 
 ## Working in a worktree
 
