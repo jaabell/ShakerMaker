@@ -23,10 +23,21 @@ only then transformed. node_spectrum='direct' takes q * rfft of the stored trace
 cheaper, but the stored trace does not start at zero and its band-limited periodic
 extension rings back from the first sample into the record (~1e-4 of the peak before
 the first arrival); for speed tests only.
+
+Processes: every rank owns a fixed share of the receivers (dealt in turn by receiver
+level) and sums all sources for them, so there is no Reduce. Sources are taken by
+source depth level; the ranks of one machine compute the node spectra of a level once,
+together, into a shared-memory window. A finished receiver is transformed back and sent
+to rank 0, which writes it on arrival, between its own sums: a slow machine only delays
+its own receivers. Every 5 % of the sources (plan: stage2.checkpoint_fraction) each rank
+saves its spectra to <output>.ckpt/rank<NNNN>.npz; resume=True continues from there and
+the folder is removed when the run ends.
 """
 
 import copy
 import math
+import os
+import shutil
 from time import perf_counter
 
 import h5py
@@ -35,6 +46,8 @@ import numpy as np
 from shakermaker.run_inter_tensor import COMPS, stencil, stencil4
 
 _KERNEL = [None]
+CHECKPOINT_FRACTION = 0.05          # default: a checkpoint every 5 % of the sources
+MAX_IN_FLIGHT = 64                  # finished receivers a rank may have in flight to rank 0
 
 
 def _kernel():
@@ -83,6 +96,33 @@ def _kernel():
     return _KERNEL[0]
 
 
+def subtrav_t0(crust_for, z_src, z_rec, x, tbdt, cache):
+    """shakermaker._subtrav_t0 for an array of float32 distances in one core call
+    (core.subtravn; the same float32 values as the call per distance)."""
+    from shakermaker import shakermaker as smod
+    key = (float(z_src), float(z_rec))
+    if key not in cache:
+        smod._subtrav_t0(crust_for, z_src, z_rec, x[0], tbdt, cache)          # fills cache[key]
+    mb, a, d, src, rcv = cache[key]
+    return np.asarray(smod.core.subtravn(mb, a, d, src, rcv, x), dtype=np.float32) - tbdt
+
+
+def owned_receivers(r_lev, rank, nprocs):
+    """Receivers of a rank: dealt in turn after sorting by receiver level, so every rank
+    gets its share of every level."""
+    return np.sort(np.lexsort((np.arange(len(r_lev)), r_lev))[rank::nprocs])
+
+
+def _machine_comm(comm):
+    """The ranks of comm that share this machine's memory."""
+    from mpi4py import MPI
+    return comm.Split_type(MPI.COMM_TYPE_SHARED)
+
+
+def _after_level(rank, level):
+    """Called by every rank after each source depth level (a hook for tests)."""
+
+
 def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
     """FFT length N (a multiple of q, N / q a power of two) with N dt >= tmax - tmin +
     nkeep dt + stf_duration, and at least the nstored samples of the database."""
@@ -93,12 +133,14 @@ def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
 
 def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., tmax=100.,
                 writer=None, writer_mode='progressive', precision='complex64', node_spectrum='truncated',
-                bins='band', showProgress=True):
+                bins='band', plan=None, resume=False, showProgress=True):
     """Stage 2 of the tensor scheme in the frequency domain (see the module docstring).
 
     precision: 'complex64' or 'complex128' (node spectra and receiver accumulation);
     node_spectrum: 'truncated' or 'direct'; bins: 'band' (up to 1.4 freq_cut) or 'all'
-    (up to the Nyquist of the decimated database)."""
+    (up to the Nyquist of the decimated database); plan: the resource plan of run_inter
+    (receivers per process, checkpoint interval), defaults without it; resume: continue
+    from the checkpoints of an interrupted run."""
     from scipy import fft as sfft
     from shakermaker import shakermaker as smod
     from shakermaker.stationlistwriter import StationListWriter
@@ -116,7 +158,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     rdtype = np.float32 if cdtype == np.complex64 else np.float64
     comm, rank, nprocs, use_mpi = getattr(smod, "comm", None), smod.rank, smod.nprocs, smod.use_mpi
     t_begin = perf_counter()
-    c = {k: 0.0 for k in ("read", "spectra", "core", "add", "send", "final", "wstation")}
+    c = {k: 0.0 for k in ("read", "spectra", "core", "add", "send", "recv", "final", "wstation", "ckpt")}
     hm = h5py.File(h5_database_name.replace('.h5', '') + '_map.h5', 'r', locking=False)
     hg = h5py.File(h5_database_name.replace('.h5', '') + '_gf.h5', 'r', locking=False)
     gt = hm["tensor"]; order = int(gt.attrs["order"]); nkeep = int(gt.attrs["nkeep"])
@@ -190,21 +232,48 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         c['spectra'] += perf_counter() - t1
         return sp
 
-    blocks = {}                      # grid -> (node spectra with 3 zero rows after the last, computed rows)
+    # receivers interleaved by level among the ranks; every rank sums all sources for its own
+    own = owned_receivers(r_lev, rank, nprocs)
+    n_own = len(own)
+    stage2_plan = (plan or {}).get("stage2", {})
+    if stage2_plan.get("receivers_per_proc", nsta) < -(-nsta // nprocs):
+        raise ValueError("the plan splits the receivers of a process in blocks; stage2='freq' holds all of them")
+    ckpt_every = int(np.ceil(stage2_plan.get("checkpoint_fraction", CHECKPOINT_FRACTION) * nsrc))
+    # plan["writer"]["partial_files"] is not used yet: rank 0 writes every receiver
+    own_lev = [np.flatnonzero(r_lev[own] == j) for j in range(len(zr_lev))]       # positions in own
+    tbdt = np.float32(np.float32(tb) * np.float32(dt))
+    stf_cache = smod._STFCache()
+    kernel = _kernel()
+    big_u = np.zeros((n_own, 3, nf), cdtype)
 
-    def node_rows(gi, zs, rows):
-        """Spectra of the virtual nodes (source depth levels combined at zs) of grid gi."""
-        g = grids[gi]; nd = len(g["dh"])
-        if gi not in blocks:
-            blocks[gi] = (np.zeros((nd + 3, 8, nf), cdtype), np.zeros(nd, dtype=bool))
-        block, done = blocks[gi]
-        todo = rows[~done[rows]]
-        if len(todo):
-            zi, wz = stencil(zs, g["zs"], order)
-            for k in todo:
-                block[k] = sum(wz[i] * spectrum(g["off"] + int(zi[i]) * nd + int(k)) for i in range(len(zi)))
-            done[todo] = True
-        return block
+    # source depth levels, every source in depth order
+    by_depth = {}
+    for i in sorted(range(nsrc), key=lambda i: (round(float(srcs[i].x[2]), 9), i)):
+        by_depth.setdefault(round(float(srcs[i].x[2]), 9), []).append(i)
+    levels = list(by_depth.values())
+    mpi = use_mpi and nprocs > 1
+    comm2 = comm.Dup() if mpi else None
+    local = _machine_comm(comm2) if mpi else None
+    local_rank, local_size = (local.Get_rank(), local.Get_size()) if local is not None else (0, 1)
+
+    # checkpoints: one file per rank, written atomically, read back with resume=True
+    if rank == 0:
+        name = getattr(writer, "filename", None) if writer else None
+        ckpt_dir = (name if isinstance(name, str) and name else h5_database_name.replace('.h5', '') + "_stage2") + ".ckpt"
+    ckpt_dir = comm2.bcast(ckpt_dir if rank == 0 else None, root=0) if mpi else ckpt_dir
+    ckpt_file = os.path.join(ckpt_dir, f"rank{rank:04d}.npz")
+    meta = np.array([nsta, nsrc, nprocs, nf, n_fft, cdtype.itemsize])
+    first = 0
+    if resume and os.path.exists(ckpt_file):
+        with np.load(ckpt_file) as z:
+            if np.array_equal(z["meta"], meta) and np.array_equal(z["own"], own):
+                big_u[:] = z["u"]
+                first = int(z["next_level"])
+        if first == 0:
+            print(f"[Stage 2 freq] rank {rank}: the checkpoint in {ckpt_dir} is from another run; "
+                  "starting from the first source", flush=True)
+    if ckpt_every > 0 and first < len(levels):
+        os.makedirs(ckpt_dir, exist_ok=True)
 
     crust_cache, trav = {}, {}
 
@@ -216,81 +285,159 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             crust_cache[key] = aux
         return aux
 
-    tbdt = np.float32(np.float32(tb) * np.float32(dt))
-    stf_cache = smod._STFCache()
-    kernel = _kernel()
-    big_u = np.zeros((nsta, 3, nf), cdtype)
-    lo, hi = (rank * nsrc) // nprocs, ((rank + 1) * nsrc) // nprocs
-    level = None
-    # sources ordered by depth: the node spectra of one depth level are computed once
-    for j_s in sorted(range(lo, hi), key=lambda i: (round(float(srcs[i].x[2]), 9), i)):
-        ps = srcs[j_s]
-        zs = ps.x[2]
-        if round(float(zs), 9) != level:
-            level = round(float(zs), 9)
-            blocks.clear()
-        t1 = perf_counter()
-        stf_r, scale = stf_cache.get(ps.stf, dt)
-        if stf_r is None:
-            s_spec = np.full(nf, scale, dtype=np.complex128)
+    def level_spectra(zs):
+        """Node spectra of every grid of source depth zs, computed once per machine.
+
+        Returns the grid -> rows map (3 zero rows after the last node of each grid), the
+        array and its shared-memory window (None without MPI)."""
+        gis = sorted({grid_of(j, zs) for j in range(len(zr_lev)) if len(lev_ids[j])})
+        start, total = {}, 0
+        for gi in gis:
+            start[gi] = total; total += len(grids[gi]["dh"]) + 3
+        shape = (total, 8, nf)
+        if local is None:
+            win, arr = None, np.zeros(shape, cdtype)
         else:
-            s_spec = sfft.rfft(stf_r, n=n_fft)[:nf] * dt
-        pf, df, lf = ps.angles
-        f1 = np.cos(lf)*np.cos(pf) + np.sin(lf)*np.cos(df)*np.sin(pf)
-        f2 = np.cos(lf)*np.sin(pf) - np.sin(lf)*np.cos(df)*np.cos(pf)
-        f3 = -np.sin(lf)*np.sin(df)
-        n1 = -np.sin(pf)*np.sin(df); n2 = np.cos(pf)*np.sin(df); n3 = -np.cos(df)
-        a2c, a2s = f1*n1 - f2*n2, f1*n2 + f2*n1
-        a1c, a1s = f1*n3 + f3*n1, f2*n3 + f3*n2
-        a0 = f3*n3
-        az = np.arctan2(rx[:, 1] - ps.x[1], rx[:, 0] - ps.x[0])
-        c1, s1, c2, s2 = np.cos(az), np.sin(az), np.cos(2*az), np.sin(2*az)
-        coef = np.stack([a2c*c2 + a2s*s2, a1c*c1 + a1s*s1, np.full(nsta, a0), a2c*s2 - a2s*c2,
-                         a1c*s1 - a1s*c1, c1, s1], axis=1).astype(rdtype)
-        x = np.hypot(ps.x[0] - rx[:, 0], ps.x[1] - rx[:, 1])
-        c['core'] += perf_counter() - t1
-        for j, sel in enumerate(lev_ids):
-            if len(sel) == 0:
-                continue
+            size = int(np.prod(shape)) * cdtype.itemsize if local_rank == 0 else 0
+            win = smod.MPI.Win.Allocate_shared(size, cdtype.itemsize, comm=local)
+            buf, _ = win.Shared_query(0)
+            arr = np.ndarray(buffer=buf, dtype=cdtype, shape=shape)
+        rows = [(gi, k) for gi in gis for k in range(len(grids[gi]["dh"]))]
+        for gi, k in rows[local_rank::local_size]:
+            g = grids[gi]; nd = len(g["dh"])
+            zi, wz = stencil(zs, g["zs"], order)
+            arr[start[gi] + k] = sum(wz[i] * spectrum(g["off"] + int(zi[i]) * nd + k) for i in range(len(zi)))
+        if local_rank == 0 and win is not None:
+            for gi in gis:
+                arr[start[gi] + len(grids[gi]["dh"]):start[gi] + len(grids[gi]["dh"]) + 3] = 0.0
+        if local is not None:
+            local.Barrier()
+        return {gi: arr[start[gi]:start[gi] + len(grids[gi]["dh"]) + 3] for gi in gis}, arr, win
+
+    nout_dt = nout * dt
+    t_out = tmin + np.arange(nout) * dt
+    n_remote = nsta - n_own if (mpi and rank == 0) else 0
+    received = [0]
+    status = smod.MPI.Status() if mpi else None
+
+    def write(i, u):
+        st = stations[i]
+        st.add_to_response(u[0], u[1], u[2], t_out, tmin, tmax)
+        if writer:
+            smod._timed_write(writer, st, int(i), c, t_begin)
+        if writer_mode == 'progressive' and writer:
+            st.clear_response()
+
+    def drain(wait):
+        """Rank 0: receive and write the receivers finished by the other ranks, in arrival order."""
+        t1 = perf_counter()
+        while received[0] < n_remote:
+            if not comm2.Iprobe(source=smod.MPI.ANY_SOURCE, tag=smod.MPI.ANY_TAG, status=status):
+                if not wait:
+                    break
+                comm2.Probe(source=smod.MPI.ANY_SOURCE, tag=smod.MPI.ANY_TAG, status=status)
+            i, src = status.Get_tag(), status.Get_source()
+            u = np.empty((3, nout))
+            comm2.Recv(u, source=src, tag=i)
+            write(i, u)
+            received[0] += 1
+        c['recv'] += perf_counter() - t1
+
+    if mpi and nsta > comm2.Get_attr(smod.MPI.TAG_UB):
+        raise ValueError("more receivers than MPI tags")
+    since_ckpt = 0
+    for li in range(first, len(levels)):
+        zs = srcs[levels[li][0]].x[2]
+        blocks, arr, win = level_spectra(zs)
+        for j_s in levels[li]:
+            ps = srcs[j_s]
             t1 = perf_counter()
-            gi = grid_of(j, zs)
-            kf, w = stencil4(x[sel], grids[gi]["dh"])
-            tau = np.array([(0.0 + ps.tt) + np.float64(smod._subtrav_t0(crust_for, zs, zr_lev[j], np.float32(x[m]),
-                                                                       tbdt, trav)) for m in sel]) - tmin
-            ok = (tau < nout * dt) & (tau + nkeep * dt > 0.0)
+            stf_r, scale = stf_cache.get(ps.stf, dt)
+            if stf_r is None:
+                s_spec = np.full(nf, scale, dtype=np.complex128)
+            else:
+                s_spec = sfft.rfft(stf_r, n=n_fft)[:nf] * dt
+            pf, df, lf = ps.angles
+            f1 = np.cos(lf)*np.cos(pf) + np.sin(lf)*np.cos(df)*np.sin(pf)
+            f2 = np.cos(lf)*np.sin(pf) - np.sin(lf)*np.cos(df)*np.cos(pf)
+            f3 = -np.sin(lf)*np.sin(df)
+            n1 = -np.sin(pf)*np.sin(df); n2 = np.cos(pf)*np.sin(df); n3 = -np.cos(df)
+            a2c, a2s = f1*n1 - f2*n2, f1*n2 + f2*n1
+            a1c, a1s = f1*n3 + f3*n1, f2*n3 + f3*n2
+            a0 = f3*n3
+            az = np.arctan2(rx[own, 1] - ps.x[1], rx[own, 0] - ps.x[0])
+            c1, s1, c2, s2 = np.cos(az), np.sin(az), np.cos(2*az), np.sin(2*az)
+            coef = np.stack([a2c*c2 + a2s*s2, a1c*c1 + a1s*s1, np.full(n_own, a0), a2c*s2 - a2s*c2,
+                             a1c*s1 - a1s*c1, c1, s1], axis=1).astype(rdtype)
+            x = np.hypot(ps.x[0] - rx[own, 0], ps.x[1] - rx[own, 1])
             c['core'] += perf_counter() - t1
-            if not ok.any():
-                continue
-            kf, w = kf[ok], w[ok]
-            rows = np.unique((kf[:, None] + np.arange(4)[None, :])[w != 0.0])
-            block = node_rows(gi, zs, rows)
+            for j, pos in enumerate(own_lev):
+                if len(pos) == 0:
+                    continue
+                t1 = perf_counter()
+                gi = grid_of(j, zs)
+                kf, w = stencil4(x[pos], grids[gi]["dh"])
+                t0 = subtrav_t0(crust_for, zs, zr_lev[j], x[pos].astype(np.float32), tbdt, trav)
+                tau = ((0.0 + ps.tt) + t0.astype(np.float64)) - tmin
+                ok = (tau < nout_dt) & (tau + nkeep * dt > 0.0)
+                c['core'] += perf_counter() - t1
+                if not ok.any():
+                    continue
+                t1 = perf_counter()
+                kernel(big_u, blocks[gi], s_spec, pos[ok], kf[ok], w[ok].astype(rdtype), coef[pos[ok]], tau[ok], dw)
+                c['add'] += perf_counter() - t1
+            if n_remote:
+                drain(False)
+        del blocks, arr
+        if win is not None:
+            local.Barrier()
+            win.Free()
+        since_ckpt += len(levels[li])
+        if 0 < ckpt_every <= since_ckpt and li + 1 < len(levels):
             t1 = perf_counter()
-            kernel(big_u, block, s_spec, sel[ok], kf, w.astype(rdtype), coef[sel[ok]], tau[ok], dw)
-            c['add'] += perf_counter() - t1
-    blocks.clear()
-    t1 = perf_counter()
-    if use_mpi and nprocs > 1:
-        flat = big_u.view(rdtype)
-        comm.Reduce(smod.MPI.IN_PLACE if rank == 0 else flat, flat if rank == 0 else None, op=smod.MPI.SUM, root=0)
-    c['send'] += perf_counter() - t1
-    if rank == 0:
-        t_out = tmin + np.arange(nout) * dt
-        for i, st in enumerate(stations):
-            t1 = perf_counter()
-            u = sfft.irfft(big_u[i].astype(np.complex128), n=n_fft, axis=-1)[:, :nout]
-            st.add_to_response(u[0], u[1], u[2], t_out, tmin, tmax)
-            c['final'] += perf_counter() - t1
-            if writer:
-                smod._timed_write(writer, st, i, c, t_begin)
-            if writer_mode == 'progressive' and writer:
-                st.clear_response()
+            tmp = os.path.join(ckpt_dir, f"rank{rank:04d}.tmp.npz")
+            np.savez(tmp, u=big_u, own=own, meta=meta, next_level=li + 1)
+            os.replace(tmp, ckpt_file)
+            since_ckpt = 0
+            c['ckpt'] += perf_counter() - t1
+        _after_level(rank, li)
+    if local is not None:
+        local.Free()
     hm.close(); hg.close()
+
+    # finished receivers: rank 0 writes its own and the ones that arrive; the others send theirs
+    pending = []
+    for p, i in enumerate(own):
+        t1 = perf_counter()
+        u = sfft.irfft(big_u[p].astype(np.complex128), n=n_fft, axis=-1)[:, :nout]
+        c['final'] += perf_counter() - t1
+        if rank == 0:
+            write(i, u)
+            if n_remote:
+                drain(False)
+        else:
+            t1 = perf_counter()
+            u = np.ascontiguousarray(u)
+            pending.append((comm2.Isend(u, dest=0, tag=int(i)), u))
+            if len(pending) >= MAX_IN_FLIGHT:
+                pending.pop(0)[0].Wait()
+            c['send'] += perf_counter() - t1
+    t1 = perf_counter()
+    for req, _ in pending:
+        req.Wait()
+    c['send'] += perf_counter() - t1
+    if n_remote:
+        drain(True)
     if rank == 0 and writer:
         writer.close()
+    if rank == 0 and os.path.isdir(ckpt_dir):
+        shutil.rmtree(ckpt_dir, ignore_errors=True)
+    if comm2 is not None:
+        comm2.Free()
     total = perf_counter() - t_begin
     if rank == 0 and showProgress:
         print(f"[Stage 2 freq] {nsta} stations x {nsrc} sources, N {n_fft}, nf {nf} ({precision}, "
-              f"{node_spectrum}): {total:.1f} s (read {c['read']:.1f}, spectra {c['spectra']:.1f}, "
-              f"core {c['core']:.1f}, add {c['add']:.1f}, send {c['send']:.1f})", flush=True)
+              f"{node_spectrum}), {nprocs} ranks: {total:.1f} s (read {c['read']:.1f}, spectra {c['spectra']:.1f}, "
+              f"core {c['core']:.1f}, add {c['add']:.1f}, recv {c['recv']:.1f})", flush=True)
     smod._perf_dump("stage2_freq", {k: [v] for k, v in c.items()}, total)
     return c
