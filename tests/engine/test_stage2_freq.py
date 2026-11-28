@@ -50,7 +50,7 @@ def _model():
             tr = 0.4 + 0.4 * rng.random()
             t = np.linspace(0, tr, max(int(tr / 0.005), 2))
             svf = np.sin(np.pi * t / tr) ** 2
-            svf /= np.trapezoid(svf, dx=t[1] - t[0])
+            svf /= np.trapz(svf, dx=t[1] - t[0])
             src.append(PointSource([4.0 + 0.3 * i, -0.5 + 0.3 * j, 3.0 + 0.2 * j],
                                    [10 + 20 * rng.random(), 60 + 20 * rng.random(), 90 + 30 * rng.random()],
                                    tt=0.5 * i + 0.1 * j, stf=Discrete(svf * (0.5 + rng.random()), t)))
