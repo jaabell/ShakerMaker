@@ -52,8 +52,12 @@ sparse stations where reuse is acceptable.
 - `shakermaker/core/subfk.f`, `subgreen.f`, `core.pyf` — optional `fcutin`
   (frequency cut), `xmaxin` (common wavenumber step) and `ntout` (leading
   samples returned) of `core.subgreen`; `subfk` keeps a Bessel table per
-  (wavenumber, distance) and sums only over the computed band (bit-identical
-  to the previous core, `tests/engine/test_core_contracts.py`).
+  (wavenumber, distance), sums only over the computed band, and does the sum
+  over wavenumber as a matrix product per chunk of frequencies, in a fixed
+  order (a distance gives the same result alone or with others, for any
+  thread count). Within 2e-5 of the previous core, not bit-identical
+  (`tests/engine/test_core_contracts.py`): databases built before and after
+  must not be mixed in one campaign.
 
 ## Signature (tensor scheme, the relevant arguments)
 
