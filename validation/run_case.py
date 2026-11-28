@@ -164,7 +164,8 @@ def run_one(config, name, engine, comm_rank):
         arrays = {}
         if engine_config["method"] == "run_inter":
             from exact_reference import exact_reference
-            arrays["exact"] = exact_reference(model, db, dt, case["tb"], tmin, nout)
+            arrays["exact"] = exact_reference(model, db, dt, case["tb"], tmin, nout,
+                                            pair_step=engine_config.get("stage2", "time") == "time")
     assert np.all(np.isfinite(zen)), "NaN or inf in the response"
     np.savez_compressed(os.path.join(OUTPUT, f"{name}_{engine}.npz"), t=t, names=np.array(names), zen=zen,
                         components=np.array(["z", "e", "n"]), wall_s=wall, **arrays)
