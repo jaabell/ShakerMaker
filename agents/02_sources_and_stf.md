@@ -93,7 +93,10 @@ An arbitrary, user-sampled STF. If `t` isn't uniformly spaced, it's
 resampled to the simulation's `dt` before convolution (`interp1d`,
 `bounds_error=False`, clamps at the edges). Useful for injecting your own
 waveform (measured, external synthetic, etc.) without needing a parametric
-model.
+model. The sampled function reaches the last sample of `t` (the grid includes
+the first point at or after it, holding the end value); before PR93 the grid
+stopped one sample short, so an STF whose last sample was not zero lost it and
+`run()` outputs for such STFs change.
 
 #### `Brune(slip=1.0, f0=0.0, t0=0.0, dsigma=0.0, M0=1.0, Vs=0.0, smoothed=False)`
 The classic Brune slip-rate function:
