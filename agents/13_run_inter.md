@@ -67,10 +67,11 @@ model.run_inter(
     h5_database_name=...,        # base name: writes <name>_gf.h5 and <name>_map.h5
     scheme='tensor',             # the only scheme; others raise ValueError
     f_err=20.0,                  # Hz, band where the interpolation error is measured
-    freq_cut=25.0,               # Hz, core stops at 1.4*freq_cut (recommended 1.25*band)
+    freq_cut=None,               # Hz, core stops at 1.4*freq_cut; None = 2.5*f_err, 0 = no cut, < 2*f_err warns
     dh_min=0.020,                # km, candidate spacing (0.020*20/band)
     dh0=None,                    # km, initial node spacing (None -> 2*dh_min)
-    eps_v=0.01, eps_s=0.05,      # value / slope tolerances of a distance cell
+    eps_v=1e-3, eps_s=0.05,      # value / slope tolerances of a distance cell (eps_v was 1e-2)
+    on_unresolved='raise',       # unresolved cells with error > 10 % raise ValueError; 'warn' keeps going
     eps_bands=((0.0, 1.0), (0.5, 1.0)),   # fractions of f_err where they hold
     store='zfp20',               # 'zfp<bits>' | 'zstd' | 'f32'
     decimate=True,               # with freq_cut: one sample every q dt in the database
@@ -92,15 +93,36 @@ model.run_inter(
 
 ## Recommended values by band
 
-| Band (Hz) | `f_err` | `freq_cut` | `dh_min` | `dh0` (default) | Core speed-up |
+| Band (Hz) | `f_err` | `freq_cut` (default 2.5 × `f_err`) | `dh_min` | `dh0` (default) | Core speed-up (at 1.25 ×) |
 |---|---|---|---|---|---|
-| 20 | 20 | 25 | 0.020 km | 0.040 km | 33× |
-| 15 | 15 | 18.75 | 0.027 km | 0.053 km | 57× |
-| 10 | 10 | 12.5 | 0.040 km | 0.080 km | 122× |
-| 5 | 5 | 6.25 | 0.080 km | 0.160 km | 292× |
+| 20 | 20 | 50 | 0.020 km | 0.040 km | 33× |
+| 15 | 15 | 37.5 | 0.027 km | 0.053 km | 57× |
+| 10 | 10 | 25 | 0.040 km | 0.080 km | 122× |
+| 5 | 5 | 12.5 | 0.080 km | 0.160 km | 292× |
 
 `dt` is the output time step (set by the consumer, e.g. the FE stability
 limit); 0.005 s is enough for a 20 Hz band. Keep `nfft*dt` well above `tmax`.
+
+## Accuracy rule (PR93)
+
+- `freq_cut=None` means 2.5 × `f_err` (1.25 × was the old behaviour; PR89 text
+  "2× as a quality knob" is superseded); below 2 × `f_err` one warning line
+  with the measured leak is printed and the run continues; `0` = no cut.
+- `eps_v` default 1e-3. `dh_min`, `dh0` defaults unchanged.
+- Leak of the cut (max over the peak): FK core 5.2e-3 / 1.7e-3 / 1.3e-3 at 1.25 / 2 /
+  2.5 × the band; V7 `run()` cut vs uncut 1.3e-2 / 7.1e-3 / 4.3e-3 and 5.0e-4 at 5 ×.
+  The cut dominates the error; `eps_v` and `dh_min` matter once it is at 5 ×.
+- Source inside the receiver domain (cube): `dh_min` ≤ 1 m, `eps_v` 1e-4,
+  `freq_cut` = `f_err` = 20 → 5e-5 against the exact `run()` from 17 to 860 m
+  (REPORT_CUBE_accuracy_v2); exclusion radius 35 m (two cells of 20 m: 32 of
+  132 651 receivers). Not enforced in code.
+- Stage 1 unresolved cells: warning at the end of Stage 1 and as the last line of
+  `run_inter`; `unresolved_cells` and `unresolved_max_error` in the Stage 1 perf
+  JSON and in `_map.h5` (`stat_*`); error > 10 % raises `ValueError` unless
+  `on_unresolved='warn'`.
+- Stage 2 (`'time'` and `'freq'`) raises `ValueError` if `dt`, `nfft` or `tb` differ from
+  the database or `tmax` is longer; the map file stores `nfft` and `tb` (databases
+  from older versions skip those two checks).
 
 ## Minimal working example
 
@@ -225,7 +247,7 @@ def fault(seed):                       # same positions, own mechanism, rupture 
     return FaultSource(src, {"name": f"rupture{seed}"})
 
 band = 5.0
-params = dict(scheme='tensor', f_err=band, freq_cut=1.25 * band, dh_min=0.020 * 20.0 / band,
+params = dict(scheme='tensor', f_err=band, dh_min=0.020 * 20.0 / band,
               dt=0.01, nfft=1024, tb=50, dk=0.1, kc=15, tmin=0.0, tmax=3.0)
 db = "gf"
 ShakerMaker(crust, fault(1), box).run_inter(stage=1, h5_database_name=db, **params)     # database once
