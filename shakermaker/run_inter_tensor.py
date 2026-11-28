@@ -702,7 +702,7 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
             stats["levels_stored"] += len(zs); stats["dh_stored"] += len(sel); stats["candidates"] += len(cand[g["j"]])
         hg.create_dataset("t0", data=t0s)
         g_m.attrs.update(gf_mode="tensor", order=order, ngrids=len(grids), nkeep=nkeep, store=store,
-                         decim=q, nstore=nstore, nhead=nhead, dt=dt,
+                         decim=q, nstore=nstore, nhead=nhead, dt=dt, nfft=fk["nfft"], tb=fk["tb"],
                          eps_v=eps_v, eps_s=eps_s, f_err=f_err, dz_src0=dz_src0, dh0=dh0,
                          src_levels=src_levels, freq_cut=float(fk.get("freq_cut", 0.0) or 0.0),
                          dz_src_min=dz_src_min, dh_min=dh_min, delta_v_rec=delta_v_rec, tmax=tmax,
@@ -852,6 +852,7 @@ def _stage01_exact_streamed(model, h5_database_name, sx, rx, zr_lev, r_lev, core
     hg.create_dataset("t0", data=np.array(t0s))
     g_m.attrs.update(gf_mode="tensor", order=order, ngrids=len(levels), nkeep=o["nkeep"], store=o["store"],
                      decim=o["q"], nstore=o["nstore"], nhead=nhead, dt=o["fk"]["dt"],
+                     nfft=o["fk"]["nfft"], tb=o["fk"]["tb"],
                      eps_v=o["eps_v"], eps_s=o["eps_s"], f_err=o["f_err"], dz_src0=o["dz_src0"], dh0=dh0,
                      src_levels="exact", freq_cut=float(o["fk"].get("freq_cut", 0.0) or 0.0),
                      dz_src_min=o["dz_src_min"], dh_min=dh_min, delta_v_rec=o["delta_v_rec"], tmax=o["tmax"],
@@ -877,6 +878,26 @@ def _stage01_exact_streamed(model, h5_database_name, sx, rx, zr_lev, r_lev, core
     return stats
 
 
+def check_database(gt, dt, nfft, tb, tmax):
+    """Raise ValueError when the Stage 2 parameters do not match the Stage 1 database.
+
+    ``gt`` is the ``tensor`` group of the map file. dt, nfft and tb must be the values Stage 1 used;
+    tmax may be shorter than the database's but not longer. Attributes a database written by an
+    older version lacks (nfft, tb) are not checked.
+    """
+    bad = []
+    if abs(float(gt.attrs["dt"]) - dt) > 1e-9 * max(1.0, abs(dt)):
+        bad.append(f"dt = {dt} (database {float(gt.attrs['dt'])})")
+    for name, value in (("nfft", nfft), ("tb", tb)):
+        if name in gt.attrs and int(gt.attrs[name]) != int(value):
+            bad.append(f"{name} = {value} (database {int(gt.attrs[name])})")
+    if float(tmax) > float(gt.attrs["tmax"]) + 1e-9:
+        bad.append(f"tmax = {tmax} (database {float(gt.attrs['tmax'])}, Stage 2 cannot be longer)")
+    if bad:
+        raise ValueError("Stage 2 parameters do not match the Stage 1 database: " + "; ".join(bad)
+                         + ". Run Stage 1 again with the Stage 2 values, or use the database's values.")
+
+
 def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., tmax=100.,
                   writer=None, writer_mode='progressive', showProgress=True, receiver_block=None):
     """Stage 2 of the tensor scheme (virtual source-depth nodes, then distance per receiver).
@@ -895,6 +916,11 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
     hg = h5py.File(h5_database_name.replace('.h5', '') + '_gf.h5', 'r', locking=False)
     gt = hm["tensor"]; order = int(gt.attrs["order"]); nkeep = int(gt.attrs["nkeep"])
     _require_hdf5plugin(gt.attrs.get("store", "zstd"))
+    try:
+        check_database(gt, dt, nfft, tb, tmax)
+    except ValueError:
+        hm.close(); hg.close()
+        raise
     q_dec = int(gt.attrs.get("decim", 1))
     fir = decimation(float(gt.attrs["dt"]), float(gt.attrs["freq_cut"]))[1] if q_dec > 1 else None
     grids = []
