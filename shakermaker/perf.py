@@ -33,20 +33,24 @@ def _perf_timeline(key, item):
         _PERF_EXTRA.setdefault(key, []).append(item)
 
 
-def _perf_dump(stage, c, total):
+def _perf_dump(stage, c, total, extra=None):
     """Write this rank's counters for one stage to SM_PERF_JSON (if set)."""
     if not _PERF_JSON_DIR:
         return
-    import json, resource, socket
+    import json, socket
     from shakermaker import shakermaker as smod
     try:
         os.makedirs(_PERF_JSON_DIR, exist_ok=True)
         rec = {"stage": stage, "rank": smod.rank, "nprocs": smod.nprocs,
                "host": socket.gethostname(), "wall_s": total,
                "counters_s": {k: float(v[0]) for k, v in c.items()},
-               "maxrss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0,
                "omp_num_threads": os.environ.get("OMP_NUM_THREADS")}
+        if os.name != "nt":            # the resource module does not exist on Windows
+            import resource
+            rec["maxrss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
         rec.update({k: v for k, v in _PERF_EXTRA.items()})
+        if extra:
+            rec.update(extra)
         with open(os.path.join(_PERF_JSON_DIR, f"{stage}_rank{smod.rank:04d}.json"), "w") as f:
             json.dump(rec, f)
     except Exception:
@@ -90,7 +94,8 @@ class _NodeMonitor:
 
     def start(self):
         interval = float(os.environ.get("SM_NODE_MONITOR", "0") or 0)
-        if interval <= 0 or not _PERF_JSON_DIR or self._started:
+        # The sampler reads /proc, so it is Linux only; on Windows SM_NODE_MONITOR is ignored.
+        if interval <= 0 or not _PERF_JSON_DIR or self._started or os.name == "nt":
             return
         from shakermaker import shakermaker as smod
         self._started = True
