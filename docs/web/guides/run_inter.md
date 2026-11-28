@@ -1,9 +1,10 @@
 # Interpolated Green's functions: `run_inter`
 
-`run_inter(scheme='tensor')` is the pipeline for **DRM boxes** and any dense
-receiver set where neighbouring receivers must stay coherent with each other.
-It replaces the reuse of `run_nearest` by interpolation in distance: receiver
-and source depths are computed exactly and the horizontal distance is
+`run_inter(scheme='tensor')` is the engine for **DRM boxes** and any dense
+receiver set where neighbouring receivers must stay coherent with each other;
+the other engine, `run()`, computes every pair exactly. `run_inter` builds a
+Green's function database once and interpolates it in distance: receiver and
+source depths are computed exactly and the horizontal distance is
 interpolated with 4-point Lagrange weights in reduced time. The method, its
 validation and its limits are explained in
 [Interpolated Green's functions](../background/gf_interpolation.md).
@@ -14,9 +15,8 @@ validation and its limits are explained in
 |---|---|
 | DRM box (two layers of nodes one element apart) | **`run_inter(scheme='tensor')`** |
 | dense receiver grid whose differences matter (gradients, strains, arrays) | **`run_inter(scheme='tensor')`** |
-| a few stations, validation, debugging | `run()` |
-| sparse surface stations, large tolerances acceptable | `run_nearest()` |
-| reusing a database built with `run_nearest` | `run_nearest()` (the databases are not interchangeable) |
+| finite fault with many subfaults, any number of stations | **`run_inter(scheme='tensor')`** |
+| a few stations, validation, debugging, exact reference | `run()` |
 
 ## Minimal example
 
@@ -62,7 +62,7 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 | `decimate` | `True` (default) | with `freq_cut`, one sample every *q* in the database, rebuilt in Stage 2 (~4 times smaller) |
 | `depth_tol` | 1e-6 km (default) | depth tolerance of the crust while `run_inter` runs (restored afterwards) |
 | `delta_v_rec` | 1e-5 km (default) | receiver depths closer than this share a level |
-| core parameters | as `run_nearest` | `dt`, `nfft`, `tb`, `dk`, `kc`, `sigma`, `taper`, `pmin`, `pmax`, `smth` |
+| core parameters | as `run()` | `dt`, `nfft`, `tb`, `dk`, `kc`, `sigma`, `taper`, `pmin`, `pmax`, `smth` |
 | `stage` | `'all'`, `1` or `2` | `1` builds the database; `2` convolves with an existing one |
 | `resources` | `None` (default) | resource policy dict (`device`, `procs_per_node`, `threads`, `mem_gb`, `stage2`, `precision`), above `shakermaker.toml` and the `SM_*` variables |
 | `dry_run` | `False` (default) | `True` prints the plan and the time estimate and returns without computing |
@@ -354,12 +354,8 @@ receivers near the source depth it dips at 2 × band (0.83-0.89, against
   band). Keep the default.
 - **Interpolating the source depth** (`src_levels='interp'`). Above ~5 Hz the
   surface-reflected phases make it fail (10 % at 20 Hz with 80 m rows).
-- **Mixing databases.** A `run_nearest` database cannot be read by
-  `run_inter`, and a database built with one `dt`, `nfft`, band or receiver set
-  is only valid for that one.
-- **Expecting bit-identical results with older runs.** Every contribution is
-  now placed at its real time, fraction of a sample included, also in
-  `run_nearest`.
+- **Mixing databases.** A database built with one `dt`, `nfft`, band,
+  receiver set or set of source positions is only valid for that one.
 
 ## Cost and size
 
