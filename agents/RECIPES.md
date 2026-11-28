@@ -291,7 +291,7 @@ mpiexec -n 64 python drm_campaign.py
 Watch Stage 1 for `WARNING: n distance cells miss eps_v ...`: a largest
 error of tens of percent means the near field needs a smaller `dh_min`.
 
-**Variant, all ruptures in one pass** (frequency Stage 2, opt-in; needs the
+**Variant, all ruptures in one pass** (frequency Stage 2; needs the
 rebuilt core): the database is read and the node spectra are built once for
 all ruptures; memory per process `n_rup × nsta/procs × 3 × nf × 8` bytes.
 
