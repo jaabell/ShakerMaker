@@ -5,6 +5,7 @@ import unittest
 
 import h5py
 import numpy as np
+from scipy.integrate import trapezoid
 
 from shakermaker.crustmodel import CrustModel
 from shakermaker.ffspsource import FFSPSource, _validate_ffsp_kernel_contract
@@ -68,7 +69,7 @@ class TestAllRealizationProducts(unittest.TestCase):
         results = self.batch.all_realizations
         time = results["stf_time"]["time"]
         stf = results["stf_time"]["stf"]
-        integral = np.trapz(stf, x=time, axis=0)
+        integral = trapezoid(stf, x=time, axis=0)
         np.testing.assert_allclose(integral, np.ones(3), rtol=1.0e-5, atol=1.0e-5)
 
         synthetic = results["spectrum_octave"]["logmean_synth"][:12, :]
