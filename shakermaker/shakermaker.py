@@ -300,9 +300,8 @@ class _STFCache:
         if len(stf.data) == 1:
             r = (None, stf.data[0])
         else:
-            from scipy.interpolate import interp1d
-            t_r = np.arange(stf.t[0], stf.t[-1] + dt, dt)
-            r = (interp1d(stf.t, stf.data, bounds_error=False, fill_value=0.0)(t_r), None)
+            from shakermaker.sourcetimefunction import resample_stf
+            r = (resample_stf(stf.t, stf.data, dt), None)
         self._c[(id(stf), dt)] = (stf, r)
         return r
 
