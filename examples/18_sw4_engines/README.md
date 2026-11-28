@@ -1,4 +1,4 @@
-# 18 - The four ShakerMaker engines against SW4
+# 18 - The ShakerMaker engines against SW4
 
 Uses the SW4 reference cases of `17_sw4_reference` (two media: SCEC LOH.1, and a layered 1D crust with
 200 m at Vs 0.75, 800 m at 1.57, 14.5 km at 3.14 km/s over a half-space at 4.0 km/s; three sources: a deep
@@ -8,12 +8,11 @@ medium on SW4 grid nodes, including 24 nodes of a DRM box) and compares, case by
 | Engine | What it is |
 |---|---|
 | `run` | direct engine, one Green's function per pair (not for the 256-subfault cases: hours) |
-| `exact` | `run_nearest` without reuse (tolerances 1 cm), one wavenumber step per pair of depths |
-| `nearest` | `run_nearest` with reuse tolerances of 40 m, 5 m and 200 m |
+| `exact` | stored exact reference, one Green's function per pair with one wavenumber step per pair of depths (ShakerMaker 2.1) |
 | `inter_tensor` | `run_inter`, tensor scheme (frequency cut, ZFP, decimated database) |
 
 `data/sm/` holds the results of `run`; the others are read from
-`../17_sw4_reference/data/sm/`. Regenerate any of them with `../17_sw4_reference/run_shakermaker.py`.
+`../17_sw4_reference/data/sm/`. Regenerate `run` and `inter_tensor` with `../17_sw4_reference/run_shakermaker.py`.
 
 ```bash
 python compare.py          # ~25 s; writes _output/comparison_{sw4,engines,drm}.csv and prints a summary
@@ -25,8 +24,7 @@ What it prints (0.1-2 Hz):
   (deep point), 0.980-0.981 (shallow point) and 0.991 (fault) in the layered crust; peak ratios 0.98-1.01;
 - each engine against `run`;
 - the difference between the two layers of the DRM box faces against `run` (or `exact` in the fault cases):
-  `nearest` 28-77 % (median normalised RMS), `inter_tensor` 0.5-3.3 %: reuse breaks
-  the coherence of the box, interpolation keeps it.
+  `inter_tensor` 0.5-3.3 % (median normalised RMS): interpolation keeps the coherence of the box.
 
 Receivers at or a few metres from a source depth (the point-source depths, and rows of subfaults 6-8 m from
 the receivers at 0.4 and 3.0 km in the fault cases) depart from SW4 and from the exact engine with every engine;
