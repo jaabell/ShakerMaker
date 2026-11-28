@@ -4,7 +4,7 @@
 
 Writers stream simulation output to disk as the engine computes it. Pass an
 instance via the `writer=` argument of `ShakerMaker.run()` or
-`ShakerMaker.run_nearest()` so each station is flushed and freed as soon as
+`ShakerMaker.run_inter()` so each station is flushed and freed as soon as
 it is finished, keeping memory use bounded for large receiver sets.
 
 `StationListWriter` is the abstract base; `HDF5StationListWriter` produces a
