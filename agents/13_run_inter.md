@@ -116,6 +116,9 @@ limit); 0.005 s is enough for a 20 Hz band. Keep `nfft*dt` well above `tmax`.
   `freq_cut` = `f_err` = 20 → 5e-5 against the exact `run()` from 17 to 860 m
   (REPORT_CUBE_accuracy_v2); exclusion radius 35 m (two cells of 20 m: 32 of
   132 651 receivers). Not enforced in code.
+- STF sampling: `run()`, `stage2='time'` and `stage2='freq'` resample the STF with the same `resample_stf`; since the `Discrete`
+  end-point fix the V7 box (2.5 x band, `eps_v` 1e-3, `dh_min` 20 m) is within 8.9e-4 of the same-cut `run()` on both paths
+  (frequency path 3.4e-3 before). The validation V7 compares against `run_cut` (`run()` with the same FK cut).
 - Stage 1 unresolved cells: warning at the end of Stage 1 and as the last line of
   `run_inter`; `unresolved_cells` and `unresolved_max_error` in the Stage 1 perf
   JSON and in `_map.h5` (`stat_*`); error > 10 % raises `ValueError` unless
