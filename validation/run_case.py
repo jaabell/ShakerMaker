@@ -144,7 +144,18 @@ def run_engine(model, crust, engine_config, fixed, db, extra):
     kwargs.setdefault("stage2", "time")          # the variants without stage2 are the time path
     if engine_config["method"] == "run":
         crust.depth_tol = 1e-6
-        model.run(**fixed)
+        if engine_config.get("same_cut"):            # run() with the FK cut of the run_inter variants of the case
+            original = shakermaker.ShakerMaker._call_core
+
+            def cut_core(self, *args, **kw):
+                kw["fcut"] = extra["freq_cut"]
+                return original(self, *args, **kw)
+            shakermaker.ShakerMaker._call_core = cut_core
+        try:
+            model.run(**fixed)
+        finally:
+            if engine_config.get("same_cut"):
+                shakermaker.ShakerMaker._call_core = original
     else:
         model.run_inter(stage="all", h5_database_name=db, **kwargs, **fixed)
 
