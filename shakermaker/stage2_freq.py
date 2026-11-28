@@ -58,7 +58,10 @@ from time import perf_counter
 import h5py
 import numpy as np
 
-from shakermaker.run_inter_tensor import COMPS, check_database, stencil, stencil4
+from shakermaker import core
+from shakermaker.core_calls import _STFCache, _subtrav_t0
+from shakermaker.gf_database import COMPS, check_database, stencil, stencil4
+from shakermaker.perf import _perf_dump, _timed_write
 
 _KERNEL = [None]
 Rupture = namedtuple("Rupture", "source writer")    # a FaultSource and its writer (see stage2_freq)
@@ -120,14 +123,13 @@ def _kernel():
 
 
 def subtrav_t0(crust_for, z_src, z_rec, x, tbdt, cache):
-    """shakermaker._subtrav_t0 for an array of float32 distances in one core call
+    """core_calls._subtrav_t0 for an array of float32 distances in one core call
     (core.subtravn; the same float32 values as the call per distance)."""
-    from shakermaker import shakermaker as smod
     key = (float(z_src), float(z_rec))
     if key not in cache:
-        smod._subtrav_t0(crust_for, z_src, z_rec, x[0], tbdt, cache)          # fills cache[key]
+        _subtrav_t0(crust_for, z_src, z_rec, x[0], tbdt, cache)          # fills cache[key]
     mb, a, d, src, rcv = cache[key]
-    return np.asarray(smod.core.subtravn(mb, a, d, src, rcv, x), dtype=np.float32) - tbdt
+    return np.asarray(core.subtravn(mb, a, d, src, rcv, x), dtype=np.float32) - tbdt
 
 
 def owned_receivers(r_lev, rank, nprocs):
@@ -449,7 +451,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     # plan["writer"]["partial_files"] is not used yet: rank 0 writes every receiver
     own_lev = [np.flatnonzero(r_lev[own] == j) for j in range(len(zr_lev))]       # positions in own
     tbdt = np.float32(np.float32(tb) * np.float32(dt))
-    stf_cache = smod._STFCache()
+    stf_cache = _STFCache()
     big_u = np.zeros((n_rup, n_own, 3, nf), cdtype)
     if rank == 0 and showProgress and n_rup > 1:
         print(f"[Stage 2 freq] {n_rup} ruptures in one pass: U {big_u.nbytes / 2**30:.2f} GB per process", flush=True)
@@ -630,7 +632,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             st.clear_response()
             st.add_to_response(u[0], u[1], u[2], t_out, tmin, tmax)
             if w:
-                smod._timed_write(w, st, int(i), c, t_begin)
+                _timed_write(w, st, int(i), c, t_begin)
             if writer_mode == 'progressive' and w:
                 st.clear_response()
         except Exception as exc:
@@ -801,5 +803,5 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
               f"{node_spectrum}, {backend}{device}), {nprocs} ranks: {total:.1f} s (read {c['read']:.1f}, "
               f"spectra {c['spectra']:.1f}, core {c['core']:.1f}, add {c['add']:.1f}, upload {c['upload']:.1f}, "
               f"recv {c['recv']:.1f})", flush=True)
-    smod._perf_dump("stage2_freq", {k: [v] for k, v in c.items()}, total)
+    _perf_dump("stage2_freq", {k: [v] for k, v in c.items()}, total)
     return c
