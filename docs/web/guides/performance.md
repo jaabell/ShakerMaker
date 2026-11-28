@@ -536,8 +536,27 @@ running on the machine):
 The kernel tabulates phase × STF per pair (complex128 recurrence restarted
 every 256 bins) and then runs a branch-free loop that numba vectorises with
 `fastmath`, 1.6 to 2.3 times faster than with the phase inside the loop.
-The first call also compiles the kernel (~0.8 s). Memory: `nsta × 3 × nf × 8`
-bytes per process for the receiver spectra (complex64).
+The first call also compiles the kernel (~0.8 s). Memory: `n_own × 3 × nf × 8`
+bytes per process for the spectra of its own receivers (complex64).
+
+**Receiver ownership.** Each process owns `nsta / procs` receivers and sums all
+sources for them: no `Reduce` of the receiver spectra (1.4 GB per process for a
+production box), no second copy on rank 0, and a process that finishes sends its
+receivers to rank 0 at once, so a slow node delays only its own receivers. The price
+is that every process walks every source (STF spectrum, mechanism, stencils and
+arrival times), which on a small box costs more than it saves: on X5 (331
+receivers, 16 sources) Stage 2 after the first call took 0.66-1.16 s with 4 ranks
+and 0.92-1.05 s with 5 (source split, PR84a: 0.36-0.52 s and 0.47-0.69 s; same
+machine, load 10-23). The ranks of a machine compute the node spectra of a source
+depth together, in one shared-memory window, and move from one depth to the next
+together. A checkpoint is `n_own × 3 × nf × 8` bytes per process (1.8 MB per rank
+for X5 with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).
+
+**Arrival times.** `core.subtravn` computes the first arrivals of all the receivers of
+one source and receiver depth in one call, bit-identical to the call per pair. It saves
+only the call overhead (1.04-1.09 times faster, 34-37 µs per distance): the cost is the
+float32 bisection of `findp0` for every candidate ray, which a bit-identical result has
+to repeat per distance.
 
 ## 9. How ShakerMaker chooses its resources
 
