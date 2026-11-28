@@ -130,3 +130,19 @@ c output
       !stop
       end subroutine 
 
+
+      subroutine subtravn(ne,vab,hh,srclay,rcvlay,nx,x,tt0)
+c============================================================
+c subtrav for nx distances in one call (same model, same pair
+c of layers); every distance gives what subtrav gives for it.
+c============================================================
+      IMPLICIT NONE
+      integer, intent(in) :: ne, srclay, rcvlay, nx
+      real, intent(in) :: vab(ne), hh(ne), x(nx)
+      real, intent(out) :: tt0(nx)
+      integer i
+      do i = 1, nx
+         call subtrav(ne,vab,hh,srclay,rcvlay,x(i),tt0(i))
+      enddo
+      return
+      end subroutine
