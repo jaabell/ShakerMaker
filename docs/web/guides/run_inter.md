@@ -106,6 +106,23 @@ for rupture in ruptures:                                                        
 On a cluster, copy the database to the node-local disk before Stage 2: every
 rank reads it many times.
 
+With the frequency Stage 2 the ruptures can share **one pass**: the database is
+read and the node spectra are built once, and every source adds its pairs to all
+ruptures at once (the node combination per pair is shared; mechanism, rupture
+time and source time function are per rupture):
+
+```python
+model.run_inter(stage=2, h5_database_name=db, scheme="tensor", stage2="freq",
+                ruptures=[(fault, DRMHDF5StationListWriter(out[name]))
+                          for name, fault in ruptures.items()], **params)
+```
+
+Every rupture must have the same point sources at the same positions as the
+others (checked); `writer` stays `None` (each rupture has its own). The receiver
+spectra of all ruptures are in memory at once: `n_rup × nsta/procs × 3 × nf × 8`
+bytes per process, printed at the start. The result is the same, bit for bit,
+as one Stage 2 per rupture.
+
 ## Stage 2 in the frequency domain
 
 `stage2='freq'` (`shakermaker/stage2_freq.py`, opt-in) reads the same database
@@ -149,6 +166,7 @@ times cheaper per node, for speed tests only.
 | `node_spectrum` | `'truncated'` (default), `'direct'` | see above |
 | `resume` | `False` (default) | continue an interrupted `stage2='freq'` from its checkpoints |
 | `backend` | `'cpu'` (default), `'gpu'` | where the sum runs; `'gpu'` needs CuPy and `precision='complex64'` |
+| `ruptures` | `None` (default) | `stage=2`, `stage2='freq'`: a list of `(FaultSource, writer)` summed in one pass (below) |
 
 **Processes.** Every process owns a share of the receivers (dealt in turn by
 receiver depth, so each gets its part of every depth) and sums **all** the
