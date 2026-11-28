@@ -1,4 +1,5 @@
 import numpy as np
+from scipy.integrate import trapezoid
 from shakermaker.sourcetimefunction import SourceTimeFunction
 
 class SRF2(SourceTimeFunction):
@@ -57,7 +58,7 @@ class SRF2(SourceTimeFunction):
         i3 = t >= self._Te
         svf[i3] = np.sqrt(a + b / t[i3]**2) * np.sin(5/3 * np.pi * (self._Tr - t[i3]) / self._Tr)
 
-        A = np.trapz(svf, dx=self._dt)
+        A = trapezoid(svf, dx=self._dt)
 
         svf /= A
 
