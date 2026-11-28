@@ -209,10 +209,13 @@ receiver block, writer, ruptures per pass). Rank 0 plans and broadcasts, so
 every rank uses the same block sizes. One `[plan] ...` line is printed; with
 `dry_run=True` the estimate too, and nothing runs. Rules and the policy table:
 `docs/web/guides/performance.md` section 9. With `SM_DEVICE=cpu` the planner
-does not probe the GPU (no CuPy import there); a Slurm job without
-`SLURM_JOB_GPUS` is planned without one. The Stage 2 backend is the `backend`
-argument of `run_inter` (default `'cpu'`): `backend='gpu'` imports CuPy in
-Stage 2 whatever `SM_DEVICE` says.
+does not probe the GPU (no CuPy import there) and plans the CPU; a Slurm job
+without `SLURM_JOB_GPUS` is planned without one.
+`run_inter` runs what the plan decides: `stage2='freq'` when the receiver spectra
+of one rupture per process fit in half its memory (else `time`), `backend='gpu'`
+when a usable GPU was detected and allowed; an explicit `stage2=` / `backend=` /
+`precision=` argument wins over everything, so `backend='gpu'` imports CuPy
+whatever `SM_DEVICE` says (`13_run_inter.md`, "How Stage 2 is chosen").
 
 ## GPU nodes (`run_inter`, `stage2='freq', backend='gpu'`)
 
@@ -228,18 +231,39 @@ The frequency-domain Stage 2 of `run_inter` can sum on an NVIDIA GPU
   need the wheels downloaded on the login node and installed with
   `pip install --no-index --find-links <folder>`). Blackwell cards (RTX 5090 /
   5070, `sm_120`) need NVRTC >= 12.8; the CUDA 13 wheels satisfy it.
-- Same launch as any MPI Stage 2: `srun --ntasks-per-node=N python script.py`
-  with `backend='gpu'`; every rank owns its receivers and keeps their spectra on
-  the device, finished receivers go to rank 0 as on the CPU, checkpoints in
-  `<output>.ckpt/`. Without a usable device the run raises `RuntimeError` with
-  the reason and does not fall back (every rank sets up its device first and
-  all stop alike if one cannot): choose `backend` for the job (the plan line
-  shows what the planner detects from `SLURM_JOB_GPUS` / `SM_DEVICE`).
+- Same launch as any MPI Stage 2: `srun --ntasks-per-node=N python script.py`;
+  every rank owns its receivers and keeps their spectra on the device, finished
+  receivers go to rank 0 as on the CPU, checkpoints in `<output>.ckpt/`. The plan
+  picks `backend='gpu'` from `SLURM_JOB_GPUS` / `CUDA_VISIBLE_DEVICES` and CuPy
+  (check the `[plan]` line); `backend='gpu'` forces it, and without a usable
+  device the run then raises `RuntimeError` with the reason on every rank alike
+  (every rank sets up its device first; no fallback).
 - The ranks of one machine share its GPU: each keeps its receivers' spectra,
   one level buffer and its batches on the device, so the device memory must
   hold all of them (each rank checks its own share before computing). Map ranks
   to devices with the launcher (`CUDA_VISIBLE_DEVICES` per rank) on machines
   with several GPUs.
+
+Slurm job for one GPU node (adjust the partition, `--gres` and the paths to the
+cluster; the venv holds `cupy-cuda13x` and the `nvidia-*` CUDA 13 wheels):
+
+```bash
+#!/bin/bash
+#SBATCH -J drm_gpu
+#SBATCH -p gpu
+#SBATCH --gres=gpu:1
+#SBATCH -N 1
+#SBATCH --ntasks-per-node=4
+#SBATCH --time=04:00:00
+export OMP_NUM_THREADS=1 HDF5_USE_FILE_LOCKING=FALSE
+source $HOME/venvs/shakermaker/bin/activate        # pip install cupy-cuda13x nvidia-cuda-nvrtc nvidia-cuda-runtime nvidia-cufft nvidia-nvjitlink
+nvidia-smi -L
+python -c "import cupy; print(cupy.cuda.runtime.getDeviceCount(), 'cupy ok')"
+srun python drm_stage2.py                          # run_inter(stage=2, ...): the [plan] line must say backend=gpu
+```
+- `SM_DEVICE=cpu` keeps the plan on the CPU without importing CuPy in the
+  planner, for CPU-only partitions where the wheel is present (an explicit
+  `backend='gpu'` still runs on the GPU).
 - Measure with `SM_PERF_JSON=<dir>` (per-rank counters incl. `kernel`,
   `upload`, `device_mb`) and `nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv -l 10`
   in the background of the job.
@@ -272,6 +296,16 @@ The frequency-domain Stage 2 of `run_inter` can sum on an NVIDIA GPU
 - `07_writers_persistence.md` — `writer_mode='progressive'` (the default almost
   everywhere) keeps peak per-rank RAM O(1) during Stage 2, which matters more the more
   ranks/stations a job has.
+
+## Windows from Linux (`win.sh`)
+
+When a Windows PC is driven from Linux through `win.sh run <name> <command>`
+(the `iris_to_windows` helper of the vault), arguments travel through ssh and
+are split again on the Windows side: a path with spaces needs **inner single
+quotes inside double quotes**, `"'/c/Dropbox/01. Brain/11. GitHub/ShakerMaker'"`;
+without them git exits 129 and Python sees several arguments. On Windows itself
+launch MPI with `mpiexec -n N python script.py`; the first `setup.py build_ext`
+of a clean tree fails once and the second succeeds (numpy CPU-dispatch cache).
 
 ## Linux development environment
 
