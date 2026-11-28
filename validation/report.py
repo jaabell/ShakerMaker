@@ -31,7 +31,7 @@ def evaluate(config, name, engine, parameters):
     if not os.path.exists(os.path.join(OUTPUT, f"{name}_{engine}.npz")):
         return dict(status="NOT RUN", note="no output file")
     metrics = metrics_sw4(config, name, case, engine) if case["kind"] == "sw4" else metrics_interp(name, case, engine)
-    failed = check(metrics, case.get("thresholds", {}))
+    failed = check(metrics, {**case.get("thresholds", {}), **case.get("thresholds_engine", {}).get(engine, {})})
     status = "FAIL" if failed else ("REF" if case["kind"] == "interp" and engine == "run" else "PASS")   # REF: the reference itself
     return dict(metrics, status=status, note="; ".join(failed))
 
