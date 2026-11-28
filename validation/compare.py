@@ -166,6 +166,7 @@ def metrics_interp(name, case, engine):
     d = np.load(os.path.join(OUTPUT, f"{name}_{engine}.npz"))
     out = dict(n=d["zen"].shape[0], wall_s=float(d["wall_s"]))
     run_path = os.path.join(OUTPUT, f"{name}_run.npz")
+    cut_path = os.path.join(OUTPUT, f"{name}_run_cut.npz")        # run() with the same FK cut, when the case runs it
     sm = brickwall(d["zen"], fmax, dt)
     peak_all = np.abs(sm).max()
 
@@ -177,8 +178,13 @@ def metrics_interp(name, case, engine):
 
     if "exact" in d:
         out["exact_med"], out["exact_max"] = worst(d["exact"])
-    if engine != "run" and os.path.exists(run_path):
-        out["run_med"], out["run_max"] = worst(np.load(run_path)["zen"])
+    if engine not in ("run", "run_cut"):
+        if os.path.exists(cut_path):
+            out["run_med"], out["run_max"] = worst(np.load(cut_path)["zen"])
+            if os.path.exists(run_path):
+                out["uncut_med"], out["uncut_max"] = worst(np.load(run_path)["zen"])
+        elif os.path.exists(run_path):
+            out["run_med"], out["run_max"] = worst(np.load(run_path)["zen"])
     return out
 
 
