@@ -82,7 +82,11 @@ Two engines stay:
    receiver and source depths exact, horizontal distance interpolated with
    4-point Lagrange weights in reduced time. **Use it for DRM boxes** and any
    dense receiver set whose neighbour differences matter. See
-   `13_run_inter.md`.
+   `13_run_inter.md`. Its Stage 2 has two engines: `stage2='time'` (default,
+   `run_inter_tensor.stage2_tensor`) and the opt-in `stage2='freq'`
+   (`stage2_freq.stage2_freq`: exact placement, receivers owned per MPI rank,
+   `resume`, several ruptures in one pass with `ruptures=`, optional GPU with
+   `backend='gpu'`).
 
 **Deprecated:** the slot-reuse pipeline — `gen_pairs` (Stage 0) →
 `compute_gf` (Stage 1) → `run_fast` (Stage 2), or the wrapper
