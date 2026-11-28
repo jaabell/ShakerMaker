@@ -1,17 +1,13 @@
-# 17 - Smoke test: the Green's function engines against the exact reference on a small DRM box (~25 s).
+# 17 - Smoke test: run_inter against the exact engine run() on a small DRM box (~25 s).
 #
 # A 3 x 3 x 2 DRM box with 5 m elements in a layered crust (200 m at Vs 0.75 km/s, 800 m at 1.57 km/s, half-space
 # at 3.14 km/s) under six point sources at three depths, with different mechanisms and rupture times.
 #
-#   exact    run_nearest with 1 cm tolerances (one Green's function per pair) and one wavenumber step per pair of
-#            depths (xmax_common=True), depth_tol 1 mm: the reference
-#   nearest  run_nearest with the production tolerances (40 m, 5 m, 200 m): one Green's function per slot, copied
+#   exact    run(), one Green's function per pair, depth_tol 1 mm: the reference
 #   tensor   run_inter(scheme='tensor'), adaptive distance grid, tolerances 1 % / 5 %
 #
-# Two errors per engine, relative to the peak of the reference: the traces, and the difference between every node
-# and its nearest neighbour (what a DRM layer turns into effective forces). The interpolating engines must stay
-# close to the reference; nearest is printed (its neighbour difference is wrong by tens of percent, the defect the
-# interpolation fixes) but not checked.
+# Two errors, relative to the peak of the reference: the traces, and the difference between every node and its
+# nearest neighbour (what a DRM layer turns into effective forces).
 #
 #   python smoke_engines.py     # PASS: tensor < 1 % / 5 % (traces / neighbour differences)
 
@@ -76,11 +72,7 @@ def run(engine, folder):
     w = Capture("unused")
     if engine == "exact":
         model._crust.depth_tol = 1e-6
-        model.run_nearest(stage="all", h5_database_name=db, delta_h=1e-5, delta_v_rec=1e-5, delta_v_src=1e-5,
-                          xmax_common=True, writer=w, **window, **fk)
-    elif engine == "nearest":
-        model.run_nearest(stage="all", h5_database_name=db, delta_h=0.04, delta_v_rec=0.005, delta_v_src=0.2,
-                          writer=w, **window, **fk)
+        model.run(writer=w, **window, **fk)
     else:
         # stage2='time': the reference places every pair with the same 4-point Lagrange taps; without freq_cut
         # the content reaches Nyquist, where the exact placement of stage2='freq' differs from both by ~20 %
@@ -91,7 +83,7 @@ def run(engine, folder):
 
 
 with tempfile.TemporaryDirectory() as folder:
-    out = {e: run(e, folder) for e in ("exact", "nearest", "tensor")}
+    out = {e: run(e, folder) for e in ("exact", "tensor")}
 
 ref, xyz = out["exact"]
 nodes = len(ref)
@@ -100,7 +92,7 @@ neighbour = dist.argmin(axis=1)
 peak = np.abs(ref).max()
 dref = ref - ref[neighbour]
 errors = {}
-for engine in ("nearest", "tensor"):
+for engine in ("tensor",):
     u = out[engine][0]
     du = u - u[neighbour]
     errors[engine] = (np.abs(u - ref).max() / peak, np.median(np.abs(du - dref).max(axis=(1, 2)) / np.abs(dref).max(axis=(1, 2))))
