@@ -11,19 +11,22 @@ Each test pins a bug that was fixed or a property the engine relies on:
 - one call with several distances that share the wavenumber step returns,
   for each distance, exactly what a call with that distance alone returns
   (Stage 1 batches slots on this property);
-- the Bessel table, the spectra sized to the computed band and the trimmed
-  output (ntout) leave the Green's functions bit-identical to the core
-  before them: data/subgreen_reference.npz was written on Linux (gfortran
-  16.2, -O3 -funroll-loops) by the core of fork master 6db339a (python -m
-  tests.engine.test_core_contracts, run before the change); ntout returns the
-  leading samples of the full trace and is rejected outside 1..2*nfft.
+- the Green's functions stay within 2e-5 of the reference written by the
+  core of fork master 6db339a (data/subgreen_reference.npz, gfortran 16.2 on
+  Linux, python -m tests.engine.test_core_contracts run with that core); ntout
+  returns the leading samples of the full trace and is rejected outside
+  1..2*nfft.
 
-The reference holds the SHA-256 of every output of the 12 reference calls and
-the values of 9 of them (not the 7-distance calls at nfft 2048: with them the
-file would exceed 1 MB). On Linux, where the reference was made, every call
-must match its hash: the comparison is exact. Another compiler or platform may
-round the float32 arithmetic differently, so elsewhere the stored values are
-compared within 1e-5 of their peak and the hashes are not used.
+Since the sum over wavenumber is a matrix product (subfk.f) the float32
+accumulation runs in another order than in the reference core: tdata differs
+from it by up to 1.6e-6 of the peak of each trace on these calls (8e-7 at nfft
+32768), which is why the comparison has a tolerance, 2e-5 of the peak of each
+trace (of the peak of the call for traces below 1e-3 of it, components that
+are zero by symmetry). The reference holds the values of 9 of the 12 calls
+(with the three 7-distance calls at nfft 2048 the file would exceed 1 MB);
+those three are only checked to be finite here (their distances reach past
+xmaxin, so no stored call shares their wavenumber step). SHA-256 of every
+output of the reference core are kept in the file as provenance.
 """
 
 import hashlib
@@ -167,7 +170,7 @@ REF_NFFT, REF_DT = 1024, 0.01
 REF_SETS = {1: np.array([1.2]), 7: np.array([0.0, 0.05, 0.35, 1.2, 2.2, 3.7, 4.4])}
 REF_NFFTS = (512, 2048)
 REF_OUTPUTS = ("tdata", "zz", "ee", "nn", "t0")
-REF_EXACT = sys.platform.startswith("linux")
+REF_TOL = 2e-5
 
 
 def _ref_crust():
@@ -197,6 +200,15 @@ def _ref_stored(nx, nfft):
     return nx == 1 or nfft == REF_NFFTS[0]
 
 
+def _within(val, ref):
+    """Worst difference of every trace (last axis) over its peak, or over the peak
+    of the whole array for traces below 1e-3 of it."""
+    val, ref = np.asarray(val, dtype=np.float64), np.asarray(ref, dtype=np.float64)
+    peak = np.abs(ref).max(axis=-1)
+    scale = np.maximum(peak, 1e-3 * peak.max())
+    return float((np.abs(val - ref).max(axis=-1) / scale).max())
+
+
 @pytest.mark.parametrize("nfft", REF_NFFTS)
 @pytest.mark.parametrize("nx", list(REF_SETS))
 @pytest.mark.parametrize("name", list(REF_CASES))
@@ -206,16 +218,14 @@ def test_subgreen_matches_reference(name, nx, nfft):
     out = dict(zip(REF_OUTPUTS, _ref_call(**REF_CASES[name], xs=REF_SETS[nx], nfft=nfft)))
     for k, val in out.items():
         assert np.all(np.isfinite(val)), f"{key}: {k} has NaN"
-        if REF_EXACT:
-            assert hashlib.sha256(val.tobytes()).hexdigest() == str(ref[f"{key}/{k}/sha256"]), \
-                f"{key}: {k} differs from the reference"
-        elif _ref_stored(nx, nfft):
+    if _ref_stored(nx, nfft):
+        for k, val in out.items():
             r = ref[f"{key}/{k}"]
             assert val.shape == r.shape and val.dtype == r.dtype, f"{key}: {k}"
-            assert np.abs(val - r).max() <= 1e-5 * np.abs(r).max(), f"{key}: {k} differs from the reference"
-    if REF_EXACT and _ref_stored(nx, nfft):
-        for k, val in out.items():                       # the stored values match their hash too
-            assert np.array_equal(val, ref[f"{key}/{k}"]), f"{key}: {k}"
+            if k == "t0":
+                assert np.array_equal(val, r), f"{key}: t0 differs"     # travel times: no wavenumber sum
+            else:
+                assert _within(val, r) <= REF_TOL, f"{key}: {k} differs by {_within(val, r):.1e} of the peak"
 
 
 @pytest.mark.parametrize("name", list(REF_CASES))
