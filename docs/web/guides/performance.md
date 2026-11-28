@@ -247,6 +247,37 @@ The database is bit-identical in every case. `compute_gf` (`run_nearest`)
 gets the Bessel table too; its `SM_GF_BATCH_MB` estimate still assumes
 `2*nfft` sums and is now conservative.
 
+### Sum over wavenumber as a matrix product
+
+With the Bessel factors in a table, the sum over wavenumber of every frequency
+is a product of the kernel coefficients (frequency x wavenumber) with the Bessel
+factors (wavenumber x distance). `subfk` now computes it per chunk of
+frequencies (about 4 MB of coefficients per OpenMP thread). The product is a
+plain loop that adds the wavenumbers in increasing order for every element, so
+one distance gives the same result whether it is computed alone or with others,
+and for any number of threads. Stage 1 batching and the distance candidates of
+`run_inter` rely on that. BLAS `sgemm` and the `matmul` intrinsic do not keep
+it, and MKL was only a few percent faster.
+
+One core call, `nfft` 32 768, `dt` 0.0025, `freq_cut` 31.25 Hz, 465 distances,
+one thread (CPU time): **98-102 s before, 33-34 s after (2.9-3.1x)**. At
+`nfft` 4096 the same call goes from about 20 s to 5 s. What remains is mostly
+the wavenumber kernel itself (about 19.5 s of the 33 s).
+
+**The results are not bit-identical to the previous core.** The float32 sum
+runs in another order:
+
+| Comparison with the previous core | Difference |
+|---|---|
+| one call (`tdata`), worst trace | 0.8-1.6e-6 of its peak |
+| `run_inter` motions from a database stored in float32 (DRM box, 331 nodes, 12.5 Hz band) | velocity 1.0e-6, acceleration 8e-7, displacement 4e-6 of each trace's peak |
+| the same with `store='zfp20'` (the default) | about 1e-5 of the peak: the 20-bit compression re-rounds differently (its own error is 1e-4) |
+| motions of a small DRM box (137 nodes, 10 Hz, float32 database) | 2-5e-7 |
+
+Databases made after this change therefore differ by up to about 1e-5 of the
+peak from databases made before it. **A campaign must not mix the two**: build
+every database of a campaign with the same core, or rebuild them all.
+
 ### Compact Green's function database
 
 The core returns `tdata` in float32 and, with `smth = 1`, only the first
