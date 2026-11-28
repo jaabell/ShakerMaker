@@ -197,3 +197,8 @@ before Stage 2.
 - `examples/16_run_inter/` — runnable comparison.
 - `tests/engine/test_run_inter_tensor.py`, `test_decimated_store.py`,
   `test_bisect_unresolved.py`, `test_freq_cut.py`, `mpi_run_inter_tensor.py`.
+
+## Validation
+
+`validation/` (see `14_validation_suite.md`) checks `run_inter(scheme='tensor')` against SW4, against `run` and, for the interpolation method, against an
+exact-shift reference: `tools/dev/accept.sh --validation`.
