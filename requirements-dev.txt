@@ -1,0 +1,18 @@
+# Tested ShakerMaker stack, the same on Linux, Windows and Esmeralda (Python 3.10 to 3.12).
+# numpy 2.2.6 and scipy 1.15.3 are the last releases with Python 3.10 wheels.
+# Build: pip install -r requirements-dev.txt && python setup.py build_ext --inplace
+numpy==2.2.6
+scipy==1.15.3
+h5py==3.16.0
+numba==0.67.0
+mpi4py==4.1.2
+meson==1.12.1
+ninja==1.13.2
+setuptools==80.9.0
+wheel
+psutil
+pytest
+pandas
+matplotlib
+hdf5plugin
+tomli; python_version < "3.11"
