@@ -177,11 +177,14 @@ if ($FFSPOnly) {
     # before the FFSP extension is reached even when the FFSP code is valid.
     $buildDirectory = "$JUNCTION_PATH\shakermaker\ffsp"
     $buildCommand = @"
-python -m numpy.f2py -c ffsp.pyf ffsp_wrapper.f90 ffsp_comm.f90 spfield_n.f90 dcf_subs_1.f90 slip_rate.f90 ffsp_tool.f --fcompiler=intelvem --f90flags=/Qopenmp --f77flags=/Qopenmp -m ffsp_core 2>&1
+set FC=ifx
+python -m numpy.f2py -c ffsp.pyf ffsp_wrapper.f90 ffsp_comm.f90 spfield_n.f90 dcf_subs_1.f90 slip_rate.f90 ffsp_tool.f --backend meson -m ffsp_core 2>&1
 "@
 } else {
     $buildDirectory = $JUNCTION_PATH
-    $buildCommand = "python setup.py install 2>&1"
+    # setup.py builds both extensions with f2py's meson backend (ifx + MSVC) against the venv's
+    # numpy; --no-build-isolation keeps that numpy instead of a fresh one from the internet.
+    $buildCommand = "python -m pip install . --no-build-isolation 2>&1"
 }
 
 # Build the CMD script as a temp file
