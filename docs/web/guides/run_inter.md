@@ -65,8 +65,8 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 | `stage` | `'all'`, `1` or `2` | `1` builds the database; `2` convolves with an existing one |
 | `resources` | `None` (default) | resource policy dict (`device`, `procs_per_node`, `threads`, `mem_gb`, `stage2`, `precision`), above `shakermaker.toml` and the `SM_*` variables |
 | `dry_run` | `False` (default) | `True` prints the plan and the time estimate and returns without computing |
-| `stage2` | `'time'` (default) | Stage 2 in the time domain or in the frequency domain (`'freq'`, below) |
-| `precision`, `node_spectrum` | `'complex64'`, `'truncated'` (default) | options of `stage2='freq'` |
+| `stage2` | `None` (default: the plan decides, see *Which Stage 2 runs*) | Stage 2 in the time domain (`'time'`) or in the frequency domain (`'freq'`, below) |
+| `precision`, `node_spectrum` | `None` (plan: `'complex64'`), `'truncated'` (default) | options of `stage2='freq'` |
 
 **Time step.** `dt` is the time step of the output and is set by the model
 that reads it (for a finite element model, its stability limit). For a 20 Hz
@@ -123,9 +123,34 @@ spectra of all ruptures are in memory at once: `n_rup × nsta/procs × 3 × nf �
 bytes per process, printed at the start. The result is the same, bit for bit,
 as one Stage 2 per rupture.
 
+## Which Stage 2 runs
+
+`run_inter` starts with a resource plan and prints it as one `[plan] ...` line;
+then it runs what the plan says. `stage2`, `backend` and `precision` default to
+`None` (the plan decides); an explicit value wins.
+
+| Setting (highest first) | Example |
+|---|---|
+| argument of `run_inter` | `stage2='time'`, `backend='cpu'`, `precision='complex128'` |
+| `resources=` | `resources=dict(stage2='freq', device='gpu')` |
+| `shakermaker.toml` (`[resources]`, working folder, then `~/.config/shakermaker/`) | `stage2 = "freq"` |
+| environment | `SM_STAGE2=time`, `SM_DEVICE=cpu` |
+| default (`auto`) | see the rules below |
+
+| Decision | Default rule |
+|---|---|
+| Stage 2 | frequency when the GPU is used or the spectra of one rupture per process (`nsta/procs × 3 × nf × 8` bytes) fit in half the memory of a process; else time |
+| backend | GPU when CuPy finds a device that the job may use and the spectra fit in 75 % of it; else CPU |
+| precision | complex64 |
+| ruptures per pass | as many as fit in half the memory of a process (one on the GPU) |
+
+`ruptures=` and `resume=True` imply the frequency Stage 2. `dry_run=True` prints
+the plan (and a time estimate) and returns it without computing anything. To keep
+the time path, pass `stage2='time'` or set `SM_STAGE2=time`.
+
 ## Stage 2 in the frequency domain
 
-`stage2='freq'` (`shakermaker/stage2_freq.py`, opt-in) reads the same database
+`stage2='freq'` (`shakermaker/stage2_freq.py`; the plan's default when the spectra fit) reads the same database
 and sums the same pairs as the default time path, but in the frequency domain:
 every node is transformed once (8 components, bins up to 1.4 × `freq_cut`),
 every pair adds
@@ -161,11 +186,11 @@ times cheaper per node, for speed tests only.
 
 | Option | Values | Meaning |
 |---|---|---|
-| `stage2` | `'time'` (default), `'freq'` | which Stage 2 runs; `'freq'` needs `scheme='tensor'` and `order=3` |
+| `stage2` | `None` (plan), `'time'`, `'freq'` | which Stage 2 runs; `'freq'` needs `order=3` |
 | `precision` | `'complex64'` (default), `'complex128'` | spectra and receiver accumulation; complex64 agrees with complex128 to 4e-7 |
 | `node_spectrum` | `'truncated'` (default), `'direct'` | see above |
 | `resume` | `False` (default) | continue an interrupted `stage2='freq'` from its checkpoints |
-| `backend` | `'cpu'` (default), `'gpu'` | where the sum runs; `'gpu'` needs CuPy and `precision='complex64'` |
+| `backend` | `None` (plan), `'cpu'`, `'gpu'` | where the sum runs; `'gpu'` needs CuPy and `precision='complex64'` |
 | `ruptures` | `None` (default) | `stage=2`, `stage2='freq'`: a list of `(FaultSource, writer)` summed in one pass (below) |
 
 **Processes.** Every process owns a share of the receivers (dealt in turn by
