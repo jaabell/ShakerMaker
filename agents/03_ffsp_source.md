@@ -286,7 +286,7 @@ see `02_sources_and_stf.md`).
 
 A typical FFSP grid (e.g. `nsubx=256, nsuby=128` = 32768 subfaults) is far
 too large to turn every subfault into a `PointSource` and run the
-**legacy** engine (`model.run()`, pair-by-pair, no Green's-Function reuse)
+exact engine (`model.run()`, pair-by-pair, no Green's-Function database)
 — it would be prohibitively slow. The pattern used in
 `examples/10_ffsp/notebooks/example_FFSP.ipynb` is to filter by a slip
 threshold before building the `PointSource` loop:
@@ -301,29 +301,36 @@ for i in range(len(sf["x"])):
 
 **`MINSLIP` is a practical runtime limiter, not a physically-derived
 value** — its only purpose is to keep a small subset of the highest-slip
-subfaults so the example runs in reasonable time on the legacy engine.
+subfaults so the example runs in reasonable time on the exact `run()`.
 Choose the value by inspecting the distribution of `sf["slip"]` (e.g. a
 high percentile) based on how many subfaults you want to keep. If you use
-the OP pipeline (`run_nearest`, see `06_engine_run_modes.md`) instead of
-the legacy engine, this filtering is no longer needed for the example to be
-viable — the OP pipeline reuses Green's Functions across geometrically
-nearby subfaults and scales far better to thousands of subfaults.
+`run_inter(scheme='tensor')` (see `06_engine_run_modes.md`) instead of
+`run()`, this filtering is no longer needed for the example to be viable —
+`run_inter` interpolates one Green's function database over every subfault
+and scales far better to thousands of subfaults.
 
 ### Efficient ensemble (multiple realizations)
 
 Every realization shares fault and receiver geometry, so the FK Green's
-Functions are common: run Stage 0-1 **once** and only Stage 2 per
-realization (see `06_engine_run_modes.md` for what the stages mean):
+Functions are common: build the `run_inter` database **once** (`stage=1`)
+and only run Stage 2 per realization (see `13_run_inter.md` for what the
+stages mean):
 
 ```python
+params = dict(scheme='tensor', f_err=10.0, freq_cut=25.0, dh_min=0.040,
+              dt=dt, nfft=4096, dk=0.1, tb=200, tmax=60)
 model = ShakerMaker(crust, fault, stations)
-model.run_nearest(stage='0_1', h5_database_name='gf.h5', dt=dt, nfft=4096, dk=0.1)
+model.run_inter(stage=1, h5_database_name='gf', **params)          # once
 for k in range(n_rlz):
     source.set_active_realization(k)
     fault_k = build_fault(source.get_subfaults())      # same pattern as above
-    ShakerMaker(crust, fault_k, stations).run_nearest(
-        stage=2, h5_database_name='gf.h5', dt=dt, nfft=4096, writer=writer_k)
+    ShakerMaker(crust, fault_k, stations).run_inter(
+        stage=2, h5_database_name='gf', writer=writer_k, **params)
 ```
+
+With `stage2='freq'` all realizations can go in one pass:
+`run_inter(stage=2, ..., stage2='freq', ruptures=[(fault_k, writer_k), ...])`
+(`13_run_inter.md`).
 
 ## Known gotchas
 
@@ -352,8 +359,8 @@ for k in range(n_rlz):
   `Agg` backend you can still save it afterward
   (`plt.gcf().savefig(...)`).
 - **`MINSLIP` (or any similar slip filter) is only a runtime limiter** for
-  the legacy engine — it has no physical justification, and isn't needed
-  with the OP pipeline.
+  `run()` — it has no physical justification, and isn't needed with
+  `run_inter`.
 
 ## Combines with
 
@@ -361,8 +368,9 @@ for k in range(n_rlz):
   (`crust_model=crust`, type-checked).
 - `02_sources_and_stf.md` — the bridge to `FaultSource` reuses
   `PointSource`/`FaultSource`/`SRF2` from that file.
-- `06_engine_run_modes.md` — the "efficient ensemble" pattern (Stage 0-1
-  once, Stage 2 per realization) depends on understanding the OP pipeline.
+- `06_engine_run_modes.md`, `13_run_inter.md` — the "efficient ensemble"
+  pattern (database once, Stage 2 per realization) depends on understanding
+  the stages of `run_inter`.
 - `11_mpi_and_hpc.md` — `run()` distributes realizations across MPI ranks
   when there's more than one (`id_ran2 > id_ran1`).
 - `10_plotting.md` — `FFSPSource`'s 9 `plot_*` methods are self-contained;
