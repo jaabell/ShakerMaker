@@ -552,6 +552,22 @@ depth together, in one shared-memory window, and move from one depth to the next
 together. A checkpoint is `n_own × 3 × nf × 8` bytes per process (1.8 MB per rank
 for the test box with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).
 
+**Several ruptures per pass** (`ruptures=`). Per pair the 4 distance nodes are
+combined once for all ruptures, then each rupture adds its own phase × STF and
+mechanism; the database, the node spectra, the stencils and the arrival times are
+shared. Kernel per pair at `nf` 7 168 (complex64): 242 µs with 1 rupture, 153 µs
+per rupture with 3, 104 with 8 (`nf` 4 480: 132, 85, 83). X5 box, one pass, after
+the first call (load 16-19):
+
+| Ruptures | 1 rank: pass / per rupture | 4 ranks: pass / per rupture |
+|---|---|---|
+| 1 | 1.80 s / 1.80 s | 0.64 s / 0.64 s |
+| 3 | 2.09 s / 0.70 s | 1.45 s / 0.48 s |
+| 8 | 3.23 s / 0.40 s | 3.11 s / 0.39 s |
+
+Memory grows by `U` only: `n_rup × n_own × 3 × nf × 8` bytes per process (X5, 1
+rank: 7.1 MB per rupture).
+
 **Arrival times.** `core.subtravn` computes the first arrivals of all the receivers of
 one source and receiver depth in one call, bit-identical to the call per pair. It saves
 only the call overhead (1.04-1.09 times faster, 34-37 µs per distance): the cost is the
