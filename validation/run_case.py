@@ -140,6 +140,7 @@ def run_engine(model, crust, engine_config, fixed, db, extra):
     """One engine on one model; fixed: arguments of the core and of the time window."""
     kwargs = {k: v for k, v in engine_config.items() if k not in ("method", "needs_parameter")}
     kwargs.update(extra)                         # the case's own run_inter arguments win over the engine's
+    kwargs.setdefault("stage2", "time")          # the variants without stage2 are the time path
     if engine_config["method"] == "run":
         crust.depth_tol = 1e-6
         model.run(**fixed)
