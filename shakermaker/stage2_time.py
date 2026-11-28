@@ -16,7 +16,7 @@ import h5py
 import numpy as np
 
 from shakermaker.core_calls import _STFCache, _subtrav_t0
-from shakermaker.gf_database import COMPS, decimation, stencil, stencil4
+from shakermaker.gf_database import COMPS, check_database, decimation, stencil, stencil4
 from shakermaker.perf import _perf_dump, _timed_write
 
 _FUSED = [None]
@@ -144,6 +144,11 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
     hm = h5py.File(h5_database_name.replace('.h5', '') + '_map.h5', 'r', locking=False)
     hg = h5py.File(h5_database_name.replace('.h5', '') + '_gf.h5', 'r', locking=False)
     gt = hm["tensor"]; order = int(gt.attrs["order"]); nkeep = int(gt.attrs["nkeep"])
+    try:
+        check_database(gt, dt, nfft, tb, tmax)
+    except ValueError:
+        hm.close(); hg.close()
+        raise
     q_dec = int(gt.attrs.get("decim", 1))
     fir = decimation(float(gt.attrs["dt"]), float(gt.attrs["freq_cut"]))[1] if q_dec > 1 else None
     grids = []
@@ -216,13 +221,14 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
     L2 = nkeep
 
     def place(ps, t0, nout):
-        a0 = (0.0 + ps.tt) + np.float64(t0); a1 = (dt + ps.tt) + np.float64(t0)
-        dti = a1 - a0
-        m0, h = lagrange4_taps((a0 - tmin) / dti)
+        # tt + t0 only places the pair; the STF and the output grid use dt itself (a step taken as
+        # (dt + tt + t0) - (tt + t0) differs from dt in the last bits and moves the last STF sample in or out)
+        a0 = (0.0 + ps.tt) + np.float64(t0)
+        m0, h = lagrange4_taps((a0 - tmin) / dt)
         if h is None:
             h = np.array([1.0, 0.0, 0.0, 0.0])
         k0 = max(0, -m0); kend = min(L2 + 3, nout - m0)
-        return dti, m0, k0, kend - k0, min(L2, kend), h
+        return dt, m0, k0, kend - k0, min(L2, kend), h
 
     stf_cache = _STFCache()
     fused = _fused()
