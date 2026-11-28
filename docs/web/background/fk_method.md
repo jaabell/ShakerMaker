@@ -148,8 +148,9 @@ output of the Fortran `subgreen`:
 
 Crucially, these nine depend **only on the geometry** $(\Delta h, z_{\text{src}},
 z_{\text{rec}})$, not on the source mechanism or azimuth. That is why
-ShakerMaker stores them in geometry "slots" and reuses them, the foundation of
-the [OP pipeline](../guides/running.md#the-op-pipeline-run_nearest).
+ShakerMaker computes them once on a grid of distances and depths and
+interpolates them for every pair, the foundation of
+[`run_inter`](../guides/running.md#many-receivers-run_inter).
 
 Each of the three azimuthal modes is excited by one **canonical faulting
 mechanism**, and the corresponding source enters the depth ODE as a *jump* of
