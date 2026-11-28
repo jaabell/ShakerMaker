@@ -300,7 +300,7 @@ def problem_of(model, fk, tmin, tmax, dh_min, dh0, order=3, delta_v_rec=1e-5, n_
     The candidate distances per level are an upper bound (largest distance between the
     bounding boxes of sources and receivers), so calls_max errs on the safe side.
     """
-    from shakermaker.run_inter_tensor import _levels, _nk_max
+    from shakermaker.gf_database import _levels, _nk_max
     nsrc, nsta = model._source.nsources, model._receivers.nstations
     sx = np.array([model._source.get_source_by_id(i).x for i in range(nsrc)], dtype=np.float64)
     rx = np.array([model._receivers.get_station_by_id(i).x for i in range(nsta)], dtype=np.float64)
