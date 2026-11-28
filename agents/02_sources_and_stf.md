@@ -98,6 +98,10 @@ the first point at or after it, holding the end value); before PR93 the grid
 stopped one sample short, so an STF whose last sample was not zero lost it and
 `run()` outputs for such STFs change.
 
+Resampling onto the simulation step is one function, `sourcetimefunction.resample_stf(t, data, dt)`, called by `stf.convolve`
+(`run()`, with the pair's own step `t[1] - t[0]`) and by `_STFCache` (the time and frequency Stage 2 paths of `run_inter`, with
+the nominal `dt`): the three paths sample the same STF (PR94).
+
 #### `Brune(slip=1.0, f0=0.0, t0=0.0, dsigma=0.0, M0=1.0, Vs=0.0, smoothed=False)`
 The classic Brune slip-rate function:
 `f_s(t) = slip · ω0² · (t-t0) · exp(-ω0(t-t0))` for `t ≥ t0`, with
