@@ -260,7 +260,13 @@ paths; without CuPy everything else runs as before.
    are not in the venv's `site-packages/nvidia/cu13/lib`, point `CUDA_PATH` at
    a folder that holds `lib/libnvrtc.so.13` and `lib/libcufft.so.12` (on this
    PC: `CUDA_PATH=~/wt/gpu_libs13/nvidia/cu13` with
-   `PYTHONPATH=~/wt/gpu_libs13`).
+   `PYTHONPATH=~/wt/gpu_libs13`). CuPy 14 also compiles the kernel with the
+   CUDA headers: the same folder needs `include/` with `cuComplex.h` and
+   `cuda_runtime.h` (the `nvidia-cuda-runtime` / `cuda-toolkit` wheels ship
+   them), otherwise `RuntimeError: Failed to find CUDA headers`. `libcufft.so.12`
+   comes from the `nvidia-cufft` wheel; when the libraries and headers sit in
+   different wheel folders, make one folder with `lib/` and `include/` of
+   symbolic links to both and point `CUDA_PATH` at it.
 3. **Check** before any run (compiles a kernel and runs cuFFT):
 
    ```bash
