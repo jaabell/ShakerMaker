@@ -53,7 +53,7 @@ every pair placed by an exact phase shift).
 
 - V5 never runs `run` (256 subfaults take hours); the exact engine is the stored `sm/*_exact.npz`.
 - The time Stage 2 resamples the source time function with the pair's own step, which differs from `dt` in the last bits: V7 builds
-  its reference with that step for `stage2='time'` variants and with `dt` for `stage2='freq'` (the freq variants skip until `run_inter` has `stage2`).
+  its reference with that step for `stage2='time'` variants and with `dt` for `stage2='freq'` (the freq variants are skipped when `run_inter` has no `stage2` argument).
 - `run_inter` carries precursor ringing of the sharp `freq_cut` (5-20 % of the peak), hence the 20 % first-arrival threshold.
 - The V7 error against `run` (1.7 %) does not change with `eps_v`, `decimate` or `dh_min`; it is an open finding, not a threshold to tighten.
 - Receivers at the depth of a source (L1) are not scored in V4; the limitations L1-L11 are summarised in `docs/web/guides/validation.md`.
