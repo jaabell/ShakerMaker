@@ -27,14 +27,14 @@ jobs:
 
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: '3.12'
           cache: pip
 
       # The package must be importable for mkdocstrings to read docstrings,
-      # which means building the Fortran `shakermaker.core` extension via
-      # f2py/numpy.distutils. That requires NumPy 1.x and setuptools<60 at
-      # build time (see docs/web/guides/installation.md); --no-build-isolation
-      # keeps pip from fetching a newer NumPy into an isolated build env.
+      # which means building the Fortran extensions with f2py's meson backend
+      # against the pinned stack of requirements-dev.txt (numpy 2.2.6, meson,
+      # ninja; see docs/web/guides/installation.md); --no-build-isolation
+      # builds against that numpy instead of one fetched into an isolated env.
       # pandas is a hard import of shakermaker.sl_extensions, so it must be
       # present for mkdocstrings to import the package at all.
       - name: Install build tooling
@@ -42,7 +42,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y gfortran
           python -m pip install --upgrade pip
-          pip install "setuptools<60.0" "numpy<2.0" wheel scipy h5py mpi4py matplotlib pandas
+          pip install -r requirements-dev.txt
 
       - name: Install ShakerMaker (builds Fortran extension)
         run: pip install . --no-build-isolation
