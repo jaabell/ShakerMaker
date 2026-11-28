@@ -164,9 +164,10 @@ ShakerMaker(crust, src, box).run(writer=DRMHDF5StationListWriter("box_exact.h5dr
 
 `examples/16_run_inter/drm_coherence.py`: a 2.5 m DRM box (531 nodes) and a
 2 × 2 patch of point sources in a 4-layer crust; `run_inter` against the exact
-`run()` (one Green's function per pair). Error of the difference between the
-two DRM layers: `run_inter` 0.1–0.4 % (0.1–10 Hz). `run_inter` alone takes
-~4 s on one process; the reference dominates the runtime.
+`run()` (one Green's function per pair, computed only on the 39 nodes of the
+middle vertical section of the box). Error of the difference between the two
+DRM layers: `run_inter` 0.15–0.5 % (0.1–10 Hz). `run_inter` alone takes ~4 s on
+one process; the reference dominates the runtime (~8 min on one process).
 
 Production pattern — one database, many ruptures with the same subfault
 positions:
