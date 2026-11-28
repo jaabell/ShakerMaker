@@ -160,7 +160,7 @@ def runs(tmp_path_factory):
     db = str(tmp_path_factory.mktemp("x5") / "gf")
     out = {}
     w = _Capture("unused")
-    _model().run_inter(stage='all', h5_database_name=db, writer=w, **RUN)
+    _model().run_inter(stage='all', h5_database_name=db, writer=w, stage2='time', **RUN)
     out["time"] = _traces(w.data)
     for name, kw in {"freq": {}, "c128": dict(precision='complex128'), "direct": dict(node_spectrum='direct')}.items():
         w = _Capture("unused")
