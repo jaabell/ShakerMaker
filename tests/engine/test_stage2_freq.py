@@ -206,7 +206,7 @@ def test_freq_matches_exact_reference(runs):
 def test_time_path_differs_by_lagrange_placement(runs):
     # the 4-tap Lagrange placement only (2e-5 measured); before the STF was sampled with dt it was 3e-4
     d = _dif(runs["time"], runs["freq"])
-    assert 2e-6 <= d <= 1e-4
+    assert 2e-6 <= d <= 5e-5                   # 2.2e-5 measured
 
 
 def test_complex64_as_complex128(runs):
