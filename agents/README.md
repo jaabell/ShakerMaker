@@ -45,7 +45,7 @@ it's grounded in; re-verify against that when in doubt.
 | [`10_plotting.md`](10_plotting.md) | `ZENTPlot`, `StationPlot`, `SourcePlot` |
 | [`11_mpi_and_hpc.md`](11_mpi_and_hpc.md) | MPI parallelism, SLURM patterns, GPU nodes for `run_inter`, known hangs (one fixed, one still partially open — documented in the source itself) |
 | [`12_coordinates_and_conventions.md`](12_coordinates_and_conventions.md) | Positions vs motion, component order and signs of every output, SW4 frame, the OpenSees `H5DRMLoadPattern` matrix `T` |
-| [`13_run_inter.md`](13_run_inter.md) | `run_inter`: Green's functions interpolated in distance for coherent DRM boxes — parameters by band, near-field limit and warning, one database for many ruptures; Stage 2 in the frequency domain (`stage2='freq'`): receiver ownership, checkpoints, and how to run it on a GPU (`backend='gpu'`) |
+| [`13_run_inter.md`](13_run_inter.md) | `run_inter`: Green's functions interpolated in distance for coherent DRM boxes — parameters by band, near-field limit and warning, one database for many ruptures; Stage 2 in the frequency domain (`stage2='freq'`, `shakermaker/stage2_freq.py`: receiver ownership per MPI rank, checkpoints and `resume`, several ruptures per pass with `ruptures=`, and how to run it on a GPU with `backend='gpu'`) |
 | [`14_validation_suite.md`](14_validation_suite.md) | `validation/`: the seven cases V1-V7 of `run` and `run_inter` against SW4 and the exact engine, `cases.toml`, thresholds, how to run and read it |
 | [`RECIPES.md`](RECIPES.md) | Compatibility matrix + worked combination templates — the generative layer |
 
