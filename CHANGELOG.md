@@ -11,6 +11,11 @@
   sample short. This is a bug fix and changes `run()` outputs for STFs whose last sample was not zero.
 - Stage 2 with `stage2='time'` samples the STF and the time grid with `dt`, as the frequency path does.
 
+### Changed (STF sampling)
+- `run()`, `stage2='time'` and `stage2='freq'` resample the source time function with one function, `resample_stf`; The helper changes no number;
+  V7 against `run()` with the same cut is below 1e-3 on both Stage 2 paths because of the `Discrete` end-point fix (frequency path
+  was 3.4e-3). The validation V7 now compares with `run_cut`, `run()` with the same FK cut.
+
 ### Added (run_inter)
 - `on_unresolved='raise'` (default) or `'warn'`: distance cells that miss `eps_v` at `dh_min` with a largest value error
   above 10 % raise `ValueError` after Stage 1; the warning is also the last line of `run_inter`.
