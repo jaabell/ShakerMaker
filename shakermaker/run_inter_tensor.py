@@ -993,13 +993,14 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
     L2 = nkeep
 
     def place(ps, t0, nout):
-        a0 = (0.0 + ps.tt) + np.float64(t0); a1 = (dt + ps.tt) + np.float64(t0)
-        dti = a1 - a0
-        m0, h = lagrange4_taps((a0 - tmin) / dti)
+        # tt + t0 only places the pair; the STF and the output grid use dt itself (a step taken as
+        # (dt + tt + t0) - (tt + t0) differs from dt in the last bits and moves the last STF sample in or out)
+        a0 = (0.0 + ps.tt) + np.float64(t0)
+        m0, h = lagrange4_taps((a0 - tmin) / dt)
         if h is None:
             h = np.array([1.0, 0.0, 0.0, 0.0])
         k0 = max(0, -m0); kend = min(L2 + 3, nout - m0)
-        return dti, m0, k0, kend - k0, min(L2, kend), h
+        return dt, m0, k0, kend - k0, min(L2, kend), h
 
     stf_cache = smod._STFCache()
     fused = _fused() if os.environ.get("SM_S2_FUSED", "1") == "1" else False
