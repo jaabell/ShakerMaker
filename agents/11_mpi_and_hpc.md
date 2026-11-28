@@ -2,33 +2,32 @@
 
 ## What this is
 
-ShakerMaker's OP pipeline (Stage 0/1/2, see `06_engine_run_modes.md`) and the legacy
-`run()` path are both MPI-aware: they parallelize across `mpi4py` ranks with no code
-changes needed beyond launching under `mpiexec`/`mpirun`. This file documents how MPI is
-wired in, which stages actually parallelize what, the two real production hangs that have
-hit this codebase on real clusters (one fixed, one still partially open), the environment
-variables that matter on shared filesystems, and a real SLURM launch pattern.
+ShakerMaker's two engines, `run()` and `run_inter()` (Stage 0+1/2, see
+`06_engine_run_modes.md`), are both MPI-aware: they parallelize across `mpi4py` ranks with
+no code changes needed beyond launching under `mpiexec`/`mpirun`. This file documents how
+MPI is wired in, which stages actually parallelize what, the production hang that hit this
+codebase on real clusters and its fix, the environment variables that matter on shared
+filesystems, and a real SLURM launch pattern.
 
 Read this before submitting any multi-node job — a config mistake here doesn't crash
 loudly, it **hangs** a job silently for hours until someone kills it.
 
 ## Source of truth
 
-- `shakermaker/shakermaker.py:111-121` — MPI initialization (module-level `rank`,
-  `nprocs`, `comm`, `use_mpi`).
-- `shakermaker/shakermaker.py:83-109` — `_win_run` (Windows-only large-stack thread).
-- `shakermaker/shakermaker.py:134-171` — `_dbg`, `_print_perf_stats` (the diagnostic
-  instrumentation added after the Stage 2 hang investigation).
-- `shakermaker/shakermaker.py:190-250` — `_wait_and_open_h5`, `_close_with_timeout`
-  (cross-node filesystem hardening).
-- `shakermaker/shakermaker.py:2455-2468` — `enable_mpi`, `mpi_is_master_process`,
+- `shakermaker/shakermaker.py:43-53` — MPI initialization (module-level `rank`,
+  `nprocs`, `comm`, `use_mpi`, `MPI`); the engine modules (`gf_database.py`,
+  `stage2_time.py`, `stage2_freq.py`, `perf.py`) read this state from
+  `shakermaker.shakermaker` at call time.
+- `shakermaker/core_calls.py:26-48` — `_win_run` (Windows-only large-stack thread).
+- `shakermaker/perf.py:149-171` — `_print_perf_stats` (per-rank counters reduced on
+  rank 0); `perf.py:21`, `perf.py:57-136` — `SM_PERF_JSON`, `_NodeMonitor`
+  (`SM_NODE_MONITOR`).
+- `shakermaker/shakermaker.py:980-993` — `enable_mpi`, `mpi_is_master_process`,
   `mpi_rank`, `mpi_nprocs`.
-- Commit `1093948` — "fix(engine): retry opening `_map.h5`/`_gf.h5` across a cross-node
-  visibility lag" (this is `_wait_and_open_h5`).
 
 ## How MPI gets initialized
 
-At import time (`shakermaker/shakermaker.py:111-121`):
+At import time (`shakermaker/shakermaker.py:43-53`):
 
 ```python
 try:
@@ -56,10 +55,10 @@ exposes them as `model.mpi_rank`/`model.mpi_nprocs`/`model.mpi_is_master_process
 
 | Call | MPI behavior |
 |---|---|
-| `run()` (legacy) | Pair-by-pair; parallelizes across (source, receiver) pairs. Full detail in `06_engine_run_modes.md`. |
-| `gen_pairs()` (Stage 0) | **Rank 0 alone** builds the map (Numba): slots found through a hash table (linear in the number of pairs), geometry computed per block of stations (~4 bytes per pair), representative = the pair that opened the slot; the grouping is compiled with `nogil=True` so the node monitor keeps sampling. The other ranks wait at a `Barrier`. One node and one process are enough. |
-| `compute_gf()` (Stage 1) | Dynamic master-worker: rank 0 hands the next slot to whichever worker finishes first (longest slots first), workers send zlib-compressed slots, and rank 0 also computes in its main thread while a receiver thread does MPI and the HDF5 writes (`write_direct_chunk`). Needs the `threadsafe` core wrappers and `MPI_THREAD_MULTIPLE`. `SM_GF_STATIC=1` restores the round-robin loop; `SM_GF_RANK0_COMPUTE=0` keeps rank 0 as a pure receiver; `SM_GF_COSTFILE` orders slots by a previous run's `<gf_file>.slotcost.npy`. Slots that share the source and receiver depths and lie within `hs` (the finite thickness of the split crust) are computed in one multi-distance core call, bit-identical to one call each; `SM_GF_BATCH=0` disables it, `SM_GF_BATCH_MB`/`SM_GF_BATCH_MAX` cap the distances per call. `SM_GF_F32=1` writes the compact database (float32, non-zero samples only, attribute `nt_full`). |
-| `run_fast()` (Stage 2) | With fewer stations than ranks, every station's sources are split over all ranks; each rank sums its share on the station's output grid and an MPI `Reduce` adds the parts on rank 0, which writes the station. Otherwise (e.g. a DRM box) station `i` belongs to rank `i % nprocs`. `SM_S2_SPLIT=1`/`0` forces either mode. Split crust models are cached per exact depth pair. Reads both database layouts. `SM_S2_CONV=fast` convolves with each STF resampled once (per exact pair time step), the three components in one FFT, cropped to the kept samples (1e-7 of the default). `SM_S2_GROUP=1` (grouped Stage 2) convolves the slot components once per (source, slot, pair time step) and applies each receiver's mechanism-azimuth coefficients and shift (Numba kernel, `SM_S2_FUSED`), only on the kept samples; receivers go in chunks (`SM_S2_CHUNK` / `SM_S2_CHUNK_MB`), each rank owns slots balanced by pair count (`SM_S2_ORDER=slot`, or `source`) and one Reduce per chunk sums them. Float64 combination: differs from the per-pair path by its single-precision round-off (~1e-5). DRM box of 8179 receivers: 3.1 vs 27.5 node-hours. |
+| `run()` | Pair-by-pair; ranks 1..P-1 compute (source, receiver) pairs round-robin and send them to rank 0, which writes. N ranks == 1 rank bit for bit (`tests/engine/mpi_engine_contract.py`). Full detail in `06_engine_run_modes.md`. |
+| `run_inter()` Stages 0+1 (`gf_database.stage01_tensor`) | Dynamic master-worker: rank 0 hands core calls (one source-depth level, many distances) to whichever worker is free, receives the traces and writes the database; a `Barrier` releases Stage 2 once it is written. `calls_max` (distances per call) comes from the resource plan. |
+| `run_inter()` Stage 2, `stage2='time'` (`stage2_time.stage2_tensor`) | Sources split over all ranks; one `Reduce` per receiver block sums the parts on rank 0, which writes. Receiver block from the plan (or 1 GiB of output buffers per process). |
+| `run_inter()` Stage 2, `stage2='freq'` (`stage2_freq.stage2_freq`) | Receiver ownership: every rank owns `nsta/procs` receivers and sums all sources for them; node spectra in one MPI-3 shared-memory window per machine; finished receivers go to rank 0, written in arrival order. Checkpoints and `resume`; GPU with `backend='gpu'`. See `13_run_inter.md`. |
 
 Launch any of them the same way: `mpiexec -n N python script.py` (or `mpirun` — see the
 SLURM example below). No special flag is needed to "enable" MPI; it activates
@@ -72,18 +71,16 @@ layouts were 16 ranks x 2 threads per node up to 2 nodes and 8 x 4 from 4 nodes,
 
 ## The `<root>_map.h5` / `<root>_gf.h5` split
 
-The OP pipeline always writes **two separate HDF5 files** from one name you pass in:
-`gen_pairs`/Stage 0 writes `<root>_map.h5` (lightweight — geometry + the
-`pair_to_slot` index, loadable without touching any Green's Function data), and
-`compute_gf`/Stage 1 appends `/tdata_dict` to `<root>_gf.h5` (the actual, much larger,
-computed Green's Functions). You always pass the **root** (no `.h5` suffix, or the
-methods strip it) to `run_nearest`/`gen_pairs`/`compute_gf`/`run_fast` — never the
-suffixed filename directly. This split exists so Stage 2 (and any downstream tool) can
-cheaply inspect/reuse the pairing map without opening the (potentially huge) GF file.
+`run_inter` always writes **two separate HDF5 files** from one name you pass in:
+`<root>_map.h5` (lightweight — receiver/source levels, distance nodes, stencils) and
+`<root>_gf.h5` (the actual, much larger, compressed node traces). You always pass the
+**root** (no `.h5` suffix, or the method strips it) as `h5_database_name` — never the
+suffixed filename directly. This split lets Stage 2 (and any downstream tool) cheaply
+inspect the geometry without opening the (potentially huge) GF file.
 
 ## Environment: `HDF5_USE_FILE_LOCKING=FALSE`
 
-Set this **before** launching any OP-pipeline MPI job on a shared cluster filesystem
+Set this **before** launching any `run_inter` MPI job on a shared cluster filesystem
 (NFS, Lustre, etc.):
 
 ```bash
@@ -97,72 +94,21 @@ with real data races (ShakerMaker's own read/write ordering — rank 0 writes, o
 after a `Barrier` — already prevents real concurrent-write corruption). The SLURM launcher below
 sets this unconditionally before `mpirun`.
 
-## Known hang #1 (fixed): Stage 2 (`run_fast`) hangs after computation finishes
+## Known hang (fixed): Stage 2 hangs after computation finishes
 
-Summary (fix: commit `ccbe2ad`, upstream PR #53):
-
-- **Symptom**: the science finishes (`.h5` output is complete and valid), the log prints
-  `"...done. Total time: ... s"`, but the SLURM job never releases its nodes — it hangs
-  forever right before the "Performance statistics" block.
-- **Root cause**: `_print_perf_stats()` calls `comm.Reduce(...)` unconditionally on every
-  rank — a blocking MPI collective. If **any single rank** (out of possibly 100+) raises
-  an unhandled exception anywhere before reaching that call — e.g. a transient I/O error
-  opening the shared `.h5` files under heavy concurrent access — it used to die silently
-  with no `comm.Abort()`, and every other rank would then wait at `comm.Reduce()` forever,
-  since a hang (unlike a crash) leaves no trace and nothing to catch.
-- **Fix**: `run_fast` now wraps every previously-unprotected block (file open/read
-  preamble, the per-subfault loop body, the MPI send/recv blocks) in
-  `try/except Exception: traceback.print_exc(); comm.Abort()`, so any real fault now kills
-  the job cleanly and loudly within seconds instead of hanging silently. A final
-  `comm.Barrier()` was also added to Stage 2, matching what Stage 1 already had.
-- **Operational lesson** (not a code fix — a job-sizing one): with few stations Stage 2
-  splits each station's sources over all ranks, but past one node it is limited by reading
-  the GF database (one node with 16 ranks was the fastest on two finite-fault cases with
-  3 stations and 4 096 or 32 768 subfaults). A Stage 2-only run does not need many nodes,
-  and fewer ranks also means fewer that could hit a transient fault.
-
-## Known hang #2 (partially open): a second, still-unexplained hang
-
-`shakermaker/shakermaker.py:141-144` documents this directly, in the docstring of the
-`_dbg()` diagnostic helper:
-
-> "...this is for the *second*, still-unexplained hang that reproduces even with the
-> `comm.Abort()` and `close()`-timeout fixes in place, so the culprit must be somewhere
-> neither of those covers."
-
-Two further hardening layers exist specifically to fight this:
-
-- **`_close_with_timeout(f, timeout=30.0, label="")`** (`shakermaker.py:217-250`): HDF5
-  file `close()` can itself block indefinitely under NFS close-to-open consistency — a
-  rank stuck inside `close()` never reaches the `comm.Reduce()` calls, and being a blocked
-  call rather than an exception, no `try/except` can catch it either. This helper runs
-  `close()` in a daemon thread and gives up after `timeout` seconds, printing a
-  `[WARNING]` and moving on rather than blocking the job forever. It deliberately leaks
-  the stuck thread/handle rather than risk hanging the whole MPI collective that follows.
-- **`SHAKERMAKER_PERF_STATS_DEBUG=1`** environment variable: turns on `_dbg()`, a
-  per-rank, timestamped, `flush=True` print around every step of `_print_perf_stats`
-  (before/after each `comm.Reduce` call). Set this on a job that reproduces the hang to
-  get a per-rank timeline that pinpoints exactly which rank got stuck at which collective
-  — the only way to diagnose a hang, since by definition it produces no exception.
-
-**Practical takeaway**: the two fixes above reduce the blast radius (a stuck `close()`
-now times out instead of hanging forever) but do not claim to fully close the root cause.
-If Stage 2 (or any stage) hangs on your cluster after already having these fixes,
-re-launch with `SHAKERMAKER_PERF_STATS_DEBUG=1` and capture the per-rank log before
-escalating — that log is the only diagnostic signal this problem class produces.
-
-## Cross-node filesystem visibility lag
-
-`_wait_and_open_h5(path, mode, timeout=60.0, poll_interval=1.0)`
-(`shakermaker.py:190-214`, from commit `1093948`): rank 0 creates and closes
-`_map.h5`/`_gf.h5`, then a `comm.Barrier()` releases the other ranks — but the Barrier
-only synchronises **MPI**, not the shared filesystem. On NFS (and similar) across compute
-nodes, a rank on a *different node* than rank 0 can hit a transient `FileNotFoundError`
-right after the barrier even though the file genuinely exists, simply because that node's
-filesystem view hasn't caught up yet. `_wait_and_open_h5` polls for the file's existence
-and retries the open (up to `timeout` seconds) instead of failing on the very first
-attempt. This is used internally wherever a non-rank-0 process needs to open a file rank 0
-just wrote — you don't call it directly from user code.
+- **Symptom**: the science finishes (output complete and valid) but the job never
+  releases its nodes — it hangs right before the "Performance statistics" block.
+- **Root cause**: `_print_perf_stats()` (`perf.py:149`) calls `comm.Reduce(...)` on every
+  rank — a blocking collective. If **any single rank** dies before reaching it without
+  `comm.Abort()`, every other rank waits there forever.
+- **Fix**: `run()` wraps the accumulation of each received pair in
+  `try/except Exception: traceback.print_exc(); comm.Abort()`
+  (`shakermaker.py:483-491`), so a real fault kills the job loudly within seconds.
+  A second hang (B06) seen only in the old slot-reuse Stage 2 was closed by removing
+  that engine in 2.2.
+- **Operational lesson**: a Stage 2-only run does not need many nodes; fewer ranks also
+  means fewer that could hit a transient fault. For a per-rank timeline of a job that
+  hangs, use `SM_PERF_JSON=<dir>` and `SM_NODE_MONITOR=<s>` (`perf.py`).
 
 ## Minimal working example — SLURM launcher
 
@@ -183,8 +129,8 @@ SECONDS=0
 source ~/path/to/your/venv/bin/activate
 
 export HDF5_USE_FILE_LOCKING=FALSE
-# Uncomment only if you need to diagnose a hang (see "Known hang #2" above):
-# export SHAKERMAKER_PERF_STATS_DEBUG=1
+# Uncomment only to record per-rank counters and node load (see "Known hang" above):
+# export SM_PERF_JSON=$PWD/perf SM_NODE_MONITOR=10
 
 mpirun python -s my_script.py
 
@@ -193,7 +139,7 @@ date
 ```
 
 5 nodes × 16 tasks/node = 80 MPI ranks in the reference script — size this to your actual
-station/subfault count (see the Stage 2 sizing note above; requesting more
+station/subfault count (check the `[plan]` line with `dry_run=True` first; requesting more
 ranks than you can actually use wastes allocation and adds failure surface for free).
 
 ## Resource plan of `run_inter`
@@ -270,9 +216,8 @@ srun python drm_stage2.py                          # run_inter(stage=2, ...): th
 
 ## Known gotchas
 
-- **Windows large-stack thread (`_win_run`)**: on Windows only, `run`, `compute_gf`,
-  `run_fast`, and `run_nearest` automatically relaunch themselves inside a thread with a
-  64 MB stack (`_WIN_STACK_SIZE`) before doing any real work, because the Fortran FK core
+- **Windows large-stack thread (`_win_run`, `core_calls.py:26`)**: on Windows only,
+  `run` automatically relaunches itself inside a thread with a 64 MB stack (`_WIN_STACK_SIZE`) before doing any real work, because the Fortran FK core
   needs more stack than Windows' default thread stack provides once `nfft` gets large.
   This is fully automatic — the guard checks
   `getattr(threading.current_thread(), '_sm_large_stack', False)` so it only relaunches
@@ -280,8 +225,8 @@ srun python drm_stage2.py                          # run_inter(stage=2, ...): th
   method directly to "skip the overhead") — doing so risks a silent segfault with large
   `nfft`, not a clean error. This mechanism is a no-op on Linux/macOS (`_win_run` just
   calls the function directly if `sys.platform != 'win32'`).
-- **Numba is required by `gen_pairs`** (Stage 0): `pip install numba`. Without it the
-  call raises `ImportError`.
+- **Numba**: the Stage 2 kernels of `run_inter` use it whenever it imports
+  (`pip install numba`); without it the time Stage 2 falls back to NumPy.
 - **Plotting inside an MPI script is safe.** `ZENTPlot`, `StationPlot`, and `SourcePlot`
   (see `10_plotting.md`) all check MPI internally and only draw on rank 0 — you can call
   them unconditionally at the end of an MPI-launched script without wrapping them in an
@@ -289,9 +234,9 @@ srun python drm_stage2.py                          # run_inter(stage=2, ...): th
 
 ## Combines with
 
-- `06_engine_run_modes.md` — the stage semantics this file assumes (Stage 0/1/2, `run()`
-  vs `run_nearest`).
-- `08_drm_workflow.md` and `RECIPES.md` — real DRM/HPC campaigns combine `PointCloudDRMReceiver` + the OP pipeline +
+- `06_engine_run_modes.md` — the engine semantics this file assumes (`run()` vs
+  `run_inter()`, Stage 0+1/2).
+- `08_drm_workflow.md` and `RECIPES.md` — real DRM/HPC campaigns combine `PointCloudDRMReceiver` + `run_inter` +
   this MPI/SLURM pattern together.
 - `07_writers_persistence.md` — `writer_mode='progressive'` (the default almost
   everywhere) keeps peak per-rank RAM O(1) during Stage 2, which matters more the more
