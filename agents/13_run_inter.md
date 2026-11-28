@@ -80,6 +80,7 @@ model.run_inter(
     precision='complex64',       # stage2='freq': 'complex64' | 'complex128'
     node_spectrum='truncated',   # stage2='freq': 'truncated' (exact) | 'direct' (speed tests)
     resume=False,                # stage2='freq': continue from <output>.ckpt/
+    backend='cpu',               # stage2='freq': 'cpu' (numba) | 'gpu' (CuPy, complex64, optional)
 )
 ```
 
@@ -176,6 +177,16 @@ before Stage 2.
   of processes. The plan dict (PR85) can set `stage2.checkpoint_fraction`; a plan
   that splits a process's receivers in blocks is refused. Needs the rebuilt
   core (`core.subtravn`).
+- **`backend='gpu'`** (`stage2_freq`, CuPy `RawKernel`): `cupy` is imported
+  inside `stage2_freq` only when asked, never at module import; the function
+  raises `RuntimeError` (no cupy, no device, not enough free device memory)
+  instead of falling back, because the planner decides the backend. The own
+  receiver spectra, the node spectra of a level (uploaded once per level), the
+  checkpoints and the final inverse FFT are on the device; the writer path
+  (`Isend` to rank 0, arrival order) is the CPU one. Equals the CPU path to
+  1.3e-7 (X5); `tests/engine/test_stage2_freq_gpu.py` and
+  `mpi_stage2_freq_gpu.py` skip without a device. The CuPy wheel must match the
+  CUDA driver (`cupy-cuda13x` on this PC) and needs `libcufft` of that version.
 
 ## Validation summary
 
