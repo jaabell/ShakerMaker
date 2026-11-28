@@ -49,34 +49,40 @@ Isolating the install matters because of the next point, the build is
 
 ### 3. Python dependencies
 
-`setup.py` drives `f2py` through `numpy.distutils`, which NumPy removed in
-2.0 and Python removed from its standard library in 3.12. **Both the build
-and the runtime currently need NumPy 1.x** (an extension compiled against
-NumPy 1.x fails to import under NumPy 2.x: `ImportError: numpy.core.multiarray
-failed to import`), together with `setuptools<60`, under Python 3.8–3.11.
-`shakermaker.sl_extensions` also imports `pandas` unconditionally, so it's
-needed even for a minimal install, and `gen_pairs` (Stage 0) needs `numba`.
-`setup.py` declares `numpy>=1.24`, `scipy`, `h5py` and `numba` as requirements and
+The tested stack is pinned in `requirements-dev.txt` at the repository root,
+the same file on Linux, Windows and the Esmeralda cluster:
+
+| Package | Version | Why this one |
+|---|---|---|
+| Python | 3.10 to 3.12 | 3.10 on every machine of the project; 3.12 is tested too |
+| numpy | 2.2.6 | the last numpy with Python 3.10 wheels; builds **and** runs the extensions |
+| scipy | 1.15.3 | the last scipy with Python 3.10 wheels |
+| h5py, numba, mpi4py | 3.16.0, 0.67.0, 4.1.2 | tested with numpy 2.2.6 |
+| meson, ninja | 1.12.1, 1.13.2 | f2py's meson backend builds both Fortran extensions |
+| setuptools | 80.9.0 | drives `setup.py`; any version >= 64 works |
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+`setup.py` declares `numpy>=2.0`, `scipy`, `h5py` and `numba` as requirements and
 `mpi4py` (`mpi`), `psutil` (`perf`), `hdf5plugin` (`compression`) and `matplotlib` +
-`pandas` (`plot`) as extras (the build itself still needs NumPy 1.x on Python 3.12-less
-setups, as above):
+`pandas` (`plot`) as extras. `shakermaker.sl_extensions` imports `pandas`
+unconditionally, so it is needed even for a minimal install.
 
-```bash
-pip install "setuptools<60.0" "numpy<2.0" wheel scipy h5py numba mpi4py matplotlib pandas
-```
+!!! note "Why numpy 2, and not 1.x any more"
+    Earlier versions of this guide asked for NumPy 1.x because `setup.py` used
+    `numpy.distutils`, which is gone on Python >= 3.12. Both extensions are now
+    built with f2py's meson backend, which works on every Python from 3.10 on,
+    and the whole project (tests, the CuPy GPU backend) runs on numpy 2. An
+    extension must be built against the numpy major version that runs it: a
+    `core` built against numpy 1.x under numpy 2.x stops at import with
+    `ImportError: shakermaker.core was built with numpy 1.26.4, the running numpy
+    is 2.2.6; rebuild it in this environment ...`.
 
-Optional: `psutil` lets Stage 2 size its write blocks and its in-memory cache
-of Green's functions from the RAM actually available; without it ShakerMaker
-assumes 2 GB and works the same, only with smaller buffers.
-
-```bash
-pip install psutil          # or, at install time: pip install ".[perf]" --no-build-isolation
-```
-
-`setuptools<60` keeps the classic `setup.py`/`numpy.distutils` path working
-(later setuptools shadows the stdlib `distutils` and breaks it). No prebuilt
-`.so`/`.pyd` files ship in the repository — they're build artifacts and are
-gitignored.
+Optional: `psutil` (in the pins) lets Stage 2 size its write blocks and its
+in-memory cache of Green's functions from the RAM actually available; without it
+ShakerMaker assumes 2 GB and works the same, only with smaller buffers.
 
 !!! info "Optional: compressed Green's-function databases (`run_inter`)"
     `ShakerMaker.run_inter(scheme='tensor')`'s default (`store='zfp20'`) and
@@ -95,42 +101,48 @@ cd /path/to/ShakerMaker
 pip install . --no-build-isolation
 ```
 
-`--no-build-isolation` tells pip to use the NumPy/setuptools you just pinned for
-the compile, instead of fetching fresh (newer) build deps into a throwaway
-environment, which would re-introduce the `numpy.distutils` problem at build time.
+`--no-build-isolation` compiles against the numpy you just installed, so the
+extensions match the numpy that runs them (without it pip builds against the
+newest numpy it can fetch, which still works for numpy 2.x but is not the
+tested combination).
 
-For development you usually want the compiled extension **in the source tree**
+For development you usually want the compiled extensions **in the source tree**
 so you can edit Python and re-import without reinstalling:
 
 ```bash
-python setup.py build_ext --inplace
+python setup.py build_ext --inplace        # or: pip install -e . --no-build-isolation
 ```
 
-That drops `core.*.so` next to the sources. It does **not** build
-`ffsp/ffsp_core.*`; see the next step.
+Both commands build the two extensions, `shakermaker/core.*.so` and
+`shakermaker/ffsp/ffsp_core.*.so`, the same way (f2py, meson backend, `-O3`,
+OpenMP for the FK core). Before compiling, `setup.py` checks the toolchain and
+stops with one line naming what is missing:
 
-### 5. Build the FFSP extension
-
-FFSP is compiled by a `cmdclass` hook on setuptools' `install` command, which
-only runs for a literal `python setup.py install` — `pip install` builds a
-wheel and never calls it, so neither of the commands above produces
-`ffsp_core`. Either run the legacy installer directly:
-
-```bash
-python setup.py install
+```text
+setup.py: numpy 1.26.4 found, the build needs numpy >= 2.0 (f2py meson backend); run: pip install -r requirements-dev.txt
+setup.py: 'meson' not found on PATH (needed to build the Fortran extensions); see docs/web/guides/installation.md
 ```
 
-or, for an in-place/development build, invoke the same `f2py` command setup.py
-uses, from `shakermaker/ffsp/`:
+A failed build never removes the modules of a previous successful one.
+
+### 5. The FFSP extension
+
+`ffsp_core` is built by the same commands as `core` (it is no longer a separate
+step). To rebuild it alone, from `shakermaker/ffsp/`:
 
 ```bash
 cd shakermaker/ffsp
 python -m numpy.f2py -c ffsp.pyf \
     ffsp_wrapper.f90 ffsp_comm.f90 spfield_n.f90 dcf_subs_1.f90 slip_rate.f90 ffsp_tool.f \
-    --f90flags="-O3 -fPIC" --f77flags="-O3 -std=legacy -fPIC" -m ffsp_core
+    --backend meson --f77flags="-std=legacy" --f90flags="-std=legacy" -m ffsp_core
 ```
 
-You only need this if you use `FFSPSource`; the rest of ShakerMaker (FK
+With a Python from mise or uv (python-build-standalone), whose `python.pc`
+has a wrong prefix, prefix the command with
+`CPATH=$(python -c "import sysconfig; print(sysconfig.get_paths()['include'])")`
+(`setup.py` does this by itself).
+
+You only need it if you use `FFSPSource`; the rest of ShakerMaker (FK
 engine, DRM, SW4 export) does not depend on it.
 
 ### 6. Verify
@@ -179,8 +191,9 @@ internal build log; the order matters.
       space-free path and build from there.
     - **Use CMD, not PowerShell, for build steps.** PowerShell quoting breaks
       the compiler invocations.
-    - **Use NumPy 1.x, to build and to run** (same `numpy.distutils` reason as
-      Linux — an extension built against NumPy 1.x fails to import under 2.x).
+    - **Use the pinned NumPy 2.2.6 to build and to run** (`requirements-dev.txt`;
+      the scripts' `PYTHON_DEPS` has the same pins). The build is f2py's meson
+      backend with `ifx` and `cl.exe`, as on Linux.
     - **Don't install MSYS2/gfortran** alongside Intel, it contaminates PATH.
 
 ### Required tools
@@ -190,8 +203,8 @@ internal build log; the order matters.
 | Visual Studio 2022 Community | 17.x | MSVC `cl.exe` (C workload) |
 | Intel oneAPI Base Toolkit | 2025.x | MKL |
 | Intel oneAPI HPC Toolkit | 2025.x | the `ifx` Fortran compiler |
-| Python | 3.10.x | matches the `.pyd` suffix; build needs 3.8–3.11 |
-| NumPy | 1.26.4 | 1.x to compile **and** to run (2.x breaks the compiled extension) |
+| Python | 3.10.x | matches the `.pyd` suffix |
+| NumPy, meson, ninja | 2.2.6, 1.12.1, 1.13.2 | the pins of `requirements-dev.txt`; numpy builds **and** runs the extensions |
 
 ### 1. Junction around the space-in-path problem
 
@@ -217,27 +230,28 @@ Never re-run `VsDevCmd.bat`/`setvars.bat` twice in the same window, PATH
 overflows and CMD dies with *"The input line is too long"*. Open a fresh
 window instead.
 
-### 3. The `ifort.bat` shim
-
-`f2py` searches for `ifort.exe`, but oneAPI 2025 ships only `ifx.exe`. Create a
-one-line wrapper (**Administrator CMD**):
+### 3. Python packages
 
 ```cmd
-echo @ifx %* > "C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin\ifort.bat"
+pip install -r requirements-dev.txt
 ```
+
+(The old `ifort.bat` shim is not needed any more: `setup.py` calls `ifx`
+directly through meson, `FC=ifx`.)
 
 ### 4. Build
 
 ```cmd
 set LIB=%LIB%;C:\Program Files (x86)\Intel\oneAPI\compiler\latest\lib
 cd C:\shakermaker_compiler\ShakerMaker
-python setup.py install
+python -m pip install . --no-build-isolation
 ```
 
 The manual `LIB` line prevents `LNK1104: cannot open file 'ifconsol.lib'`,
 which appears when `setvars.bat` doesn't export the Intel library path. The
-build compiles `ffsp_core.*.pyd`, then `core.*.pyd`, then installs the Python
-files.
+build compiles `core.*.pyd` and `ffsp_core.*.pyd` with f2py's meson backend
+(`ifx` for Fortran, `cl.exe` for C), then installs the Python files; use
+`python setup.py build_ext --inplace` for an in-place build.
 
 ### 5. Make the Intel DLLs findable at startup (`sitecustomize.py`)
 
@@ -258,7 +272,7 @@ os.add_dll_directory(r"C:\Program Files (x86)\Intel\oneAPI\mpi\latest\bin")
 ```
 
 !!! note "Recreate it after every reinstall"
-    `python setup.py install` / `pip uninstall` deletes `sitecustomize.py`.
+    `pip uninstall` deletes `sitecustomize.py`.
     Re-run the snippet above each time you rebuild.
 
 ### 6. MPI needs `locking=False`
@@ -299,7 +313,9 @@ directory.
 | Symptom | Cause | Fix |
 |---|---|---|
 | `DLL load failed while importing core` | Intel runtime not on the DLL path | (re)create `sitecustomize.py` |
-| `CompilerNotFound: intelvem` | `ifort.bat` shim missing | create it, check `where ifort` |
+| `setup.py: 'ifx' not found on PATH` | oneAPI not initialised | run `setvars.bat` in this CMD (step 2) |
+| `setup.py: 'meson' not found on PATH` | pins not installed | `pip install -r requirements-dev.txt` |
+| `ImportError: shakermaker.core was built with numpy X, the running numpy is Y` | `.pyd` from another venv | rebuild in this venv (step 4) |
 | `LNK1104: cannot open 'ifconsol.lib'` | Intel `LIB` not set | the `set LIB=…` line before building |
 | `The input line is too long` | PATH overflow | open a fresh CMD window |
 | `error #6404` in `haskell.f` | long Fortran lines | `/extend-source:132` (already in `setup.py`) |
