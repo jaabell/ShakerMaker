@@ -99,13 +99,13 @@ argument.
 For an FFSP ensemble over a fixed geometry, the **FK Green's functions are
 shared across all realisations** — only the slip distribution and rupture times
 change between realisations, while the source–receiver geometry (and hence the
-nine elementary Green's functions of every slot) stays identical. ShakerMaker
-exploits this by computing the Green's functions **once** (the geometry-mapping
-and kernel stages) and re-running only the cheap per-pair recombination +
+nine elementary Green's functions of every database node) stays identical. ShakerMaker
+exploits this by computing the Green's functions **once** (the `run_inter`
+database) and re-running only the cheap per-pair recombination +
 convolution per realisation. The amortised cost of an extra realisation is
 therefore dominated by the recombination, not the kernel, which is what makes a
 50–500-member probabilistic study tractable — see the
-[OP pipeline](../guides/running.md#the-op-pipeline-run_nearest).
+[`run_inter` section](../guides/running.md#many-receivers-run_inter).
 
 ## References
 
