@@ -58,7 +58,7 @@ from time import perf_counter
 import h5py
 import numpy as np
 
-from shakermaker.run_inter_tensor import COMPS, stencil, stencil4
+from shakermaker.run_inter_tensor import COMPS, check_database, stencil, stencil4
 
 _KERNEL = [None]
 Rupture = namedtuple("Rupture", "source writer")    # a FaultSource and its writer (see stage2_freq)
@@ -363,6 +363,11 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     hm = h5py.File(h5_database_name.replace('.h5', '') + '_map.h5', 'r', locking=False)
     hg = h5py.File(h5_database_name.replace('.h5', '') + '_gf.h5', 'r', locking=False)
     gt = hm["tensor"]; order = int(gt.attrs["order"]); nkeep = int(gt.attrs["nkeep"])
+    try:
+        check_database(gt, dt, nfft, tb, tmax)
+    except ValueError:
+        hm.close(); hg.close()
+        raise
     if order != 3:
         hm.close(); hg.close()
         raise ValueError("stage2='freq' needs order=3")
