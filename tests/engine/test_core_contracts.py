@@ -11,6 +11,9 @@ Each test pins a bug that was fixed or a property the engine relies on:
 - one call with several distances that share the wavenumber step returns,
   for each distance, exactly what a call with that distance alone returns
   (Stage 1 batches slots on this property);
+- the frequency cut leaks at most 5.3e-3 of the peak into the band (5e-4
+  from 20 samples after the first arrival) on a reference pair, sigma 2 and
+  freq_cut 1.25 x band: a guard against changes of the cut taper;
 - the Green's functions stay within 2e-5 of the reference written by the
   core of fork master 6db339a (data/subgreen_reference.npz, gfortran 16.2 on
   Linux, python -m tests.engine.test_core_contracts run with that core); ntout
@@ -246,6 +249,35 @@ def test_subgreen_ntout_is_leading_samples(name, ntout):
 def test_subgreen_rejects_ntout_out_of_range(ntout):
     with pytest.raises(Exception):
         _ref_call(**REF_CASES["surface_fcut10"], ntout=ntout)
+
+
+def test_frequency_cut_leak():
+    # One pair of the V7 validation case (two layers over a half-space, source at
+    # 1.5 km, surface receiver at 1.93 km; dt 0.005, nfft 1024, dk 0.05, sigma 2,
+    # tb 80): freq_cut 12.5 Hz against no cut, after a brick-wall at the 10 Hz band,
+    # in the first 480 samples (the motions of V7). Measured 5.2e-3 overall, in the
+    # samples before the arrival (the start transient of the cut, see subfk.f), and
+    # 2.1e-4 from 20 samples after it.
+    c = _ref_crust()
+    c.split_at_depth(1.5)
+    c.split_at_depth(0.0)
+    dt, nfft, tb, x = 0.005, 1024, 80, np.array([1.93])
+
+    def call(fcut):
+        td, *_ = core.subgreen(
+            c.nlayers, c.get_layer(1.5) + 1, c.get_layer(0.0) + 1, 2, 0, c.d, c.a, c.b, c.rho, c.qa, c.qb,
+            dt, nfft, tb, 1, 2.0, 1, 1, 2, 0.0, 1.0, 0.05, 15.0, 0.9, x,
+            0.0, np.pi / 2, 0.0, 0.0, 0.0, 1.93, 0.0, 0.0, fcut)
+        s = np.fft.rfft(td[0, :, :nfft].astype(np.float64), axis=-1)
+        s[..., np.fft.rfftfreq(nfft, dt) > 10.0] = 0
+        return np.fft.irfft(s, n=nfft, axis=-1)[:, :480]
+
+    cut, ref = call(12.5), call(0.0)
+    peak = np.abs(ref).max(axis=-1)
+    ok = peak > 1e-3 * peak.max()
+    d = np.abs(cut - ref)
+    assert (d.max(axis=-1)[ok] / peak[ok]).max() <= 5.3e-3
+    assert (d[:, tb + 20:].max(axis=-1)[ok] / peak[ok]).max() <= 5e-4
 
 
 if __name__ == "__main__":
