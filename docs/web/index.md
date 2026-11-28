@@ -62,17 +62,16 @@ three components:
 | **Source** | `PointSource` (single point, strike/dip/rake) or `FaultSource` (extended fault), optionally driven by a `SourceTimeFunction` |
 | **Receiver** | `Station` (single point), `StationList`, `DRMBox`, `SurfaceGrid`, or `PointCloudDRMReceiver` |
 
-These three combine into a `ShakerMaker` instance and dispatch either via
-`.run()` (direct, pair-by-pair) or through the three-stage pipeline
-`.gen_pairs()` → `.compute_gf()` → `.run_fast()` — both MPI-parallel. The
-orchestrator `.run_nearest(stage=...)` drives the three stages from a single
-call (running any of stages `0`, `1`, `2`, `'0_1'`, or `'all'`), building a
-database of Green's functions that exploits the cylindrical symmetry of the
-elastic wave-propagation problem: source–receiver pairs are grouped under
-distance tolerances (`delta_h`, `delta_v_rec`, `delta_v_src`), so a Green's
-function computed for one pair is reused for any other pair close enough,
-avoiding redundant FK evaluations. Results are stored in each `Station` and
-optionally written to disk.
+These three combine into a `ShakerMaker` instance and dispatch through one of
+two engines, both MPI-parallel: `.run()` (exact, pair-by-pair, for a few
+stations) or `.run_inter(scheme='tensor')`, which builds a database of Green's
+functions that exploits the cylindrical symmetry of the elastic
+wave-propagation problem: the Green's functions are computed once on a grid of
+source depths × distances per receiver depth (depths exact) and interpolated
+in distance for every pair, avoiding redundant FK evaluations while keeping
+neighbouring receivers of a DRM box coherent (`stage` `1` builds the database,
+`2` sums the pairs, `'all'` does both). Results are stored in each `Station`
+and optionally written to disk.
 
 ## A minimal simulation
 
