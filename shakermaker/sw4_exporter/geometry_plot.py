@@ -16,6 +16,7 @@ are easy to detect and impossible to confuse with real coordinates.
 from pathlib import Path
 
 import numpy as np
+from scipy.integrate import trapezoid
 
 
 # Receivers given as ``depth=D`` are stored with z = -(D + _DEPTH_ENCODE_OFFSET)
@@ -213,7 +214,7 @@ def read_sw4_geometry_h5(path):
             # (SourceTimeFunction.data), regardless of STF type -- matches
             # how e.g. SRF2 itself normalises to unit area and scales by slip.
             source_slip = np.array([
-                float(np.trapz(values[off:off + n], dx=d)) if n > 1 else 0.0
+                float(trapezoid(values[off:off + n], dx=d)) if n > 1 else 0.0
                 for off, n, d in zip(offsets, npts, dt)
             ])
 
