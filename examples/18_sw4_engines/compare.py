@@ -1,4 +1,4 @@
-# 18 - SW4 reference cases: the four ShakerMaker engines against SW4 and against the exact engine.
+# 18 - SW4 reference cases: the ShakerMaker engines against SW4 and against the exact engine.
 #
 #   python compare.py [sm_dir] [out_dir]      # defaults: data/sm and ../17_sw4_reference/data/sm, _output
 #
@@ -22,7 +22,7 @@ import numpy as np
 from scipy.signal import butter, sosfiltfilt
 
 here = os.path.dirname(os.path.abspath(__file__))
-# Inputs of 17_sw4_reference (receivers, faults, SW4 solutions and the exact, nearest and tensor results);
+# Inputs of 17_sw4_reference (receivers, faults, SW4 solutions and the exact and tensor results);
 # this folder adds the results of run() (data/sm).
 ref17 = os.path.join(here, "..", "17_sw4_reference", "data")
 if not os.path.isdir(ref17):
@@ -33,7 +33,7 @@ out_dir = sys.argv[2] if len(sys.argv) > 2 else os.path.join(here, "_output")
 os.makedirs(out_dir, exist_ok=True)
 
 cases = ["loh1_p1", "loh1_p2", "loh1_f1", "layered_p1", "layered_p2", "layered_f1"]
-engines = ["run", "exact", "nearest", "inter_tensor"]
+engines = ["run", "exact", "inter_tensor"]
 bands = {"0.1-2.0": (0.1, 2.0), "0.1-0.5": (0.1, 0.5), "0.5-1.0": (0.5, 1.0), "1.0-2.0": (1.0, 2.0)}
 tmax = {"loh1": 12.0, "layered": 15.0}
 dt = 0.01
