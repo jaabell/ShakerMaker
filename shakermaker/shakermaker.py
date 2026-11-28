@@ -3141,8 +3141,8 @@ class ShakerMaker:
         ``freq_cut`` (Hz): the FK core stops at 1.4 * freq_cut with a cosine taper
         from freq_cut (frequencies below it are the same operations as without the
         cut). None (default) = 2.5 * ``f_err``; 0 = up to Nyquist. A value below
-        2 * ``f_err`` prints a warning: the cut leaks into the band, about 1e-2 of the
-        peak at 1.25 * f_err, 2e-3 at 2 * f_err, 6e-4 at 2.5 * f_err.
+        2 * ``f_err`` prints a warning: the cut leaks into the band (V7 against the uncut
+        run, max over the peak: 1.3e-2 at 1.25 * f_err, 7e-3 at 2, 4e-3 at 2.5, 5e-4 at 5).
 
         ``on_unresolved`` ('raise' default, or 'warn'): when Stage 1 leaves distance
         cells that miss ``eps_v`` at ``dh_min`` and the largest value error is above 10 %,
@@ -3229,7 +3229,7 @@ class ShakerMaker:
             freq_cut = 2.5 * f_err
         elif 0 < freq_cut < 2.0 * f_err and rank == 0:
             print(f"WARNING run_inter: freq_cut = {freq_cut:g} Hz is below 2 * f_err = {2 * f_err:g} Hz; the cut leaks into "
-                  f"the band (measured: 1.25x f_err about 1e-2 of the peak, 2x about 2e-3, 2.5x about 6e-4). "
+                  f"the band (measured on V7 against the uncut run, max of the peak: 1.25x 1.3e-2, 2x 7e-3, 2.5x 4e-3, 5x 5e-4). "
                   f"Default is 2.5 * f_err.", flush=True)
         if dh0 is None:
             dh0 = 2.0 * dh_min
