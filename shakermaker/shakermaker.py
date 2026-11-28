@@ -3098,6 +3098,7 @@ class ShakerMaker:
                   node_spectrum='truncated',
                   resume=False,
                   backend='cpu',
+                  ruptures=None,
                   # General
                   verbose=False,
                   debugMPI=False,
@@ -3163,6 +3164,11 @@ class ShakerMaker:
         ``backend`` 'cpu' (default, numba) or 'gpu' (CuPy, complex64; the same sum on the
         device, RuntimeError with the reason when no device is usable).
 
+        ``ruptures`` (``stage=2``, ``stage2='freq'``): a list of ``(FaultSource, writer)``
+        summed in one pass over the database, in place of the model's source and
+        ``writer``; every rupture has the point sources of the model at the same
+        positions, with its own mechanism, rupture time and source time function.
+
         ``resources`` (dict, optional): the resource policy, above ``shakermaker.toml`` and the
         ``SM_*`` variables (shakermaker/planner.py): ``device`` 'auto' | 'cpu' | 'gpu',
         ``procs_per_node``, ``threads``, ``mem_gb`` (per machine), ``stage2`` 'auto' | 'time' |
@@ -3188,6 +3194,13 @@ class ShakerMaker:
             return run_plan
         if resume and stage2 != 'freq':
             raise ValueError("resume needs stage2='freq'")
+        if ruptures is not None:
+            if stage2 != 'freq' or stage != 2:
+                raise ValueError("ruptures needs stage=2 and stage2='freq'")
+            if writer is not None:
+                raise ValueError("ruptures carry their own writers: pass writer=None")
+            if len(ruptures) == 0:
+                raise ValueError("ruptures is empty")
         _NODE_MONITOR.start()
         crust = self._crust
         own_tol = crust.__dict__.get("depth_tol")
@@ -3207,8 +3220,8 @@ class ShakerMaker:
                 from shakermaker.stage2_freq import stage2_freq
                 stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                             writer=writer, writer_mode=writer_mode, precision=precision,
-                            node_spectrum=node_spectrum, resume=resume, backend=backend, plan=run_plan,
-                            showProgress=showProgress)
+                            node_spectrum=node_spectrum, resume=resume, ruptures=ruptures, backend=backend,
+                            plan=run_plan, showProgress=showProgress)
             elif stage in (2, 'all'):
                 _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                                   writer=writer, writer_mode=writer_mode, showProgress=showProgress,
