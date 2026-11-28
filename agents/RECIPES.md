@@ -272,7 +272,7 @@ from shakermaker.sl_extensions import DRMBox
 from shakermaker.slw_extensions import DRMHDF5StationListWriter
 
 band = 20.0
-params = dict(scheme='tensor', f_err=band, freq_cut=1.25 * band, dh_min=0.020 * 20.0 / band,
+params = dict(scheme='tensor', f_err=band, dh_min=0.020 * 20.0 / band,
               dt=0.0025, nfft=65536, tb=800, dk=0.1, kc=30, sigma=2, taper=0.9, pmax=1,
               tmin=0.0, tmax=65.5)
 box = DRMBox([x0, y0, 0.0], [42, 42, 12], [0.0025] * 3, metadata={"name": "box"})
