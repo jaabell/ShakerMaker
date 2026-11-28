@@ -103,16 +103,21 @@ large boxes are feasible.
 
 !!! warning "Use `run_inter` for DRM boxes driven by many sources"
     The DRM turns the difference between the two layers of nodes into
-    effective forces, so the two layers must be coherent. Reusing Green's
-    functions by slot (`run_nearest` with tolerances of tens of metres) leaves a
+    effective forces, so the two layers must be coherent. Reusing one Green's
+    function for nearby nodes (tolerances of tens of metres) leaves a
     staircase across the box that becomes spurious high-frequency input (a
-    free-field model amplified 4.5–7 Hz by 7–12 times in one test). Build DRM
-    boxes with `run_inter(scheme='tensor')`: see the
-    [run_inter guide](run_inter.md) and
-    [Interpolated Green's functions](../background/gf_interpolation.md).
+    free-field model amplified 4.5–7 Hz by 7–12 times in one test). `run()`
+    above is exact but costs one FK evaluation per pair; build production DRM
+    boxes with `run_inter(scheme='tensor')`:
 
-!!! warning "Deprecated"
-    `run_nearest()` and its stages are scheduled for removal; use `run_inter(scheme='tensor')` for dense receiver sets and DRM boxes, `run()` for a few stations.
+    ```python
+    model.run_inter(stage='all', h5_database_name='./gf/drm', scheme='tensor',
+                    f_err=10.0, freq_cut=25.0, dh_min=0.040,
+                    dt=0.005, nfft=4096, tb=500, dk=0.1, writer=writer)
+    ```
+
+    See the [run_inter guide](run_inter.md) and
+    [Interpolated Green's functions](../background/gf_interpolation.md).
 
 ## The H5DRM file
 
