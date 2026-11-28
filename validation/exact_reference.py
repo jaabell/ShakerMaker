@@ -16,7 +16,7 @@ from scipy import fft as sfft
 from scipy.signal import fftconvolve
 
 from shakermaker import shakermaker as smod
-from shakermaker.run_inter_tensor import COMPS, stencil, stencil4
+from shakermaker.gf_database import COMPS, stencil, stencil4
 
 try:
     import hdf5plugin  # noqa: F401  (filters of zstd and zfp databases)
