@@ -36,14 +36,10 @@ RUN = dict(scheme='tensor', f_err=FMAX, freq_cut=FREQ_CUT, dh_min=0.020 * 20.0 /
            eps_s=0.05, store='zfp20', decimate=True, tmin=0.0, tmax=TMAX, showProgress=False, **FK)
 
 
-def _model():
+def _fault(seed=7, tt_shift=0.0):
+    """16 point sources on fixed positions; mechanisms, STFs and rupture times drawn from seed."""
     from shakermaker.stf_extensions import Discrete
-    crust = CrustModel(4)
-    crust.add_layer(0.200, 1.32, 0.75, 2.40, 1000.0, 1000.0)
-    crust.add_layer(0.800, 2.75, 1.57, 2.50, 1000.0, 1000.0)
-    crust.add_layer(14.50, 5.50, 3.14, 2.50, 1000.0, 1000.0)
-    crust.add_layer(0.000, 7.00, 4.00, 2.67, 1000.0, 1000.0)
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(seed)
     src = []
     for i in range(4):
         for j in range(4):
@@ -53,9 +49,26 @@ def _model():
             svf /= np.trapz(svf, dx=t[1] - t[0])
             src.append(PointSource([4.0 + 0.3 * i, -0.5 + 0.3 * j, 3.0 + 0.2 * j],
                                    [10 + 20 * rng.random(), 60 + 20 * rng.random(), 90 + 30 * rng.random()],
-                                   tt=0.5 * i + 0.1 * j, stf=Discrete(svf * (0.5 + rng.random()), t)))
+                                   tt=0.5 * i + 0.1 * j + tt_shift, stf=Discrete(svf * (0.5 + rng.random()), t)))
+    return FaultSource(src, {"name": f"f{seed}"})
+
+
+def _crust():
+    crust = CrustModel(4)
+    crust.add_layer(0.200, 1.32, 0.75, 2.40, 1000.0, 1000.0)
+    crust.add_layer(0.800, 2.75, 1.57, 2.50, 1000.0, 1000.0)
+    crust.add_layer(14.50, 5.50, 3.14, 2.50, 1000.0, 1000.0)
+    crust.add_layer(0.000, 7.00, 4.00, 2.67, 1000.0, 1000.0)
+    return crust
+
+
+def _model(fault=None):
     box = DRMBox([0.0, 0.0, 0.0], [6, 6, 3], [0.005] * 3, {"name": "box"})
-    return sm.ShakerMaker(crust, FaultSource(src, {"name": "f"}), box)
+    return sm.ShakerMaker(_crust(), fault or _fault(), box)
+
+
+# three ruptures on the positions of the model: other mechanisms, STFs and rupture times
+RUPTURES = ((21, 0.0), (22, 0.4), (23, 0.9))
 
 
 def _traces(data):
@@ -307,3 +320,60 @@ def test_run_inter_passes_the_plan_capacity(runs, monkeypatch):
     _with_plan(monkeypatch, receiver_block=1)
     with pytest.raises(ValueError, match="blocks"):
         _model().run_inter(stage=2, h5_database_name=runs["db"], writer=_Capture("unused"), stage2='freq', **RUN)
+
+
+def _one_pass(db, tmp_path, **kw):
+    ws = [_Capture(str(tmp_path / f"rup{k}")) for k in range(len(RUPTURES))]
+    _model().run_inter(stage=2, h5_database_name=db, stage2='freq',
+                       ruptures=[(_fault(*r), w) for r, w in zip(RUPTURES, ws)], **dict(RUN, **kw))
+    return [_traces(w.data) for w in ws]
+
+
+def _separate(db, **kw):
+    out = []
+    for r in RUPTURES:
+        w = _Capture("unused")
+        _model(_fault(*r)).run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq', **dict(RUN, **kw))
+        out.append(_traces(w.data))
+    return out
+
+
+def _worst(a, b):
+    return max(np.abs(x[i] - y[i]).max() / np.abs(y[i]).max() for x, y in zip(a, b) for i in y)
+
+
+@pytest.mark.parametrize("precision, tol", [("complex128", 1e-12), ("complex64", 1e-6)])
+def test_ruptures_in_one_pass(runs, tmp_path, precision, tol):
+    one = _one_pass(runs["db"], tmp_path, precision=precision)
+    sep = _separate(runs["db"], precision=precision)
+    assert _worst(one, sep) <= tol
+    assert _worst(one[1:], one[:1]) > 0.1                 # the ruptures do differ
+
+
+def test_ruptures_in_several_passes(runs, tmp_path):
+    from shakermaker.stage2_freq import stage2_freq
+    m = _model()
+    m._crust.depth_tol = 1e-6
+    ws = [_Capture(str(tmp_path / f"p{k}")) for k in range(len(RUPTURES))]
+    stage2_freq(m, runs["db"], dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX,
+                ruptures=[(_fault(*r), w) for r, w in zip(RUPTURES, ws)],
+                plan={"stage2": {"ruptures_per_pass": 2}}, showProgress=False)
+    assert _worst([_traces(w.data) for w in ws], _one_pass(runs["db"], tmp_path)) <= 1e-6
+
+
+def test_rupture_errors(runs, tmp_path):
+    db, w = runs["db"], _Capture(str(tmp_path / "e"))
+    base = [_fault(21).get_source_by_id(i) for i in range(16)]
+    moved = FaultSource([PointSource(np.array(ps.x) + (0.001 if i == 5 else 0.0), ps.angles, tt=ps.tt, stf=ps.stf)
+                         for i, ps in enumerate(base)], {"name": "moved"})
+    fewer = FaultSource([_fault(22).get_source_by_id(i) for i in range(15)], {"name": "fewer"})
+    for bad in ([(_fault(21), w), (moved, w)], [(_fault(21), w), (fewer, w)]):
+        with pytest.raises(ValueError):
+            _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=bad, **RUN)
+    good = [(_fault(21), w)]
+    for kw in (dict(writer=w), dict(stage2='time'), dict(stage='all')):
+        args = dict(dict(RUN, stage=2, stage2='freq', ruptures=good), **kw)
+        with pytest.raises(ValueError):
+            _model().run_inter(h5_database_name=db, **args)
+    with pytest.raises(ValueError):
+        _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=[], **RUN)
