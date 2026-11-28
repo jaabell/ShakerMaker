@@ -471,18 +471,20 @@ nfft = 1024
 tb = 80
 dk = 0.05
 tmax = 2.0
-engines = ["run", "tensor_dec_eps01", "tensor_nodec_eps01", "tensor_dec_eps001", "tensor_dec_eps01_freq", "tensor_dec_eps001_freq"]
+engines = ["run", "run_cut", "tensor_dec_eps01", "tensor_nodec_eps01", "tensor_dec_eps001", "tensor_dec_eps01_freq", "tensor_dec_eps001_freq"]
 expected_runtime_s = 600
 
-[cases.v7_interpolation_method.inter]   # arguments common to the run_inter variants (band 10 Hz, freq_cut 1.25 x band)
+[cases.v7_interpolation_method.inter]   # arguments common to the run_inter variants (band 10 Hz, freq_cut 2.5 x band)
 f_err = 10.0
-freq_cut = 12.5
+freq_cut = 25.0                          # 2.5 x band, the default of run_inter; `run_cut` uses the same cut
 dh_min = 0.01
 dh0 = 0.04
 
 [cases.v7_interpolation_method.thresholds]
 exact_max_rel = 2e-4         # time path: placement by 4-tap Lagrange, ~2e-4 of the peak
-run_max_rel = 3e-2
+run_max_rel = 5.1e-4         # against run() with the same cut (`run_cut`): 2.5e-4 measured on every variant, both Stage 2 paths
+                             # (before the Discrete end-point fix and one STF resampling: 3e-3 for the freq path); the uncut
+                             # run() differs by the leak of the cut (`uncut_max` in the CSV), not an interpolation error
 
 # The frequency path places every pair exactly: against its own exact reference it must reach ~1e-5.
 [cases.v7_interpolation_method.thresholds_engine.tensor_dec_eps01_freq]
@@ -490,6 +492,10 @@ exact_max_rel = 2e-5
 
 [cases.v7_interpolation_method.thresholds_engine.tensor_dec_eps001_freq]
 exact_max_rel = 2e-5
+
+[engines.run_cut]            # run() with the FK cut of the case's freq_cut: the reference of the V7 interpolation error
+method = "run"
+same_cut = true
 
 [engines.tensor_dec_eps01]
 method = "run_inter"
