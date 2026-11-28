@@ -214,7 +214,7 @@ def fault(seed):                       # same positions, own mechanism, rupture 
     rng = np.random.default_rng(seed); src = []
     for k in range(4):
         tr = 0.2 + 0.2 * rng.random(); t = np.linspace(0, tr, 40)
-        svf = np.sin(np.pi * t / tr) ** 2; svf /= np.trapezoid(svf, dx=t[1] - t[0])
+        svf = np.sin(np.pi * t / tr) ** 2; svf /= np.trapz(svf, dx=t[1] - t[0])
         src.append(PointSource([1.5 + 0.2 * k, 0.5, 1.5], [360 * rng.random(), 60, 90], tt=0.2 * k * rng.random(),
                                stf=Discrete(svf, t)))
     return FaultSource(src, {"name": f"rupture{seed}"})
