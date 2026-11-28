@@ -22,8 +22,15 @@ specific file/line and should be re-verified if the code changes.
 
 ```
 shakermaker/
-  shakermaker.py        <- class ShakerMaker: THE engine. See 05_check_parameters.md,
-                            06_engine_run_modes.md, 08_drm_workflow.md, 09_sw4_export.md.
+  shakermaker.py        <- class ShakerMaker: the facade (run, run_inter, exporters, MPI state).
+                            See 05_check_parameters.md, 06_engine_run_modes.md, 08_drm_workflow.md,
+                            09_sw4_export.md.
+  core_calls.py          <- FK core calls of run() (call_core, _subtrav_t0, _win_run). See 06_engine_run_modes.md.
+  gf_database.py         <- Stages 0-1 of run_inter (database). See 13_run_inter.md.
+  stage2_time.py         <- Stage 2 of run_inter in time. See 13_run_inter.md.
+  stage2_freq.py         <- Stage 2 of run_inter in frequency (CPU/GPU). See 13_run_inter.md.
+  planner.py             <- resource plan of run_inter. See 13_run_inter.md.
+  perf.py                <- performance counters (SM_PERF_JSON, SM_NODE_MONITOR). See 11_mpi_and_hpc.md.
   crustmodel.py          <- CrustModel. See 01_crust_model.md.
   pointsource.py          <- PointSource. See 02_sources_and_stf.md.
   faultsource.py          <- FaultSource. See 02_sources_and_stf.md.
@@ -87,15 +94,12 @@ Two engines stay:
    (`stage2_freq.stage2_freq`: exact placement, receivers owned per MPI rank,
    `resume`, several ruptures in one pass with `ruptures=`, `backend='gpu'`),
    the default when its spectra fit in memory, and `stage2='time'`
-   (`run_inter_tensor.stage2_tensor`) otherwise.
+   (`stage2_time.stage2_tensor`) otherwise.
 
-**Deprecated:** the slot-reuse pipeline — `gen_pairs` (Stage 0) →
-`compute_gf` (Stage 1) → `run_fast` (Stage 2), or the wrapper
-`run_nearest(stage=...)` — is scheduled for removal and emits a
-`DeprecationWarning`. It deduplicates geometrically equivalent
-(source, receiver) pairs; that reuse by slot leaves a staircase across a DRM
-box that becomes spurious high-frequency input (B15, B18, P11 explain why).
-See `06_engine_run_modes.md`.
+Module map: `shakermaker/shakermaker.py` is the facade (`ShakerMaker`,
+`run`, `run_inter`, exporters, MPI state); `core_calls.py` (FK core calls of
+`run()`), `gf_database.py` (Stages 0-1 of `run_inter`), `stage2_time.py`,
+`stage2_freq.py`, `planner.py`, `perf.py`. See `13_run_inter.md`.
 
 Outside the engines, `shakermaker.core.subgreen(...)` can be called directly,
 bypassing the whole object model, only to explore the FK kernel itself
@@ -113,9 +117,9 @@ it never blocks execution, it only prints a report.
 - **MPI plotting**: `ZENTPlot`, `StationPlot`, `SourcePlot` all check MPI
   internally and only draw on rank 0 — safe to call unconditionally inside
   an MPI script.
-- **Windows large-stack relaunch**: `run`/`compute_gf`/`run_fast`/
-  `run_nearest` auto-relaunch themselves in a 64 MB-stack thread on Windows
-  so the Fortran FK core doesn't segfault on large `nfft`. Don't bypass this.
+- **Windows large-stack relaunch**: `run` auto-relaunches itself in a
+  64 MB-stack thread on Windows (`core_calls._win_run`) so the Fortran FK
+  core doesn't segfault on large `nfft`. Don't bypass this.
   See `11_mpi_and_hpc.md`.
 - **Build and numpy: one pinned stack.** `requirements-dev.txt` (numpy 2.2.6,
   meson, ninja, ...) on every machine; `python setup.py build_ext --inplace`
@@ -124,12 +128,9 @@ it never blocks execution, it only prints a report.
   another numpy major version. Environments: `tools/dev/linux_env.sh` (PC),
   `tools/dev/cluster_env.sh` (cluster). See `11_mpi_and_hpc.md`, "Build
   toolchain".
-- **Numba is required by `gen_pairs`**: Stage 0 groups the pairs with a hash
-  table on rank 0 alone (cost linear in the number of pairs, ~4 bytes per pair).
-- **HDF5 double-file convention**: the OP pipeline writes `<root>_map.h5` +
+- **HDF5 double-file convention**: `run_inter` writes `<root>_map.h5` +
   `<root>_gf.h5` — always pass the **root** name (no `.h5` suffix needed,
-  it's stripped/added consistently) to `gen_pairs`/`compute_gf`/`run_fast`/
-  `run_nearest`.
+  it's stripped/added consistently) as `h5_database_name`.
 - **`HDF5_USE_FILE_LOCKING=FALSE`**: set this environment variable before
   MPI runs on shared cluster filesystems — see `11_mpi_and_hpc.md`.
 - **SciPy `trapz`/`trapezoid` shim: no longer needed.** Several older
@@ -147,8 +148,8 @@ it never blocks execution, it only prints a report.
 2. Identify which **source type** you need (`02_sources_and_stf.md` for
    point/finite-fault sources with a standard STF, or `03_ffsp_source.md`
    for a stochastic finite-fault via FFSP).
-3. Identify which **run tier** fits your problem size (`06_engine_run_modes.md`)
-   — legacy for small/debug, OP/`run_nearest` for anything with many
+3. Identify which **engine** fits your problem size (`06_engine_run_modes.md`)
+   — `run()` for a few stations/debug, `run_inter` for anything with many
    receivers or that needs to reuse Green's Functions across realizations.
 4. Identify which **writer** you need (`07_writers_persistence.md`):
    plain `HDF5StationListWriter`, `DRMHDF5StationListWriter` for OpenSees
