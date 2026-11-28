@@ -112,6 +112,30 @@ if ($abort) {
     exit 1
 }
 
+# Installed binaries must not be in use: Windows locks a loaded .pyd, so the
+# install step fails half-way if a Jupyter kernel / Python session that
+# imported shakermaker is still open.
+$lockedPyd = @()
+$pydFilter = if ($FFSPOnly) { "ffsp_core*.pyd" } else { "*.pyd" }
+Get-ChildItem "$SITE_PKG\shakermaker" -Recurse -Filter $pydFilter -ErrorAction SilentlyContinue | ForEach-Object {
+    try {
+        $fs = [System.IO.File]::Open($_.FullName, 'Open', 'ReadWrite', 'None')
+        $fs.Close()
+    } catch {
+        $lockedPyd += $_.FullName
+    }
+}
+if ($lockedPyd.Count -gt 0) {
+    Write-Host ""
+    Print-FAIL "ShakerMaker is loaded by a running Python process - cannot overwrite:"
+    foreach ($f in $lockedPyd) { Print-INFO $f }
+    Print-INFO "Close the Jupyter kernels / Python sessions that imported shakermaker and run this step again."
+    Log "[!!] Build aborted - installed .pyd locked: $($lockedPyd -join ', ')"
+    Wait-Enter
+    exit 1
+}
+Print-OK "Installed binaries are not in use"
+
 # ==============================================================================
 Print-Header "STEP 2 - Create ifort.bat Wrapper"
 # ==============================================================================
@@ -150,6 +174,10 @@ $buildCmdScript = "$env:TEMP\shakermaker_build_cmd.bat"
 $cmdContent = @"
 @echo off
 chcp 65001 >nul
+rem setvars.bat runs "call vars.bat" from the current folder; this variable would break it
+set NoDefaultCurrentDirectoryInExePath=
+rem skip the VsDevCmd telemetry launcher (slow, and leaves a background process)
+set VSCMD_SKIP_SENDTELEMETRY=1
 
 echo.
 echo  Initializing Visual Studio environment...
@@ -190,15 +218,13 @@ $cmdContent | Set-Content $buildCmdScript -Encoding ASCII
 Log "CMD build script written to $buildCmdScript"
 
 # Run the CMD script
-$process = Start-Process -FilePath "cmd.exe" -ArgumentList "/c `"$buildCmdScript`"" `
-    -NoNewWindow -Wait -PassThru
+$buildExit = Invoke-CmdScript $buildCmdScript
 
-if ($process.ExitCode -eq 0) {
+if ($buildExit -eq 0) {
     Print-OK "Build completed successfully"
     Log "[OK] Build subprocess exited 0"
-} elseif ($process.ExitCode -eq 2) {
-    Print-INFO "First attempt failed - this is normal on long venv names (WinError 206)"
-    Print-INFO "Retrying build using compilation cache..."
+} elseif ($buildExit -eq 2) {
+    Print-INFO "First attempt failed - retrying once (read the error above if it fails again)"
     Log "[--] First build attempt failed - retrying with cache"
 
     # Wait up to 20s for numpy's CPU dispatch cache to be written to disk.
@@ -211,21 +237,20 @@ if ($process.ExitCode -eq 0) {
     }
     if ($waited -gt 0) { Print-INFO "Waited ${waited}s for cache file before retrying" }
 
-    $process2 = Start-Process -FilePath "cmd.exe" -ArgumentList "/c `"$buildCmdScript`"" `
-        -NoNewWindow -Wait -PassThru
+    $buildExit2 = Invoke-CmdScript $buildCmdScript
 
-    if ($process2.ExitCode -eq 0) {
+    if ($buildExit2 -eq 0) {
         Print-OK "Build completed successfully on second attempt"
         Log "[OK] Build succeeded on retry"
     } else {
-        Print-FAIL "Build failed on retry (exit code $($process2.ExitCode))"
+        Print-FAIL "Build failed on retry (exit code $buildExit2)"
         Log "[!!] Build failed on retry"
         Wait-Enter
         exit 1
     }
 } else {
-    Print-FAIL "Build failed (exit code $($process.ExitCode))"
-    Log "[!!] Build subprocess exited $($process.ExitCode)"
+    Print-FAIL "Build failed (exit code $buildExit)"
+    Log "[!!] Build subprocess exited $buildExit"
     Wait-Enter
     exit 1
 }
@@ -245,13 +270,7 @@ Print-Header "STEP 4 - Create sitecustomize.py"
 # Required in BOTH the venv site-packages AND the Python base site-packages
 # so that Jupyter and VS Code find the DLLs regardless of how they launch.
 
-$siteContent = @"
-import os
-os.environ["I_MPI_FABRICS"] = "shm"
-os.environ["FI_PROVIDER"] = "sockets"
-os.add_dll_directory(r"$INTEL_BIN")
-os.add_dll_directory(r"$INTEL_MPI")
-"@
+$siteContent = Get-SiteCustomizeContent @($INTEL_BIN, $INTEL_MPI)
 
 # Find Python base site-packages
 $pythonExeBase = & "$VENV_PATH\Scripts\python.exe" -c "import sys; print(sys._base_executable)" 2>&1
@@ -347,6 +366,8 @@ $smokeScript = "$env:TEMP\shakermaker_smoke.bat"
 $smokeContent = @"
 @echo off
 chcp 65001 >nul
+set NoDefaultCurrentDirectoryInExePath=
+set VSCMD_SKIP_SENDTELEMETRY=1
 call "$VS_DEV_CMD" -arch=x64 -host_arch=x64 >nul 2>&1
 call "$SETVARS_BAT" intel64 >nul 2>&1
 call "$VENV_PATH\Scripts\activate.bat" >nul 2>&1
@@ -363,10 +384,9 @@ exit /b 0
 $smokeContent | Set-Content $smokeScript -Encoding ASCII
 Write-Host "  Testing core import inside initialized CMD..." -ForegroundColor White
 
-$smokeProcess = Start-Process -FilePath "cmd.exe" -ArgumentList "/c `"$smokeScript`"" `
-    -NoNewWindow -Wait -PassThru
+$smokeExit = Invoke-CmdScript $smokeScript
 
-if ($smokeProcess.ExitCode -eq 0) {
+if ($smokeExit -eq 0) {
     Print-OK "core import OK"
     Log "[OK] smoke test passed"
 } else {

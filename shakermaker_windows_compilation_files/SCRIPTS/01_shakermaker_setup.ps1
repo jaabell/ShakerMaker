@@ -52,16 +52,13 @@ Print-Header "STEP 0 - Clean stale sitecustomize.py"
 $INTEL_BIN_PATH = "C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin"
 $INTEL_MPI_PATH = "C:\Program Files (x86)\Intel\oneAPI\mpi\latest\bin"
 
-$cleanSiteContent = @"
-import os
-os.environ["I_MPI_FABRICS"] = "shm"
-os.environ["FI_PROVIDER"] = "sockets"
-os.add_dll_directory(r"$INTEL_BIN_PATH")
-os.add_dll_directory(r"$INTEL_MPI_PATH")
-"@
+$cleanSiteContent = Get-SiteCustomizeContent @($INTEL_BIN_PATH, $INTEL_MPI_PATH)
 
 try {
-    $pyBaseExe = (py -3.10 -c "import sys; print(sys.executable)" 2>&1)
+    $pyBaseExe = (py $PY_CMD -c "import sys; print(sys.executable)" 2>$null)
+    if ($LASTEXITCODE -ne 0 -or -not $pyBaseExe -or -not (Test-Path "$pyBaseExe")) {
+        throw "Python $PYTHON_VERSION is not installed yet (it will be installed below)"
+    }
     $pyBaseDir  = Split-Path $pyBaseExe
 
     # Check root of Python base (e.g. C:\Users\...\Python310\sitecustomize.py)
@@ -84,8 +81,8 @@ try {
     Print-OK "Clean sitecustomize.py written to Python base"
     Log "[OK] Clean sitecustomize.py written to $siteBase"
 } catch {
-    Print-FAIL "Could not clean Python base sitecustomize.py: $_"
-    Log "[!!] sitecustomize.py clean failed: $_"
+    Print-SKIP "Python base sitecustomize.py not touched: $_"
+    Log "[--] sitecustomize.py clean skipped: $_"
 }
 
 $siteVenv = "$VENV_PATH\Lib\site-packages\sitecustomize.py"
@@ -247,7 +244,7 @@ Write-Host "  Virtual environment : $VENV_NAME" -ForegroundColor White
 Write-Host "  Location            : $VENV_PATH" -ForegroundColor White
 Write-Host ""
 
-$confirm = Read-Host "  Do you want to proceed with the installation? (Y/N - Enter = Yes)"
+$confirm = if ($NonInteractive) { "" } else { Read-Host "  Do you want to proceed with the installation? (Y/N - Enter = Yes)" }
 if ($confirm -ne "" -and $confirm -notmatch "^[Yy]$") {
     Write-Host "  Aborted by user." -ForegroundColor Red
     Log "Aborted by user"
@@ -360,13 +357,7 @@ Print-Header "STEP 8 - Fix Python Base sitecustomize.py"
 $INTEL_BIN_PATH = "C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin"
 $INTEL_MPI_PATH = "C:\Program Files (x86)\Intel\oneAPI\mpi\latest\bin"
 
-$siteContent = @"
-import os
-os.environ["I_MPI_FABRICS"] = "shm"
-os.environ["FI_PROVIDER"] = "sockets"
-os.add_dll_directory(r"$INTEL_BIN_PATH")
-os.add_dll_directory(r"$INTEL_MPI_PATH")
-"@
+$siteContent = Get-SiteCustomizeContent @($INTEL_BIN_PATH, $INTEL_MPI_PATH)
 
 $pythonBaseExe = & $pythonExe -c "import sys; print(sys._base_executable)" 2>&1
 $pythonBaseDir = Split-Path $pythonBaseExe
