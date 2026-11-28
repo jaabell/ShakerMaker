@@ -7,8 +7,8 @@ holds the same values as the original per-station writer, a minimal copy of
 which is kept here (`_reference_rows`): interp1d per component, backward
 difference, cumulative trapezoid, rows E, N, Z of station i at 3*i.
 
-The MPI side (batched Stage 2 against one rank, arrival-order receive) is
-checked in tests/engine/mpi_engine_contract.py. Here, under mpirun: a writer
+The MPI side (Stage 2 against one rank, receivers written in arrival order) is
+checked in tests/engine/mpi_stage2_freq.py. Here, under mpirun: a writer
 whose last block fails inside close() aborts every rank instead of leaving
 them waiting (run this module with mpirun to get that case).
 """
@@ -194,9 +194,8 @@ def _failing_close_run(work):
     sta = StationList([Station([2.0 + 0.5 * i, -1.0 + 0.5 * j, 0.0]) for i in range(8) for j in range(5)], {})
     model = ShakerMaker(SCEC_LOH_1(), src, sta)
     w = _FailingCloseWriter(os.path.join(work, "out.h5")) if MPI.COMM_WORLD.rank == 0 else None
-    model.run_nearest(h5_database_name=os.path.join(work, "db.h5"), dt=0.02, nfft=256, dk=0.1, tb=50,
-                      delta_h=0.0025, delta_v_rec=0.0025, delta_v_src=0.2, writer=w,
-                      writer_mode="progressive", tmin=0.0, tmax=4.0, showProgress=False)
+    model.run_inter(h5_database_name=os.path.join(work, "db.h5"), dt=0.02, nfft=256, dk=0.1, tb=50,
+                    stage2="time", writer=w, writer_mode="progressive", tmin=0.0, tmax=4.0, showProgress=False)
 
 
 @pytest.mark.skipif(shutil.which("mpirun") is None, reason="mpirun not available")
