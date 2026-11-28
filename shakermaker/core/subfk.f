@@ -5,8 +5,18 @@
      &  ntout)
 C     fcut (Hz, 0 = previous behaviour): frequencies above 1.4*fcut are not
 C     computed (left zero) and a cosine taper from fcut to 1.4*fcut multiplies
-C     the usual filter; below fcut every operation is the same as without it,
-C     since every frequency is integrated on its own.
+C     the usual filter.
+C     The cut is not exact below it: the spectra are on the damped contour
+C     w - i sigma, and the trace is multiplied by exp(sigma t) after the
+C     inverse FFT over the periodic window. That product spreads the content
+C     the cut removes (and the content above 1.4*fcut that is never computed)
+C     into every band; the error sits at the start of the trace, in the
+C     samples before the first arrival (the tb samples). With sigma 2 and
+C     fcut 1.25 x band it is about 5e-3 of the peak there and 1-4e-4 after
+C     the arrival; it falls with sigma, with longer windows and with fcut
+C     further from the band (1.7e-3 at 2 x band). A taper that starts lower
+C     (at the band edge) reduces that peak but moves the error into the top
+C     of the band, and the motions compare worse with SW4.
 C     ntout: samples of tdata returned (2*nfft = every sample); the leading
 C     ntout samples are the same as with the full length.
       implicit none
