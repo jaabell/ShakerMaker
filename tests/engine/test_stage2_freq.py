@@ -25,7 +25,7 @@ import shakermaker.shakermaker as sm
 from shakermaker.crustmodel import CrustModel
 from shakermaker.faultsource import FaultSource
 from shakermaker.pointsource import PointSource
-from shakermaker.run_inter_tensor import COMPS, stencil4
+from shakermaker.gf_database import COMPS, stencil4
 from shakermaker.sl_extensions import DRMBox
 from shakermaker.stage2_freq import fft_size
 from tests.engine.run_inter_common import _Capture
