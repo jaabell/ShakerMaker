@@ -211,6 +211,32 @@ every rank uses the same block sizes. One `[plan] ...` line is printed; with
 `docs/web/guides/performance.md` section 9. `SM_DEVICE=cpu` guarantees CuPy is
 never imported; a Slurm job without `SLURM_JOB_GPUS` never uses a GPU.
 
+## GPU nodes (`run_inter`, `stage2='freq', backend='gpu'`)
+
+The frequency-domain Stage 2 of `run_inter` can sum on an NVIDIA GPU
+(`13_run_inter.md`, "Running Stage 2 on a GPU"). On a cluster:
+
+- Ask for the device in the job: `#SBATCH -p gpu --gres=gpu:1 -N 1` (one node;
+  the ranks of the node share its GPU, `CUDA_VISIBLE_DEVICES` is set by Slurm).
+  `nvidia-smi -L` inside the job shows what the job got.
+- The venv must hold the CuPy wheel of the driver's CUDA major version plus the
+  `nvidia-cuda-nvrtc`, `nvidia-cuda-runtime`, `nvidia-cufft` and
+  `nvidia-nvjitlink` wheels (no toolkit needed; compute nodes without internet
+  need the wheels downloaded on the login node and installed with
+  `pip install --no-index --find-links <folder>`). Blackwell cards (RTX 5090 /
+  5070, `sm_120`) need NVRTC >= 12.8; the CUDA 13 wheels satisfy it.
+- Same launch as any MPI Stage 2: `srun --ntasks-per-node=N python script.py`
+  with `backend='gpu'`; every rank owns its receivers and keeps their spectra on
+  the device, finished receivers go to rank 0 as on the CPU, checkpoints in
+  `<output>.ckpt/`. Without a usable device the run raises `RuntimeError` with
+  the reason and does not fall back: decide `backend` from the job (the resource
+  plan above does it from `SLURM_JOB_GPUS` / `SM_DEVICE`).
+- `SM_DEVICE=cpu` (planner) guarantees CuPy is never imported, for CPU-only
+  partitions where the wheel is present.
+- Measure with `SM_PERF_JSON=<dir>` (per-rank counters incl. `kernel`,
+  `upload`, `device_mb`) and `nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv -l 10`
+  in the background of the job.
+
 ## Known gotchas
 
 - **Windows large-stack thread (`_win_run`)**: on Windows only, `run`, `compute_gf`,
