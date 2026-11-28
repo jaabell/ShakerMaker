@@ -153,7 +153,7 @@ it never blocks execution, it only prints a report.
 - `examples/EXAMPLES_REFERENCE.md` — a full audit of every script/notebook
   under `examples/`: what each one does, needs, and produces. Use it to find
   a close prior-art example before writing a new one from scratch.
-- `validation/README.md` and `docs/web/guides/validation.md` — the validation suite: seven fixed cases (V1-V7) that
+- `14_validation_suite.md`, `validation/README.md` and `docs/web/guides/validation.md` — the validation suite: seven fixed cases (V1-V7) that
   compare `run` and `run_inter(scheme='tensor')` with stored SW4 solutions and with the exact engine, with thresholds in
   `validation/cases.toml`. Run it after any change to the FK core, to Stage 1 or to Stage 2 of `run_inter`:
   `tools/dev/accept.sh --validation`.
