@@ -153,3 +153,4 @@ nav:
       - SW4 export: api/sw4.md
       - Plotting: api/plotting.md
       - CRUST 1.0: api/crust1.md
+  - Changelog: changelog.md
