@@ -7,7 +7,8 @@ sit in the acceptance loop of tools/dev/accept.sh. With a device: the X5 databas
 test_stage2_freq is built by rank 0 (unless a database is given), then the GPU backend
 runs with all ranks (sources split, the device shared) and with rank 0 alone, and both
 must agree to complex64 round-off (1e-6 of the peak); rank 0 alone on the CPU must agree
-with the GPU too.
+with the GPU too. Then the GPU run is stopped on every rank after its first checkpoint
+(taken from the device) and resumed with resume=True: same output as the clean run.
 """
 
 import os
@@ -16,6 +17,7 @@ import sys
 import tempfile
 
 import shakermaker.shakermaker as sm
+import shakermaker.stage2_freq as s2
 from shakermaker.shakermaker import comm, rank
 from tests.engine.run_inter_common import _Capture
 from tests.engine.test_stage2_freq import RUN, _dif, _model, _traces
@@ -31,8 +33,12 @@ def _usable():
         return False
 
 
-def _run(db, stage=2, **extra):
-    w = _Capture("unused")
+class _Stop(Exception):
+    pass
+
+
+def _run(db, stage=2, out="unused", **extra):
+    w = _Capture(out)
     _model().run_inter(stage=stage, h5_database_name=db, writer=w, stage2='freq', **extra, **RUN)
     return _traces(w.data) if rank == 0 and stage == 2 else None
 
@@ -72,6 +78,31 @@ def main():
             ok = ok and err <= TOL
             print(f"MPI_STAGE2_FREQ_GPU_{'PASS' if err <= TOL else 'FAIL'} {sm.nprocs} ranks gpu vs {name} "
                   f"(rel {err:.2e})", flush=True)
+    # checkpoint from the device after the first source depth level, then resume on the device
+    out = db + "_gpu_resume"
+
+    def stop(r, li):
+        raise _Stop()
+    saved = s2._after_level
+    s2._after_level = stop
+    try:
+        try:
+            _run(db, out=out, backend='gpu')
+            stopped = False
+        except _Stop:
+            stopped = True
+    finally:
+        s2._after_level = saved
+    comm.Barrier()
+    n_files = len(os.listdir(out + ".ckpt")) if rank == 0 and os.path.isdir(out + ".ckpt") else 0
+    resumed = _run(db, out=out, backend='gpu', resume=True)
+    if rank == 0:
+        err = max(_dif(resumed, par), _dif(resumed, par, acc=True))
+        good = stopped and n_files == sm.nprocs and err <= TOL and not os.path.exists(out + ".ckpt")
+        ok = ok and good
+        print(f"MPI_STAGE2_FREQ_GPU_{'PASS' if good else 'FAIL'} checkpoint and resume on the device (stopped "
+              f"{stopped}, checkpoints {n_files}, rel {err:.2e}, folder removed {not os.path.exists(out + '.ckpt')})",
+              flush=True)
         if own:
             shutil.rmtree(work, ignore_errors=True)
     ok = comm.bcast(ok, root=0)
