@@ -3093,11 +3093,11 @@ class ShakerMaker:
                   writer_mode='progressive',
                   tmin=0.,
                   tmax=100,
-                  stage2='time',
-                  precision='complex64',
+                  stage2=None,
+                  precision=None,
                   node_spectrum='truncated',
                   resume=False,
-                  backend='cpu',
+                  backend=None,
                   ruptures=None,
                   # General
                   verbose=False,
@@ -3152,22 +3152,11 @@ class ShakerMaker:
         default, 0.01, moves the top 10 m of a box onto the free surface). The
         crust's own value is restored at the end, so run_nearest is unchanged.
 
-        ``stage2`` (tensor scheme): 'time' (default) is stage2_tensor; 'freq' is
+        ``stage2``: 'time' is stage2_tensor; 'freq' is
         shakermaker/stage2_freq.py, the same sum in the frequency domain with every pair
         placed by an exact phase shift, accumulated in ``precision`` ('complex64' or
         'complex128') from node spectra ``node_spectrum`` 'truncated' (default) or
         'direct' (faster, ~1e-4 of the peak before the first arrival; speed tests only).
-        With 'freq' every process owns a share of the receivers and sums all sources for
-        them, keeps a checkpoint of its spectra in ``<output>.ckpt/`` every 5 % of the
-        sources, and ``resume=True`` continues an interrupted Stage 2 from there.
-
-        ``backend`` 'cpu' (default, numba) or 'gpu' (CuPy, complex64; the same sum on the
-        device, RuntimeError with the reason when no device is usable).
-
-        ``ruptures`` (``stage=2``, ``stage2='freq'``): a list of ``(FaultSource, writer)``
-        summed in one pass over the database, in place of the model's source and
-        ``writer``; every rupture has the point sources of the model at the same
-        positions, with its own mechanism, rupture time and source time function.
 
         ``resources`` (dict, optional): the resource policy, above ``shakermaker.toml`` and the
         ``SM_*`` variables (shakermaker/planner.py): ``device`` 'auto' | 'cpu' | 'gpu',
@@ -3176,22 +3165,37 @@ class ShakerMaker:
         job, prints one ``[plan] ...`` line on rank 0 and returns the plan dict that sets
         Stage 1 ``calls_max`` and the Stage 2 receiver block. ``dry_run=True`` prints the plan
         and the time estimate and returns the plan without computing anything.
+
+        With 'freq' every process owns a share of the receivers and sums all sources for
+        them, keeps a checkpoint of its spectra in ``<output>.ckpt/`` every 5 % of the
+        sources, and ``resume=True`` continues an interrupted Stage 2 from there.
+        ``backend`` 'cpu' (numba) or 'gpu' (CuPy, complex64; the same sum on the device,
+        RuntimeError with the reason when no device is usable).
+
+        ``stage2``, ``backend`` and ``precision`` default to None: the resource plan decides
+        them (an explicit value here wins over ``resources``, ``shakermaker.toml``,
+        ``SM_STAGE2`` / ``SM_DEVICE`` and the defaults; ``backend`` is the policy's
+        ``device``). With nothing set, Stage 2 is 'freq' when the spectra of one rupture
+        per process fit in half its memory, else 'time'; 'gpu' only when a device is
+        detected and allowed; complex64. ``ruptures`` or ``resume`` without ``stage2``
+        mean 'freq'. The plan's receivers per process, checkpoint interval and ruptures
+        per pass go to the frequency Stage 2.
+        ``ruptures`` (``stage=2``, ``stage2='freq'``): a list of ``(FaultSource, writer)``
+        summed in one pass over the database, in place of the model's source and
+        ``writer``; every rupture has the point sources of the model at the same
+        positions, with its own mechanism, rupture time and source time function.
         """
         if scheme != 'tensor':
             raise ValueError(f"run_inter: scheme={scheme!r} is not available; only scheme='tensor' remains")
         from shakermaker import planner
         if h5_database_name is None:
             raise ValueError("run_inter needs h5_database_name")
-        if stage2 not in ('time', 'freq'):
+        if stage2 not in (None, 'time', 'freq'):
             raise ValueError(f"stage2 must be 'time' or 'freq', not {stage2!r}")
-        if dh0 is None:
-            dh0 = 2.0 * dh_min
-        fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
-                  pmin=pmin, pmax=pmax, dk=dk, kc=kc, freq_cut=float(freq_cut or 0.0))
-        run_plan = planner.plan_run_inter(self, fk, tmin, tmax, dh_min, dh0, order, delta_v_rec,
-                                          resources=resources, dry_run=dry_run, show=showProgress)
-        if dry_run:
-            return run_plan
+        if backend not in (None, 'auto', 'cpu', 'gpu'):
+            raise ValueError(f"backend must be 'cpu' or 'gpu', not {backend!r}")
+        if stage2 is None and (resume or ruptures is not None):
+            stage2 = 'freq'
         if resume and stage2 != 'freq':
             raise ValueError("resume needs stage2='freq'")
         if ruptures is not None:
@@ -3201,6 +3205,22 @@ class ShakerMaker:
                 raise ValueError("ruptures carry their own writers: pass writer=None")
             if len(ruptures) == 0:
                 raise ValueError("ruptures is empty")
+        if dh0 is None:
+            dh0 = 2.0 * dh_min
+        fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
+                  pmin=pmin, pmax=pmax, dk=dk, kc=kc, freq_cut=float(freq_cut or 0.0))
+        policy = dict(resources or {})
+        for key, value in (("stage2", stage2), ("device", backend), ("precision", precision)):
+            if value is not None:
+                policy[key] = value                  # an explicit argument wins over the policy
+        run_plan = planner.plan_run_inter(self, fk, tmin, tmax, dh_min, dh0, order, delta_v_rec,
+                                          resources=policy, dry_run=dry_run, show=showProgress,
+                                          n_ruptures=len(ruptures) if ruptures else 1)
+        if dry_run:
+            return run_plan
+        stage2 = run_plan["stage2"]["scheme"]
+        backend = run_plan["stage2"]["backend"]
+        precision = run_plan["stage2"]["precision"]
         _NODE_MONITOR.start()
         crust = self._crust
         own_tol = crust.__dict__.get("depth_tol")
