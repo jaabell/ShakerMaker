@@ -50,6 +50,20 @@ def reference_present(case):
     return case["kind"] == "interp" or os.path.exists(case_files(case)[0])
 
 
+def skip_reason(case):
+    """Why a case is not run on this machine, or None: reference file missing, or its rupture file not given."""
+    if not reference_present(case):
+        return "reference not present"
+    if case.get("rupture_env") and not os.environ.get(case["rupture_env"]):
+        return f"{case['rupture_env']} not set"
+    return None
+
+
+def case_tmax(config, case):
+    """Length of the compared window: the case's own `tmax`, else the medium's, else 15 s."""
+    return case.get("tmax", config["media"][case["medium"]]["tmax"] if "medium" in case else 15.0)
+
+
 def selected_receivers(case):
     pattern = re.compile(case["select"])
     return [r for r in csv.DictReader(open(case_files(case)[1])) if pattern.search(r["name"])]
@@ -109,7 +123,7 @@ def source_depth_km(config, case):
 
 def metrics_sw4(config, name, case, engine):
     settings = config["compare"]
-    dt, tmax = settings["dt"], config["media"][case["medium"]]["tmax"] if "medium" in case else 15.0
+    dt, tmax = settings["dt"], case_tmax(config, case)
     path = os.path.join(OUTPUT, f"{name}_{engine}.npz")
     names = [str(n) for n in np.load(path)["names"]]
     sm, wall = load_sm(path, names, dt, tmax)
