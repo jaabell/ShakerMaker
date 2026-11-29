@@ -82,7 +82,8 @@ on a mismatch of the major version.
 
 `tools/dev/accept.sh` runs on Windows too: under Git Bash (`uname` MINGW/MSYS) the MPI
 launcher defaults to `mpiexec` (Intel MPI has no `mpirun` and rejects
-`--oversubscribe`). Any launcher can be set with `SM_MPIRUN`, which
+`--oversubscribe`; it needs `I_MPI_ROOT`, set by `setvars.bat`, or
+`export I_MPI_ROOT="/c/Program Files (x86)/Intel/oneAPI/mpi/latest"`). Any launcher can be set with `SM_MPIRUN`, which
 `examples/run_all_smoke.py` also reads. `SM_PERF_JSON` works on Windows (the JSON has
 no `maxrss_mb`, the `resource` module does not exist there) and `SM_NODE_MONITOR` is
 ignored (its sampler reads `/proc`).
