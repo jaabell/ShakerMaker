@@ -292,6 +292,13 @@ works on Windows without `maxrss_mb`; `SM_NODE_MONITOR` is ignored there (Linux
     the venv for scripts run outside it.
 - **Tests** integrate with `scipy.integrate.trapezoid` (same on numpy 1.x and 2.x;
   `np.trapz` is deprecated in numpy 2 and `np.trapezoid` does not exist in 1.x).
+- **numpy 2 changes float32 arithmetic in user scripts** (NEP 50): `z32 / 1e3` with a
+  float32 `z32` stays float32 in numpy 2 and became float64 in numpy 1.26. The STG
+  campaign's `model.py` computes subfault depths that way, so the same subfault is
+  6.9e-8 km deeper under numpy 1.26 (2.857699462890625 against 2.857699394226074 km).
+  Stage 2 matches a source to a stored level within `gf_database.DEPTH_MATCH_KM`
+  (1e-6 km), so the databases written under numpy 1.26 stay readable; anything else a
+  script compares bit for bit across the two numpy versions will differ.
 
 ## Linux development environment
 
