@@ -4,7 +4,7 @@
  *      Lupei Zhu       06/20/94        Initial coding
 *********************************************************************************/
 #include <math.h>
-#include "Complex.h"
+#include "cmplx_local.h"
 
 complex cplus(complex a, complex b) {
   a.x += b.x;
