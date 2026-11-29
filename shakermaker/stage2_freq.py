@@ -400,9 +400,22 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
                          for lv in levels)
         batch_bytes = GPU_BATCH * (n_own * 56 + nf * 8)
         need = n_own * 3 * nf * 8 + level_rows * 8 * nf * 8 + batch_bytes + 3 * GPU_IRFFT_BYTES
-        cupy, gpu_name = gpu_device(need)
+        # every rank sets up its device, then all agree: one rank without a usable device stops all of them alike
+        try:
+            cupy, gpu_name = gpu_device(need)
+            failure = None
+        except RuntimeError as exc:
+            failure = str(exc)
+        every = comm.allgather(failure) if use_mpi and nprocs > 1 else [failure]
+        failures = [(r, f) for r, f in enumerate(every) if f]
+        if failures:
+            hm.close(); hg.close()
+            raise RuntimeError("backend='gpu' is not usable on every rank: "
+                               + "; ".join(f"rank {r}: {f}" for r, f in failures))
         gpu_kernel = _gpu_kernel(cupy)
-        d_level = [None]                                   # node spectra of the current level on the device
+        # node spectra of the current level: one buffer of the largest level, allocated once (the preflight
+        # counts one level, so two must never be on the device at the same time); none without own receivers
+        d_level = cupy.empty((level_rows, 8, nf), np.complex64) if n_own else None
         b_kf = np.full((GPU_BATCH, n_own), -1, np.int32)
         b_w = np.zeros((GPU_BATCH, n_own, 4), np.float32)
         b_coef = np.zeros((GPU_BATCH, n_own, 7), np.float32)
@@ -414,7 +427,8 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         def launch():
             """Upload the batch and add its sources to U (asynchronous; events time the kernel)."""
             nonlocal n_batch
-            if n_batch == 0:
+            if n_batch == 0 or n_own == 0:                 # no own receivers: nothing to add on the device
+                n_batch = 0
                 return
             t1 = perf_counter()
             args = [cupy.asarray(arr_[:n_batch]) for arr_ in (b_kf, b_w, b_coef, b_tau, b_s)]
@@ -422,7 +436,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             t1 = perf_counter()
             start, stop = cupy.cuda.Event(), cupy.cuda.Event()
             start.record()
-            gpu_kernel(grid_dim, GPU_BLOCK, (d_u, d_level[0], args[4], args[0], args[1], args[2], args[3],
+            gpu_kernel(grid_dim, GPU_BLOCK, (d_u, d_level, args[4], args[0], args[1], args[2], args[3],
                                              np.float64(dw), np.int32(n_batch), np.int32(n_own), np.int32(nf)))
             stop.record()
             events.append((start, stop))
@@ -577,9 +591,9 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         try:                        # rank-local errors are gathered below, never raised alone mid-level
             if errors:
                 raise errors[0]
-            if backend == 'gpu':
+            if backend == 'gpu' and n_own:
                 t1 = perf_counter()
-                d_level[0] = cupy.asarray(arr)                 # the whole level once; the batches index into it
+                d_level[:len(arr)].set(np.ascontiguousarray(arr))   # the whole level once; the batches index into it
                 c['upload'] += perf_counter() - t1
             for j_s in levels[li]:
                 ps = srcs[j_s]
