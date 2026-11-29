@@ -225,3 +225,85 @@ def test_plan_with_receiver_blocks_is_refused(runs):
     with pytest.raises(ValueError):
         stage2_freq(_model(), runs["db"], dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX,
                     plan={"stage2": {"receivers_per_proc": 1}}, showProgress=False)
+
+
+def test_resume_level_decisions():
+    from shakermaker.stage2_freq import resume_level
+    assert resume_level([("missing", -1)] * 3, "d") == 0
+    assert resume_level([("ok", 4)] * 3, "d") == 4
+    with pytest.raises(ValueError, match="different generations"):
+        resume_level([("ok", 4), ("ok", 2), ("ok", 4)], "d")           # one rank an older generation
+    with pytest.raises(ValueError, match="different generations"):
+        resume_level([("ok", 4), ("missing", -1)], "d")                 # one file missing
+    with pytest.raises(ValueError, match="another run"):
+        resume_level([("ok", 4), ("other", -1)], "d")
+
+
+class _StopAtFirstLevel(Exception):
+    pass
+
+
+def _interrupted(db, out, plan=None, model=None):
+    """stage2_freq stopped after its first source depth level: the checkpoint stays in <out>.ckpt."""
+    import shakermaker.stage2_freq as s2
+    m = model or _model()
+    m._crust.depth_tol = 1e-6
+    saved = s2._after_level
+    s2._after_level = lambda r, li: (_ for _ in ()).throw(_StopAtFirstLevel())
+    try:
+        with pytest.raises(_StopAtFirstLevel):
+            s2.stage2_freq(m, db, dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX, writer=_Capture(out),
+                           plan=plan, showProgress=False)
+    finally:
+        s2._after_level = saved
+
+
+def test_resume_refuses_a_checkpoint_of_another_run(runs, tmp_path):
+    from shakermaker.stage2_freq import stage2_freq
+    out = str(tmp_path / "out")
+    _interrupted(runs["db"], out)
+    assert os.path.exists(out + ".ckpt")
+    m = _model()
+    m._crust.depth_tol = 1e-6
+    ps = m._source.get_source_by_id(5)
+    ps.angles[0] += 1.0                                       # same counts and shapes, another mechanism
+    with pytest.raises(ValueError, match="another run"):
+        stage2_freq(m, runs["db"], dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX, writer=_Capture(out),
+                    resume=True, showProgress=False)
+    w = _Capture(out)                                         # the same run resumes and matches the clean one
+    m = _model()
+    m._crust.depth_tol = 1e-6
+    stage2_freq(m, runs["db"], dt=DT, nfft=FK["nfft"], tb=FK["tb"], tmin=0.0, tmax=TMAX, writer=w, resume=True,
+                showProgress=False)
+    got = _traces(w.data)
+    assert all(np.array_equal(got[i], runs["freq"][i]) for i in got)
+
+
+def _with_plan(monkeypatch, **stage2):
+    """run_inter with the planner's plan changed in its stage2 entries."""
+    from shakermaker import planner
+    real = planner.plan_run_inter
+
+    def plan(*args, **kw):
+        p = real(*args, **kw)
+        p["stage2"].update(stage2)
+        return p
+    monkeypatch.setattr(planner, "plan_run_inter", plan)
+
+
+def test_run_inter_passes_the_plan_checkpoints(runs, tmp_path, monkeypatch):
+    import shakermaker.stage2_freq as s2
+    for fraction, kept in ((0.0, False), (0.05, True)):
+        _with_plan(monkeypatch, checkpoint_fraction=fraction)
+        out = str(tmp_path / f"out{fraction}")
+        monkeypatch.setattr(s2, "_after_level", lambda r, li: (_ for _ in ()).throw(_StopAtFirstLevel()))
+        with pytest.raises(_StopAtFirstLevel):
+            _model().run_inter(stage=2, h5_database_name=runs["db"], writer=_Capture(out), stage2='freq', **RUN)
+        assert os.path.exists(out + ".ckpt") == kept
+        monkeypatch.undo()
+
+
+def test_run_inter_passes_the_plan_capacity(runs, monkeypatch):
+    _with_plan(monkeypatch, receiver_block=1)
+    with pytest.raises(ValueError, match="blocks"):
+        _model().run_inter(stage=2, h5_database_name=runs["db"], writer=_Capture("unused"), stage2='freq', **RUN)
