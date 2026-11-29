@@ -157,12 +157,14 @@ paths; without CuPy everything else runs as before.
    ```
 
    With MPI (`mpirun -n N`) every rank owns `nsta/N` receivers and keeps their
-   spectra on the device it sees; ranks of one machine share its GPU. One GPU
-   per machine: 1 to 16 ranks all work (the ranks also do the CPU pair
-   preparation, which is the bottleneck); several GPUs per machine need one
-   rank per GPU with `CUDA_VISIBLE_DEVICES` set per rank by the launcher. The
-   planner (PR85) decides `backend` from `SM_DEVICE=auto|cpu|gpu` once both are
-   merged; until then `backend` is this explicit argument.
+   spectra on the device it sees; ranks of one machine share its GPU, and the
+   device memory must hold every rank's share (its receivers' spectra, one
+   level of node spectra and its batches; each rank checks before computing,
+   and eight ranks on an 8 GB card did not fit). The ranks prepare the pairs on
+   the CPU (the bottleneck) and accumulate the receiver sums on the device.
+   On machines with several GPUs the launcher maps ranks to devices
+   (`CUDA_VISIBLE_DEVICES` per rank). `backend` is this explicit argument
+   (default `'cpu'`); the planner does not change it.
 5. **What you should see.** Rank 0 prints one line per Stage 2:
    `[Stage 2 freq] 331 stations x 16 sources, N 8192, nf 898 (complex64, truncated, gpu, NVIDIA GeForce RTX 4050 Laptop GPU, kernel 0.0 s, 94 MB), 1 ranks: 0.7 s (...)`.
    `kernel` is the device time of the sum (CUDA events), the MB figure the
@@ -242,13 +244,14 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
 - **`backend='gpu'`** (`stage2_freq`, CuPy `RawKernel`): `cupy` is imported
   inside `stage2_freq` only when asked, never at module import; the function
   raises `RuntimeError` (no cupy, no device, not enough free device memory)
-  instead of falling back, because the planner decides the backend. The own
+  instead of falling back, on every rank alike when one rank fails: the caller
+  chooses the backend. The own
   receiver spectra, the node spectra of a level (uploaded once per level), the
   checkpoints and the final inverse FFT are on the device; the writer path
   (`Isend` to rank 0, arrival order) is the CPU one. Equals the CPU path to
-  1.3e-7 (X5); `tests/engine/test_stage2_freq_gpu.py` and
+  1.3e-7 (test box of `test_stage2_freq.py`); `tests/engine/test_stage2_freq_gpu.py` and
   `mpi_stage2_freq_gpu.py` skip without a device. The CuPy wheel must match the
-  CUDA driver (`cupy-cuda13x` on this PC) and needs `libcufft` of that version.
+  CUDA driver (`cupy-cuda13x` for a CUDA 13 driver) and needs `libcufft` of that version.
 
 ## Validation summary
 
