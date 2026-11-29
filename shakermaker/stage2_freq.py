@@ -123,6 +123,56 @@ def _after_level(rank, level):
     """Called by every rank after each source depth level (a hook for tests)."""
 
 
+def run_fingerprint(srcs, stations, crust, gt, ds, options):
+    """SHA-256 of everything the accumulated spectra of a checkpoint depend on.
+
+    The sources (position, mechanism, rupture time, STF samples), the receiver coordinates, the crust, the
+    database (every attribute of the map's tensor group, the stored source and receiver levels and distances,
+    the shape of the Green's functions) and the numerical options (dt, nfft, tb, tmin, tmax, precision,
+    spectrum mode, bins, FFT size, number of ranks). The same on every rank."""
+    import hashlib
+    h = hashlib.sha256()
+
+    def add(*arrays):
+        for a in arrays:
+            a = np.ascontiguousarray(np.asarray(a, dtype=np.float64))
+            h.update(repr(a.shape).encode()); h.update(a.tobytes())
+
+    for ps in srcs:
+        add(ps.x, ps.angles, [ps.tt], ps.stf.t, ps.stf.data)
+    add(np.array([st.x for st in stations], dtype=np.float64))
+    add(crust._d, crust._a, crust._b, crust._rho, crust._qa, crust._qb)
+    for key in sorted(gt.attrs):
+        h.update(key.encode()); h.update(np.asarray(gt.attrs[key]).tobytes())
+    for gi in range(int(gt.attrs["ngrids"])):
+        add(gt[f"g{gi}"]["zs"][:], gt[f"g{gi}"]["dh"][:])
+    add(gt["zr_lev"][:])
+    h.update(repr(tuple(ds.shape)).encode())
+    h.update(repr(options).encode())
+    return h.hexdigest()
+
+
+def resume_level(states, ckpt_dir):
+    """The level every rank resumes from, given every rank's (state, next_level) of its checkpoint.
+
+    state 'missing' (no file), 'other' (another run: inputs, database or options differ) or 'ok'. All
+    missing: 0. All 'ok' at one level: that level. Anything else raises ValueError on every rank alike
+    (the decision is taken on the gathered states), so no rank enters the collectives of the level loop
+    with a different source depth."""
+    kinds = {s for s, _ in states}
+    if kinds == {"missing"}:
+        return 0
+    if "other" in kinds:
+        raise ValueError(f"the checkpoint in {ckpt_dir} is from another run (sources, receivers, crust, database or "
+                         "Stage 2 options differ): remove it or run with resume=False")
+    levels = sorted({lv for s, lv in states if s == "ok"})
+    if kinds != {"ok"} or len(levels) != 1:
+        found = ", ".join(f"rank {r}: {s if s != 'ok' else lv}" for r, (s, lv) in enumerate(states))
+        raise ValueError(f"the checkpoints in {ckpt_dir} are of different generations ({found}): an earlier run "
+                         "stopped while they were written; remove the folder and run with resume=False")
+    return levels[0]
+
+
 def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
     """FFT length N (a multiple of q, N / q a power of two) with N dt >= tmax - tmin +
     nkeep dt + stf_duration, and at least the nstored samples of the database."""
@@ -263,15 +313,27 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     ckpt_dir = comm2.bcast(ckpt_dir if rank == 0 else None, root=0) if mpi else ckpt_dir
     ckpt_file = os.path.join(ckpt_dir, f"rank{rank:04d}.npz")
     meta = np.array([nsta, nsrc, nprocs, nf, n_fft, cdtype.itemsize])
+    fingerprint = run_fingerprint(srcs, stations, model._crust, gt, ds,
+                                  (dt, nfft, tb, tmin, tmax, precision, node_spectrum, bins, nf, n_fft, nprocs))
     first = 0
-    if resume and os.path.exists(ckpt_file):
-        with np.load(ckpt_file) as z:
-            if np.array_equal(z["meta"], meta) and np.array_equal(z["own"], own):
-                big_u[:] = z["u"]
-                first = int(z["next_level"])
-        if first == 0:
-            print(f"[Stage 2 freq] rank {rank}: the checkpoint in {ckpt_dir} is from another run; "
-                  "starting from the first source", flush=True)
+    if resume:
+        state, level, saved = "missing", -1, None
+        if os.path.exists(ckpt_file):
+            state = "other"
+            with np.load(ckpt_file) as z:
+                if ("fingerprint" in z.files and str(z["fingerprint"]) == fingerprint
+                        and np.array_equal(z["own"], own) and z["u"].shape == big_u.shape):
+                    state, level, saved = "ok", int(z["next_level"]), z["u"]
+        states = comm2.allgather((state, level)) if mpi else [(state, level)]
+        try:
+            first = resume_level(states, ckpt_dir)
+        except ValueError:
+            hm.close(); hg.close()
+            raise
+        if first > 0:
+            big_u[:] = saved
+        elif rank == 0:
+            print(f"[Stage 2 freq] no checkpoint in {ckpt_dir}: starting from the first source", flush=True)
     if ckpt_every > 0 and first < len(levels):
         os.makedirs(ckpt_dir, exist_ok=True)
 
@@ -396,7 +458,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         if 0 < ckpt_every <= since_ckpt and li + 1 < len(levels):
             t1 = perf_counter()
             tmp = os.path.join(ckpt_dir, f"rank{rank:04d}.tmp.npz")
-            np.savez(tmp, u=big_u, own=own, meta=meta, next_level=li + 1)
+            np.savez(tmp, u=big_u, own=own, meta=meta, fingerprint=fingerprint, next_level=li + 1)
             os.replace(tmp, ckpt_file)
             since_ckpt = 0
             c['ckpt'] += perf_counter() - t1
