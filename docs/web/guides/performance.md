@@ -530,8 +530,8 @@ running on the machine):
 |---|---|
 | kernel per pair, complex64, `nf` 7 168 / 4 480 | 148 / 62 µs (complex128: 183 / 130 µs) |
 | node spectrum, truncated (production size: N 65 536, q 4, float32) | 4.8 ms per node (direct: 0.28 ms) |
-| node spectrum, truncated (X5: N 8 192) | 0.28 ms per node (direct: 0.033 ms) |
-| X5 box (331 receivers, 16 sources), Stage 2 after the first call | time path 0.83 s (1 rank), 0.56 s (4 ranks); frequency path 0.62 s, 0.21 s |
+| node spectrum, truncated (test box of `test_stage2_freq.py`: N 8 192) | 0.28 ms per node (direct: 0.033 ms) |
+| test box (331 receivers, 16 sources, 12.5 Hz), Stage 2 after the first call | time path 0.83 s (1 rank), 0.56 s (4 ranks); frequency path 0.62 s, 0.21 s |
 
 The kernel tabulates phase × STF per pair (complex128 recurrence restarted
 every 256 bins) and then runs a branch-free loop that numba vectorises with
@@ -544,13 +544,13 @@ sources for them: no `Reduce` of the receiver spectra (1.4 GB per process for a
 production box), no second copy on rank 0, and a process that finishes sends its
 receivers to rank 0 at once, so a slow node delays only its own receivers. The price
 is that every process walks every source (STF spectrum, mechanism, stencils and
-arrival times), which on a small box costs more than it saves: on X5 (331
+arrival times), which on a small box costs more than it saves: on the test box (331
 receivers, 16 sources) Stage 2 after the first call took 0.66-1.16 s with 4 ranks
 and 0.92-1.05 s with 5 (source split, PR84a: 0.36-0.52 s and 0.47-0.69 s; same
 machine, load 10-23). The ranks of a machine compute the node spectra of a source
 depth together, in one shared-memory window, and move from one depth to the next
 together. A checkpoint is `n_own × 3 × nf × 8` bytes per process (1.8 MB per rank
-for X5 with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).
+for the test box with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).
 
 **Arrival times.** `core.subtravn` computes the first arrivals of all the receivers of
 one source and receiver depth in one call, bit-identical to the call per pair. It saves
@@ -563,7 +563,7 @@ to repeat per distance.
 `run_inter` starts with a resource plan (`shakermaker/planner.py`). The user
 fixes the physics (`dt`, band, `freq_cut`, `tmax`, sources, box, tolerances);
 the planner detects what the machine or the job offers, applies an optional
-policy and prints one line on rank 0 (here the N2_s2 box, 8 179 receivers and
+policy and prints one line on rank 0 (here a DRM box of 8 179 receivers and
 4 096 subfaults at 25 Hz, on one Slurm node of 16 processes and 58 GB):
 
 ```
