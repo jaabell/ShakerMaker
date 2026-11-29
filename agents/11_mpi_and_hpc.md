@@ -297,15 +297,14 @@ srun python drm_stage2.py                          # run_inter(stage=2, ...): th
   everywhere) keeps peak per-rank RAM O(1) during Stage 2, which matters more the more
   ranks/stations a job has.
 
-## Windows from Linux (`win.sh`)
+## Windows
 
-When a Windows PC is driven from Linux through `win.sh run <name> <command>`
-(the `iris_to_windows` helper of the vault), arguments travel through ssh and
-are split again on the Windows side: a path with spaces needs **inner single
-quotes inside double quotes**, `"'/c/Dropbox/01. Brain/11. GitHub/ShakerMaker'"`;
-without them git exits 129 and Python sees several arguments. On Windows itself
-launch MPI with `mpiexec -n N python script.py`; the first `setup.py build_ext`
-of a clean tree fails once and the second succeeds (numpy CPU-dispatch cache).
+Launch MPI with `mpiexec -n N python script.py` (Intel MPI has no `mpirun`).
+Commands sent to a Windows machine through ssh are split again on the Windows
+side: a path with spaces needs **inner single quotes inside double quotes**
+(`"'C:/path with spaces/ShakerMaker'"`); without them git exits 129 and Python
+sees several arguments. The first `setup.py build_ext` of a clean tree can fail
+once and succeed the second time (numpy CPU-dispatch cache).
 
 ## Linux development environment
 
