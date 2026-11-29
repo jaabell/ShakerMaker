@@ -3204,7 +3204,7 @@ class ShakerMaker:
                 from shakermaker.stage2_freq import stage2_freq
                 stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                             writer=writer, writer_mode=writer_mode, precision=precision,
-                            node_spectrum=node_spectrum, resume=resume, showProgress=showProgress)
+                            node_spectrum=node_spectrum, resume=resume, plan=run_plan, showProgress=showProgress)
             elif stage in (2, 'all'):
                 _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                                   writer=writer, writer_mode=writer_mode, showProgress=showProgress,
