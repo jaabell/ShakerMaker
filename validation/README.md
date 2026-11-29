@@ -26,6 +26,12 @@ Python 3.10 reads `cases.toml` with `tomli` (already in the dev environment); 3.
 | `report.py` | table and CSV |
 | `data/` | trimmed references that do not come from the examples (see below) |
 
+## Media
+
+`loh1`: layer of 1 km (Vp 4.0, Vs 2.0 km/s, 2.6 g/cm3) over a half-space (6.0, 3.464, 2.7). `layered`: four layers (thickness km, Vp, Vs km/s, density g/cm3)
+0.2 (1.32, 0.75, 2.40), 0.8 (2.75, 1.57, 2.50), 14.5 (5.50, 3.14, 2.50) and a half-space (7.00, 4.00, 2.67), Q = 1000 in every layer. Sources `p1`, `p2`, `p3` of a
+medium are its point-source depths in `cases.toml`.
+
 ## Metrics
 
 Per receiver and component, in the band of the case (0.1-2 Hz), after integrating the SW4 velocity (one ShakerMaker
@@ -55,9 +61,9 @@ The R2 references (`v2_r2_half_km_ring`, `v4_r2_source_on_interface` and their `
 (receivers, 3, samples) in m/s, north, east, down, plus `<name>_receivers.csv` with `name`, `north_km`, `east_km`, `depth_km`,
 `group`). Their medium and source are in `cases.toml` (`layered` or `loh1`, source `p2` at 0.5 km or `p3` on the interface; the
 twins use `sigma = 0.1` because their SW4 deck has a 10 Hz Gaussian). `v5_r4_box_rupture` needs `validation/data/r4/*.npz` (not in
-the repository) and the FFSP file of the Mw 6.7 rupture of N2_s2 (`results_rup_bl_1.h5`, cluster only), whose path goes in the
+the repository) and the FFSP file of a Mw 6.7 rupture (`results_rup_bl_1.h5`, not in the repository), whose path goes in the
 environment variable `SM_R4_RUPTURE`; without them it prints `SKIP <case>: reference not present` or `SKIP <case>: SM_R4_RUPTURE
-not set`. Its receivers file is relative to the box centre of N2_s2 (`origin_km`).
+not set`. Its medium is `layered`; its receivers file is relative to the box centre given in `origin_km`.
 
 A case that cannot run (a missing key, an exception) is reported `NOT RUN (<reason>)` by `run_case.py` (rank 0 prints the traceback
 once and writes `_output/<case>_<engine>.notrun.txt`, which `report.py` shows) and the loop continues with the next case.
