@@ -60,7 +60,7 @@ import numpy as np
 
 from shakermaker import core
 from shakermaker.core_calls import _STFCache, _subtrav_t0
-from shakermaker.gf_database import COMPS, check_database, stencil, stencil4
+from shakermaker.gf_database import COMPS, check_database, grid_lookup, stencil, stencil4
 from shakermaker.perf import _perf_dump, _timed_write
 
 _KERNEL = [None]
@@ -401,17 +401,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             w.initialize(model._receivers, 2 * nfft, tmin=tmin, tmax=tmax, dt=dt, writer_mode=writer_mode)
             w.write_metadata(model._receivers.metadata)
 
-    by_level = {(round(g["zr"], 9), round(g["zmin"], 9)): gi for gi, g in enumerate(grids)
-                if abs(g["zmax"] - g["zmin"]) < 1e-12}
-
-    def grid_of(j, zs):
-        gi = by_level.get((round(float(zr_lev[j]), 9), round(float(zs), 9)))
-        if gi is not None:
-            return gi
-        for gi, g in enumerate(grids):
-            if abs(g["zr"] - zr_lev[j]) < 1e-9 and g["zmin"] - 1e-9 <= zs <= g["zmax"] + 1e-9:
-                return gi
-        raise ValueError(f"source depth {zs} outside the tensor grid of z_r {zr_lev[j]}")
+    grid_of = grid_lookup(grids, zr_lev)
 
     nout = len(np.arange(tmin, tmax, dt))
     stf_duration = max((ps.stf.t[-1] - ps.stf.t[0] + dt) if len(ps.stf.data) > 1 else 0.0
