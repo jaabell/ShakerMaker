@@ -234,11 +234,11 @@ Platform notes:
 - **Needs the rebuilt core** (`core.subtravn`, PR84b). Linux:
   `docs/web/guides/development.md` (recompile, then restore the FFSP `.so`);
   Windows: `shakermaker_windows_compilation_files/SCRIPTS/03_shakermaker_build.ps1`;
-  Esmeralda: rebuild in the job's copy of the repository before Stage 2.
+  a cluster: rebuild in the job's copy of the repository before Stage 2.
   Symptom of an old core: `AttributeError: ... has no attribute 'subtravn'`.
 - **MPI**: needs MPI-3 shared memory (`MPI.Win.Allocate_shared`; OpenMPI and
   MPICH have it; MS-MPI 10 should, not tested here). Launch as any `run_inter`:
-  `mpirun -n N python script.py` (`mpiexec` on Windows, `srun` on Esmeralda).
+  `mpirun -n N python script.py` (`mpiexec` on Windows, `srun` under Slurm).
 - The checkpoint folder must be on a disk every rank sees (the writer's folder).
 
 ## Running Stage 2 on a GPU (`stage2='freq', backend='gpu'`)
