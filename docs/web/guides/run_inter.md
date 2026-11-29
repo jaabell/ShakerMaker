@@ -124,7 +124,7 @@ contribution wraps around.
 **Why it is more exact.** The time path places every pair at its first arrival
 with a 4-point Lagrange interpolation, whose amplitude error near the top of
 the band is a few 1e-4 (1.7e-4 in velocity and 9.7e-4 in acceleration on the
-B21 X5 test, 12.5 Hz band at `dt` 0.005 s). In the frequency domain the
+test box of `tests/engine/test_stage2_freq.py`, 12.5 Hz band at `dt` 0.005 s). In the frequency domain the
 placement is an exact phase shift: against an exact reference (the time path
 with an exact FFT shift instead of the Lagrange taps) the frequency path agrees
 to 4e-7 in velocity and 1e-6 in acceleration, low-passed at 1.4 × `freq_cut`.
