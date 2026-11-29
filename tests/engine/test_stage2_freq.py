@@ -377,3 +377,54 @@ def test_rupture_errors(runs, tmp_path):
             _model().run_inter(h5_database_name=db, **args)
     with pytest.raises(ValueError):
         _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=[], **RUN)
+
+
+def _shifted(fault, dx):
+    """The fault's point sources moved by dx km in x (every one of them)."""
+    pts = [fault.get_source_by_id(i) for i in range(fault.nsources)]
+    return FaultSource([PointSource(np.array(ps.x) + np.array([dx, 0.0, 0.0]), ps.angles, tt=ps.tt, stf=ps.stf)
+                        for ps in pts], {"name": "shifted"})
+
+
+def test_ruptures_checked_against_the_model(runs, tmp_path):
+    db = runs["db"]
+    with pytest.raises(ValueError, match="not those of the model"):             # one rupture, moved
+        _model().run_inter(stage=2, h5_database_name=db, stage2='freq',
+                           ruptures=[(_shifted(_fault(21), 0.002), _Capture(str(tmp_path / "a")))], **RUN)
+    moved = [(_shifted(_fault(seed), 0.002), _Capture(str(tmp_path / f"b{seed}"))) for seed in (21, 22)]
+    with pytest.raises(ValueError, match="not those of the model"):             # all moved alike
+        _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=moved, **RUN)
+
+
+def test_several_ruptures_need_their_own_writers(runs, tmp_path):
+    db = runs["db"]
+    w1, w2 = _Capture(str(tmp_path / "w1")), _Capture(str(tmp_path / "w2"))
+    cases = (([(_fault(21), w1), (_fault(22), None)], "writer=None"),
+             ([(_fault(21), w1), (_fault(22), w1)], "one writer object"),
+             ([(_fault(21), w1), (_fault(22), _Capture(str(tmp_path / "w1")))], "same output file"))
+    for ruptures, match in cases:
+        with pytest.raises(ValueError, match=match):
+            _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=ruptures, **RUN)
+    _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=[(_fault(21), None)], **RUN)
+    _model().run_inter(stage=2, h5_database_name=db, stage2='freq', ruptures=[(_fault(21), w2)], **RUN)
+
+
+def test_run_inter_plans_the_ruptures(runs, tmp_path, monkeypatch):
+    import shakermaker.stage2_freq as s2
+    ruptures = [(_fault(*r), _Capture(str(tmp_path / f"r{k}"))) for k, r in enumerate(RUPTURES)]
+    plan = _model().run_inter(stage=2, h5_database_name=runs["db"], stage2='freq', ruptures=ruptures,
+                              dry_run=True, **RUN)
+    assert plan["problem"]["n_ruptures"] == len(RUPTURES) and plan["stage2"]["ruptures_per_pass"] >= 1
+    _with_plan(monkeypatch, ruptures_per_pass=1)                  # a budget of one rupture per pass
+    calls, real = [], s2.stage2_freq
+
+    def counted(*args, **kw):
+        calls.append(len(kw.get("ruptures") or []))
+        return real(*args, **kw)
+    monkeypatch.setattr(s2, "stage2_freq", counted)
+    ws = [_Capture(str(tmp_path / f"p{k}")) for k in range(len(RUPTURES))]
+    _model().run_inter(stage=2, h5_database_name=runs["db"], stage2='freq',
+                       ruptures=[(_fault(*r), w) for r, w in zip(RUPTURES, ws)], **RUN)
+    assert calls == [len(RUPTURES)] + [1] * len(RUPTURES)        # run_inter's call, then one pass per rupture
+    monkeypatch.undo()
+    assert _worst([_traces(w.data) for w in ws], _one_pass(runs["db"], tmp_path)) <= 1e-6
