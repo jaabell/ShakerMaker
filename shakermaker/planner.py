@@ -15,7 +15,7 @@ The user fixes the physics; the planner fixes how it runs. Three steps, three fu
      writer; ruptures per pass), printed as one ``[plan] ...`` line by plan_line().
 
 plan_run_inter() chains the three for a model and, with dry_run=True, prints the time
-estimate (constants of the B21 cost model) without computing anything. run_inter runs
+estimate (constants of a measured cost model) without computing anything. run_inter runs
 what the plan says: the Stage 2 scheme (time or freq), its backend (cpu or gpu), the
 precision, the receivers per process, the checkpoint interval and the ruptures per pass.
 """
@@ -27,7 +27,7 @@ from time import perf_counter
 
 import numpy as np
 
-# Cost model constants, measured on one thread of the reference PC (B21 section 2).
+# Cost model constants, measured on one thread of a reference desktop CPU.
 REF_WINDOW_S = 10.24          # nfft * dt of the Stage 1 measurement (4096 x 0.0025 s)
 REF_BAND_HZ = 43.75           # 1.4 * freq_cut of the Stage 1 measurement (31.25 Hz)
 STAGE1_CALL_S = 1.19          # fixed cost of one core call at the reference window and band
@@ -413,7 +413,7 @@ def plan_line(p):
 
 
 def estimate(p):
-    """Time estimate (s) of both stages from the B21 constants, scaled by window, band and
+    """Time estimate (s) of both stages from the cost-model constants, scaled by window, band and
     measured bandwidth. A lower bound: node reads and writing are not included."""
     pb, s1, s2 = p["problem"], p["stage1"], p["stage2"]
     bandwidth = p["resources"]["bandwidth_gbs"] or REF_BANDWIDTH_GBS
