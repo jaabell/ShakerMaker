@@ -16,7 +16,7 @@ import h5py
 import numpy as np
 
 from shakermaker.core_calls import _STFCache, _subtrav_t0
-from shakermaker.gf_database import COMPS, check_database, decimation, stencil, stencil4
+from shakermaker.gf_database import COMPS, _require_hdf5plugin, check_database, decimation, stencil, stencil4
 from shakermaker.perf import _perf_dump, _timed_write
 
 _FUSED = [None]
@@ -134,16 +134,13 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
     from shakermaker import shakermaker as smod
     from shakermaker.station import lagrange4_taps
     from shakermaker.stationlistwriter import StationListWriter
-    try:
-        import hdf5plugin  # noqa: F401  (filters for zstd / zfp databases)
-    except ImportError:
-        pass
     comm, rank, nprocs, use_mpi = getattr(smod, "comm", None), smod.rank, smod.nprocs, smod.use_mpi
     t_begin = perf_counter()
     c = {k: 0.0 for k in ("read", "combine", "conv", "add", "send", "recv", "wstation", "core")}
     hm = h5py.File(h5_database_name.replace('.h5', '') + '_map.h5', 'r', locking=False)
     hg = h5py.File(h5_database_name.replace('.h5', '') + '_gf.h5', 'r', locking=False)
     gt = hm["tensor"]; order = int(gt.attrs["order"]); nkeep = int(gt.attrs["nkeep"])
+    _require_hdf5plugin(gt.attrs.get("store", "zstd"))
     try:
         check_database(gt, dt, nfft, tb, tmax)
     except ValueError:
