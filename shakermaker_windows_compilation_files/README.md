@@ -238,6 +238,21 @@ mpiexec -n 10 python your_script.py
 
 After Step 3, `mpiexec` is available from any CMD window without needing `setvars.bat` or `VsDevCmd.bat`.
 
+### A development copy built in place (tests, a branch clone)
+
+`python setup.py build_ext --inplace` builds the extensions inside the clone but does not install it, so scripts run
+outside the clone (`python tests\engine\mpi_engine_contract.py`, `mpiexec ... python script.py`) cannot import
+`shakermaker`. Put the clone first on the venv's path with a `.pth` file (or use `pip install -e . --no-build-isolation`):
+
+```cmd
+python -c "import site; print(site.getsitepackages()[-1])"
+echo C:\path\to\the\clone> <that folder>\00_dev.pth
+```
+
+`import shakermaker` adds the Intel runtime folder (`%ONEAPI_ROOT%\compiler\latest\bin`, by default
+`C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin`) to the DLL search path, so the extensions load without
+that folder on `PATH` and without `sitecustomize.py`.
+
 ---
 
 ## Log File
@@ -276,7 +291,8 @@ Windows cannot overwrite a `.pyd` that is in use. Close the Jupyter kernels and 
 
 ### `DLL load failed while importing core`
 
-Run Step 3 again — it recreates `sitecustomize.py` automatically.
+`import shakermaker` adds the oneAPI compiler `bin` folder to the DLL search path when it exists. If oneAPI is installed
+elsewhere, set `ONEAPI_ROOT` to its folder (`setvars.bat` does). Run Step 3 again to recreate `sitecustomize.py`.
 
 ### `setup.py: 'ifx' not found on PATH` (or `'meson'`, `'ninja'`, `numpy ... found`)
 
