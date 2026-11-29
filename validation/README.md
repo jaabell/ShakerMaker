@@ -45,7 +45,7 @@ moment unit is 1e15 N m, nothing is fitted):
 
 The table prints the median over the scored receivers (the minimum correlation is shown too); the thresholds apply to
 the medians. Components with less than 5 % of the energy of the strongest one are not scored (nodal). Receivers closer
-than `min_dz_km` to the source depth are listed but not scored (limitation L1 of B19: the error of a receiver at the
+than `min_dz_km` to the source depth are listed but not scored (limitation L1 of the guide: the error of a receiver at the
 source depth is confined to separations below 25 m).
 
 V7 prints, per variant of `run_inter`, `max |difference| / peak` per trace after a low-pass at the band, median and
