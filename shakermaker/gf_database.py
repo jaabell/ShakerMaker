@@ -43,6 +43,26 @@ COMPS = np.array([0, 1, 3, 4, 5, 6, 7, 8])
 TAG_TASK, TAG_RES = 71, 72
 
 
+def _require_hdf5plugin(store):
+    """store='zstd'/'zfp<bits>' need the optional hdf5plugin package.
+
+    Checked eagerly, identically on every rank, before any MPI dispatch: Stage 1's
+    worker ranks block in comm.recv() as soon as they're spawned (see stage01_tensor),
+    so an ImportError raised later only on rank 0 (inside _stage01_exact_streamed,
+    once it starts writing the database) would leave every worker waiting forever
+    instead of the job aborting.
+    """
+    if store == "zstd" or store.startswith("zfp"):
+        try:
+            import hdf5plugin  # noqa: F401
+        except ImportError as exc:
+            raise ImportError(
+                f"run_inter(..., store={store!r}) needs the optional 'hdf5plugin' "
+                "package for its compressed Green's-function database "
+                "(pip install hdf5plugin). Use store='f32' to avoid this dependency."
+            ) from exc
+
+
 def _levels(z, tol):
     """Depth levels: sorted unique depths grouped greedily within tol (km).
 
@@ -305,6 +325,7 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
     see decimation(); the filter half-length is added to the stored samples so the
     rebuilt nkeep samples are exact up to the end.
     """
+    _require_hdf5plugin(store)
     from shakermaker import shakermaker as smod
     comm, rank, nprocs, use_mpi = getattr(smod, "comm", None), smod.rank, smod.nprocs, smod.use_mpi
     t_begin = perf_counter()
@@ -558,7 +579,7 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
             stats["levels_stored"] += len(zs); stats["dh_stored"] += len(sel); stats["candidates"] += len(cand[g["j"]])
         hg.create_dataset("t0", data=t0s)
         g_m.attrs.update(gf_mode="tensor", order=order, ngrids=len(grids), nkeep=nkeep, store=store,
-                         decim=q, nstore=nstore, nhead=nhead, dt=dt,
+                         decim=q, nstore=nstore, nhead=nhead, dt=dt, nfft=fk["nfft"], tb=fk["tb"],
                          eps_v=eps_v, eps_s=eps_s, f_err=f_err, dz_src0=dz_src0, dh0=dh0,
                          src_levels=src_levels, freq_cut=float(fk.get("freq_cut", 0.0) or 0.0),
                          dz_src_min=dz_src_min, dh_min=dh_min, delta_v_rec=delta_v_rec, tmax=tmax,
@@ -708,6 +729,7 @@ def _stage01_exact_streamed(model, h5_database_name, sx, rx, zr_lev, r_lev, core
     hg.create_dataset("t0", data=np.array(t0s))
     g_m.attrs.update(gf_mode="tensor", order=order, ngrids=len(levels), nkeep=o["nkeep"], store=o["store"],
                      decim=o["q"], nstore=o["nstore"], nhead=nhead, dt=o["fk"]["dt"],
+                     nfft=o["fk"]["nfft"], tb=o["fk"]["tb"],
                      eps_v=o["eps_v"], eps_s=o["eps_s"], f_err=o["f_err"], dz_src0=o["dz_src0"], dh0=dh0,
                      src_levels="exact", freq_cut=float(o["fk"].get("freq_cut", 0.0) or 0.0),
                      dz_src_min=o["dz_src_min"], dh_min=dh_min, delta_v_rec=o["delta_v_rec"], tmax=o["tmax"],
@@ -731,3 +753,23 @@ def _stage01_exact_streamed(model, h5_database_name, sx, rx, zr_lev, r_lev, core
               f"{100 * stats['unresolved_max_error']:.1f} %, tolerance {100 * o['eps_v']:.1f} %). A large error is "
               f"typical of the near field: use a smaller dh_min.", flush=True)
     return stats
+
+
+def check_database(gt, dt, nfft, tb, tmax):
+    """Raise ValueError when the Stage 2 parameters do not match the Stage 1 database.
+
+    ``gt`` is the ``tensor`` group of the map file. dt, nfft and tb must be the values Stage 1 used;
+    tmax may be shorter than the database's but not longer. Attributes a database written by an
+    older version lacks (nfft, tb) are not checked.
+    """
+    bad = []
+    if abs(float(gt.attrs["dt"]) - dt) > 1e-9 * max(1.0, abs(dt)):
+        bad.append(f"dt = {dt} (database {float(gt.attrs['dt'])})")
+    for name, value in (("nfft", nfft), ("tb", tb)):
+        if name in gt.attrs and int(gt.attrs[name]) != int(value):
+            bad.append(f"{name} = {value} (database {int(gt.attrs[name])})")
+    if float(tmax) > float(gt.attrs["tmax"]) + 1e-9:
+        bad.append(f"tmax = {tmax} (database {float(gt.attrs['tmax'])}, Stage 2 cannot be longer)")
+    if bad:
+        raise ValueError("Stage 2 parameters do not match the Stage 1 database: " + "; ".join(bad)
+                         + ". Run Stage 1 again with the Stage 2 values, or use the database's values.")
