@@ -368,11 +368,15 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
 - **The core must be rebuilt** after updating (Fortran `subfk.f`,
   `subgreen.f`, `subfocal.f`, `subgreen2.f`, `core.pyf` changed).
 - **Distances per core call (`calls_max`)** is an argument of
-  `stage01_tensor`, not of `run_inter`. Default `None`: the largest `nx` with
-  `nx*9*(jtop*8 + ntout*4 + 2*nfft*4)` bytes within half the available memory
-  of each rank on the node (`psutil`; 64 without it), where `jtop` is the
-  number of computed frequencies and `ntout = max(nkeep, nstore, nhead)`; a
-  level with fewer candidates is one call. The value is printed once. Each
+  `stage01_tensor`, not of `run_inter`. Default `None`: the largest `nx` whose
+  call fits in half the available memory of each rank on the node (`psutil`;
+  64 without it), from `run_inter_tensor.core_memory`: per distance
+  `9*(jtop*8 + 2*ntout*4) + 20*nk_max + 88*T` bytes, fixed `24*nfft` plus
+  `T*max(16 MB, 88*nk_max)` (the chunk matrices every OpenMP thread of
+  `subfk` allocates, `T` threads per rank), where `jtop` is the number of
+  computed frequencies, `ntout = max(nkeep, nstore, nhead)` and `nk_max` the
+  wavenumbers of the Bessel table (`_nk_max`); the resource plan uses the same
+  estimate. A level with fewer candidates is one call. The value is printed once. Each
   call pays a fixed cost (the wavenumber kernel) and each distance ~1 % of it,
   so one call per level is the fastest; the database does not depend on it.
 - **`depth_tol`**: `CrustModel.depth_tol` stays 0.01 km for `run`/
