@@ -337,6 +337,12 @@ works on Windows without `maxrss_mb`; `SM_NODE_MONITOR` is ignored there (Linux
   - Windows: `shakermaker_windows_compilation_files/` scripts (steps 1 and 3), or
     `pip install -r requirements-dev.txt` and `python -m pip install .
     --no-build-isolation` in a CMD with VsDevCmd + setvars.
+    ifx needs `/names:lowercase /assume:underscore` (in `setup.py`; without them the
+    link misses `subgreen_`, `fftr_`), and the core header is `cmplx_local.h`, because
+    a `Complex.h` shadows the system `complex.h` on case-insensitive Windows and breaks
+    numpy's headers. `import shakermaker` adds `%ONEAPI_ROOT%\compiler\latest\bin` to
+    the DLL search path (Python >= 3.8 ignores `PATH` for extension DLLs). An in-place
+    build needs a `.pth` to the clone in the venv for scripts run outside it.
 - **Tests** integrate with `scipy.integrate.trapezoid` (same on numpy 1.x and 2.x;
   `np.trapz` is deprecated in numpy 2 and `np.trapezoid` does not exist in 1.x).
 
