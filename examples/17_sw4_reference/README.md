@@ -34,7 +34,7 @@ run without running SW4.
 
 `data/sw4/<case>.npz`: `t`, `names`, `vel` (receivers, 3, samples) in m/s, components north, east, down.
 `data/sm/<case>_<engine>.npz`: `t`, `names`, `zen` (receivers, 3, samples) in ShakerMaker units, engines `exact`
-(one Green's function per pair with one wavenumber step per pair of depths, stored from ShakerMaker 2.1; `run`
+(one Green's function per pair with one wavenumber step per pair of depths, stored from an earlier version; `run`
 reproduces it up to that step) and `inter_tensor` (error band `f_err` 2 Hz, `freq_cut` 2.5 Hz).
 
 ## Conventions
