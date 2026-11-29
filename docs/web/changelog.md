@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.2.0
+## Unreleased
 
 **Two engines remain.**
 
@@ -13,7 +13,7 @@
   (`stage2='freq'`, CPU or GPU). Use it for DRM boxes, dense receiver sets and
   finite faults with many subfaults. See the [run_inter guide](guides/run_inter.md).
 
-**Removed in 2.2.**
+**Removed.**
 
 - `run_nearest` and its stages `gen_pairs`, `compute_gf` and `run_fast`,
   together with the pair-to-slot database (`<root>_map.h5` with
@@ -26,10 +26,10 @@
   (`ValueError` otherwise).
 - The environment variables `SM_S2_*`, `SM_GF_*`, `SM_S0_LEGACY` and
   `SHAKERMAKER_PERF_STATS_DEBUG`; each one and its replacement are listed in
-  [Removed in 2.2](guides/performance.md#11-removed-in-22).
+  [Removed engines and variables](guides/performance.md#11-removed-engines-and-variables).
 - `examples/06_nearest_method/` (examples 05 and 16 show the two engines).
 
-**Package layout.** `shakermaker/shakermaker.py` (3 689 lines in 2.1, 993
+**Package layout.** `shakermaker/shakermaker.py` (3 689 lines before, about 1 000
 now) keeps the `ShakerMaker` facade and the MPI state of the package; the
 engine is split into modules. `from shakermaker import ShakerMaker` and
 `from shakermaker.shakermaker import ShakerMaker` are unchanged.
@@ -44,15 +44,13 @@ engine is split into modules. `from shakermaker import ShakerMaker` and
 | `shakermaker/planner.py` | resource plan of `run_inter` |
 | `shakermaker/perf.py` | performance counters (`SM_PERF_JSON`, `SM_NODE_MONITOR`) |
 
-The module `shakermaker/run_inter_tensor.py` of 2.1 is now
+The module `shakermaker/run_inter_tensor.py` is now
 `gf_database.py` and `stage2_time.py`.
 
 **Results change** (rebuild the databases of a campaign; do not mix them with older ones).
 
 - The FK core sums over wavenumber as a matrix product per chunk of frequencies (2.9-3.1x faster
-  `subfk`); within about 1e-5 of the peak of the previous core, not bit-identical. Stage 1 stamps
-  the GF file with `attrs["gf_db_version"] = 2`; a file without it is version 1, and Stage 2
-  reads both.
+  `subfk`); within about 1e-5 of the peak of the previous core, not bit-identical.
 - `run_inter`: `freq_cut` defaults to `2.5 * f_err` (was no cut; the old recommendation,
   1.25 times the band, leaks about 1e-2 of the peak into the band on the V7 box, 2.5 times
   4e-3); a value below `2 * f_err` prints a warning, `freq_cut=0` keeps the uncut run.
@@ -86,7 +84,7 @@ See [Installation](guides/installation.md). numpy 2 keeps float32 arithmetic in 
 those of numpy 1.x; Stage 2 matches source depths to the stored levels within 1e-6 km, and
 databases written under numpy 1.x stay readable.
 
-**Pull requests in 2.2.0.**
+**Topics** (branch numbers of the series of pull requests).
 
 | PR | Change |
 |---|---|
@@ -97,7 +95,7 @@ databases written under numpy 1.x stay readable.
 | 84a-84d | Stage 2 in frequency: the path, receiver ownership, GPU backend, several ruptures |
 | 85 | resource planner |
 | 86 | two engines (`run`, `run_inter`), `shakermaker.py` split into modules |
-| 87 | wavenumber sum as a matrix product, `gf_db_version` |
+| 87 | wavenumber sum as a matrix product |
 | 88 | SW4 validation suite |
 | 89 | guard test and documentation of the frequency-cut leak |
 | 91, 93 | accuracy defaults (`freq_cut`, `eps_v`, `on_unresolved`), `Discrete` end point, Stage 2 database checks, the time path on `dt` |
