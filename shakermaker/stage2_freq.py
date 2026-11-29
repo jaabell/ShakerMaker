@@ -347,6 +347,25 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             crust_cache[key] = aux
         return aux
 
+    errors = []                     # this rank's first exception in the level loop or in a write
+
+    def agree():
+        """Every rank's error so far, gathered: [(rank, message), ...], empty when no rank failed."""
+        mine = f"{type(errors[0]).__name__}: {errors[0]}" if errors else None
+        every = comm2.allgather(mine) if mpi else [mine]
+        return [(r, m) for r, m in enumerate(every) if m]
+
+    def abort(failed, opened):
+        """The same RuntimeError on every rank, after the shared objects and files are released."""
+        if opened and local is not None:
+            local.Free()
+        if opened:
+            hm.close(); hg.close()
+        if comm2 is not None:
+            comm2.Free()
+        raise RuntimeError("stage2_freq failed on " + "; ".join(f"rank {r}: {m}" for r, m in failed)) \
+            from (errors[0] if errors else None)
+
     def level_spectra(zs):
         """Node spectra of every grid of source depth zs, computed once per machine.
 
@@ -365,10 +384,13 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             buf, _ = win.Shared_query(0)
             arr = np.ndarray(buffer=buf, dtype=cdtype, shape=shape)
         rows = [(gi, k) for gi in gis for k in range(len(grids[gi]["dh"]))]
-        for gi, k in rows[local_rank::local_size]:
-            g = grids[gi]; nd = len(g["dh"])
-            zi, wz = stencil(zs, g["zs"], order)
-            arr[start[gi] + k] = sum(wz[i] * spectrum(g["off"] + int(zi[i]) * nd + k) for i in range(len(zi)))
+        try:                        # a failed read must not keep this rank from the Barrier below
+            for gi, k in rows[local_rank::local_size]:
+                g = grids[gi]; nd = len(g["dh"])
+                zi, wz = stencil(zs, g["zs"], order)
+                arr[start[gi] + k] = sum(wz[i] * spectrum(g["off"] + int(zi[i]) * nd + k) for i in range(len(zi)))
+        except Exception as exc:
+            errors.append(exc)
         if local_rank == 0 and win is not None:
             for gi in gis:
                 arr[start[gi] + len(grids[gi]["dh"]):start[gi] + len(grids[gi]["dh"]) + 3] = 0.0
@@ -383,12 +405,19 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     status = smod.MPI.Status() if mpi else None
 
     def write(i, u):
-        st = stations[i]
-        st.add_to_response(u[0], u[1], u[2], t_out, tmin, tmax)
-        if writer:
-            smod._timed_write(writer, st, int(i), c, t_begin)
-        if writer_mode == 'progressive' and writer:
-            st.clear_response()
+        """Rank 0: one finished receiver to the writer; after a failure nothing more is written, but the
+        receivers of the other ranks are still received (drain), so no rank waits on its sends."""
+        if errors:
+            return
+        try:
+            st = stations[i]
+            st.add_to_response(u[0], u[1], u[2], t_out, tmin, tmax)
+            if writer:
+                smod._timed_write(writer, st, int(i), c, t_begin)
+            if writer_mode == 'progressive' and writer:
+                st.clear_response()
+        except Exception as exc:
+            errors.append(exc)
 
     def drain(wait):
         """Rank 0: receive and write the receivers finished by the other ranks, in arrival order."""
@@ -411,57 +440,66 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     for li in range(first, len(levels)):
         zs = srcs[levels[li][0]].x[2]
         blocks, arr, win = level_spectra(zs)
-        for j_s in levels[li]:
-            ps = srcs[j_s]
-            t1 = perf_counter()
-            stf_r, scale = stf_cache.get(ps.stf, dt)
-            if stf_r is None:
-                s_spec = np.full(nf, scale, dtype=np.complex128)
-            else:
-                s_spec = sfft.rfft(stf_r, n=n_fft)[:nf] * dt
-            pf, df, lf = ps.angles
-            f1 = np.cos(lf)*np.cos(pf) + np.sin(lf)*np.cos(df)*np.sin(pf)
-            f2 = np.cos(lf)*np.sin(pf) - np.sin(lf)*np.cos(df)*np.cos(pf)
-            f3 = -np.sin(lf)*np.sin(df)
-            n1 = -np.sin(pf)*np.sin(df); n2 = np.cos(pf)*np.sin(df); n3 = -np.cos(df)
-            a2c, a2s = f1*n1 - f2*n2, f1*n2 + f2*n1
-            a1c, a1s = f1*n3 + f3*n1, f2*n3 + f3*n2
-            a0 = f3*n3
-            az = np.arctan2(rx[own, 1] - ps.x[1], rx[own, 0] - ps.x[0])
-            c1, s1, c2, s2 = np.cos(az), np.sin(az), np.cos(2*az), np.sin(2*az)
-            coef = np.stack([a2c*c2 + a2s*s2, a1c*c1 + a1s*s1, np.full(n_own, a0), a2c*s2 - a2s*c2,
-                             a1c*s1 - a1s*c1, c1, s1], axis=1).astype(rdtype)
-            x = np.hypot(ps.x[0] - rx[own, 0], ps.x[1] - rx[own, 1])
-            c['core'] += perf_counter() - t1
-            for j, pos in enumerate(own_lev):
-                if len(pos) == 0:
-                    continue
+        try:                        # rank-local errors are gathered below, never raised alone mid-level
+            if errors:
+                raise errors[0]
+            for j_s in levels[li]:
+                ps = srcs[j_s]
                 t1 = perf_counter()
-                gi = grid_of(j, zs)
-                kf, w = stencil4(x[pos], grids[gi]["dh"])
-                t0 = subtrav_t0(crust_for, zs, zr_lev[j], x[pos].astype(np.float32), tbdt, trav)
-                tau = ((0.0 + ps.tt) + t0.astype(np.float64)) - tmin
-                ok = (tau < nout_dt) & (tau + nkeep * dt > 0.0)
+                stf_r, scale = stf_cache.get(ps.stf, dt)
+                if stf_r is None:
+                    s_spec = np.full(nf, scale, dtype=np.complex128)
+                else:
+                    s_spec = sfft.rfft(stf_r, n=n_fft)[:nf] * dt
+                pf, df, lf = ps.angles
+                f1 = np.cos(lf)*np.cos(pf) + np.sin(lf)*np.cos(df)*np.sin(pf)
+                f2 = np.cos(lf)*np.sin(pf) - np.sin(lf)*np.cos(df)*np.cos(pf)
+                f3 = -np.sin(lf)*np.sin(df)
+                n1 = -np.sin(pf)*np.sin(df); n2 = np.cos(pf)*np.sin(df); n3 = -np.cos(df)
+                a2c, a2s = f1*n1 - f2*n2, f1*n2 + f2*n1
+                a1c, a1s = f1*n3 + f3*n1, f2*n3 + f3*n2
+                a0 = f3*n3
+                az = np.arctan2(rx[own, 1] - ps.x[1], rx[own, 0] - ps.x[0])
+                c1, s1, c2, s2 = np.cos(az), np.sin(az), np.cos(2*az), np.sin(2*az)
+                coef = np.stack([a2c*c2 + a2s*s2, a1c*c1 + a1s*s1, np.full(n_own, a0), a2c*s2 - a2s*c2,
+                                 a1c*s1 - a1s*c1, c1, s1], axis=1).astype(rdtype)
+                x = np.hypot(ps.x[0] - rx[own, 0], ps.x[1] - rx[own, 1])
                 c['core'] += perf_counter() - t1
-                if not ok.any():
-                    continue
+                for j, pos in enumerate(own_lev):
+                    if len(pos) == 0:
+                        continue
+                    t1 = perf_counter()
+                    gi = grid_of(j, zs)
+                    kf, w = stencil4(x[pos], grids[gi]["dh"])
+                    t0 = subtrav_t0(crust_for, zs, zr_lev[j], x[pos].astype(np.float32), tbdt, trav)
+                    tau = ((0.0 + ps.tt) + t0.astype(np.float64)) - tmin
+                    ok = (tau < nout_dt) & (tau + nkeep * dt > 0.0)
+                    c['core'] += perf_counter() - t1
+                    if not ok.any():
+                        continue
+                    t1 = perf_counter()
+                    kernel(big_u, blocks[gi], s_spec, pos[ok], kf[ok], w[ok].astype(rdtype), coef[pos[ok]], tau[ok], dw)
+                    c['add'] += perf_counter() - t1
+                if n_remote:
+                    drain(False)
+            since_ckpt += len(levels[li])
+            if 0 < ckpt_every <= since_ckpt and li + 1 < len(levels):
                 t1 = perf_counter()
-                kernel(big_u, blocks[gi], s_spec, pos[ok], kf[ok], w[ok].astype(rdtype), coef[pos[ok]], tau[ok], dw)
-                c['add'] += perf_counter() - t1
-            if n_remote:
-                drain(False)
+                tmp = os.path.join(ckpt_dir, f"rank{rank:04d}.tmp.npz")
+                np.savez(tmp, u=big_u, own=own, meta=meta, fingerprint=fingerprint, next_level=li + 1)
+                os.replace(tmp, ckpt_file)
+                since_ckpt = 0
+                c['ckpt'] += perf_counter() - t1
+        except Exception as exc:
+            if not errors:
+                errors.append(exc)
         del blocks, arr
+        failed = agree()            # every level, before the shared-memory collectives
         if win is not None:
             local.Barrier()
             win.Free()
-        since_ckpt += len(levels[li])
-        if 0 < ckpt_every <= since_ckpt and li + 1 < len(levels):
-            t1 = perf_counter()
-            tmp = os.path.join(ckpt_dir, f"rank{rank:04d}.tmp.npz")
-            np.savez(tmp, u=big_u, own=own, meta=meta, fingerprint=fingerprint, next_level=li + 1)
-            os.replace(tmp, ckpt_file)
-            since_ckpt = 0
-            c['ckpt'] += perf_counter() - t1
+        if failed:
+            abort(failed, opened=True)
         _after_level(rank, li)
     if local is not None:
         local.Free()
@@ -471,7 +509,11 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     pending = []
     for p, i in enumerate(own):
         t1 = perf_counter()
-        u = sfft.irfft(big_u[p].astype(np.complex128), n=n_fft, axis=-1)[:, :nout]
+        try:                        # a failed receiver is still sent (zeros): rank 0 receives every one of them
+            u = sfft.irfft(big_u[p].astype(np.complex128), n=n_fft, axis=-1)[:, :nout]
+        except Exception as exc:
+            errors.append(exc)
+            u = np.zeros((3, nout))
         c['final'] += perf_counter() - t1
         if rank == 0:
             write(i, u)
@@ -490,6 +532,9 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     c['send'] += perf_counter() - t1
     if n_remote:
         drain(True)
+    failed = agree()                # a writer error of rank 0 on the last receivers
+    if failed:
+        abort(failed, opened=False)
     if rank == 0 and writer:
         writer.close()
     if rank == 0 and os.path.isdir(ckpt_dir):
