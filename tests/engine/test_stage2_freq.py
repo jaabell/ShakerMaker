@@ -27,7 +27,7 @@ from shakermaker.pointsource import PointSource
 from shakermaker.run_inter_tensor import COMPS, stencil4
 from shakermaker.sl_extensions import DRMBox
 from shakermaker.stage2_freq import fft_size
-from tests.engine.test_run_inter import _Capture
+from tests.engine.run_inter_common import _Capture
 
 FMAX, DT, TMAX = 12.5, 0.005, 10.0
 FREQ_CUT = 1.25 * FMAX
