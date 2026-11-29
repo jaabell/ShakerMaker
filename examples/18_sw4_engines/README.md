@@ -8,7 +8,7 @@ medium on SW4 grid nodes, including 24 nodes of a DRM box) and compares, case by
 | Engine | What it is |
 |---|---|
 | `run` | direct engine, one Green's function per pair (not for the 256-subfault cases: hours) |
-| `exact` | stored exact reference, one Green's function per pair with one wavenumber step per pair of depths (ShakerMaker 2.1) |
+| `exact` | stored exact reference, one Green's function per pair with one wavenumber step per pair of depths (earlier version) |
 | `inter_tensor` | `run_inter`, tensor scheme (frequency cut, ZFP, decimated database) |
 
 `data/sm/` holds the results of `run`; the others are read from
