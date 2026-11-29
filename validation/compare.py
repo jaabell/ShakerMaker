@@ -183,14 +183,18 @@ def metrics_interp(name, case, engine):
 
 
 def check(metrics, thresholds):
-    """Failed criteria of a metrics dict; each threshold is tested only when its metric exists."""
+    """Failed criteria of a metrics dict. A configured threshold whose metric is missing fails: a check never passes by omission."""
     rules = [("cc_med", "cc_min", ">="), ("peak_med", "peak_min", ">="), ("peak_med", "peak_max", "<="),
              ("lag_med", "lag_max_samples", "<="), ("drm_nrms", "drm_layer_nrms_max", "<="),
              ("exact_max", "exact_max_rel", "<="), ("run_max", "run_max_rel", "<=")]
     failed = []
     for metric, key, op in rules:
-        if key in thresholds and metric in metrics:
-            ok = metrics[metric] >= thresholds[key] if op == ">=" else metrics[metric] <= thresholds[key]
-            if not ok:
-                failed.append(f"{metric} {metrics[metric]:.4g} {'<' if op == '>=' else '>'} {thresholds[key]:g}")
+        if key not in thresholds:
+            continue
+        if metric not in metrics:
+            failed.append(f"{metric} missing (threshold {key})")
+            continue
+        ok = metrics[metric] >= thresholds[key] if op == ">=" else metrics[metric] <= thresholds[key]
+        if not ok:
+            failed.append(f"{metric} {metrics[metric]:.4g} {'<' if op == '>=' else '>'} {thresholds[key]:g}")
     return failed
