@@ -189,7 +189,7 @@ before Stage 2.
   correlation 0.975–0.988, response spectra 0.5–5 s median ratio 0.97–0.99.
 - Cost of that box (dt 0.005 s, 10 Hz, 64 processes): Stage 1 34 min
   (10.7 GB database), Stage 2 38 min (7.7 GB output).
-- `stage2='freq'` (`tests/engine/test_stage2_freq.py`, B21 X5 model): against
+- `stage2='freq'` (`tests/engine/test_stage2_freq.py`: 331 receivers, 16 sources, 12.5 Hz): against
   the exact-placement reference 3.9e-7 (velocity), 1.1e-6 (acceleration); time
   path against it 3.0e-4; complex64 against complex128 3.9e-7; `'direct'` node
   spectrum 1.6e-4. 4 ranks against 1 rank: 3e-16 (complex128).
