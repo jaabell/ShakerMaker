@@ -14,15 +14,15 @@ tools/dev/accept.sh --validation-full                     # adds the finite-faul
 
 ## What each case proves
 
-| Case | What it proves | Bugs it guards | Engines |
-|---|---|---|---|
-| V1 deep point source, receivers at 4 and 8 km | absolute phase and amplitude | B01, B07 | `run`, `run_inter` |
-| V2 receivers at 1 km (and 0.5 km when its reference is present) | near field: `kc`, `dh_min` | B17, B19 L4 | `run`, `run_inter` |
-| V3 point source at 0.5 km | reflected phases, ghost sources of the wavenumber integration | P01, P02, P04, B11 | `run`, `run_inter` |
-| V4 verticals around the source depth and under the source | error confined to receivers within 25 m of the source depth; receivers under the source (the inverted branch) | B13, B19 | `run`, `run_inter` |
-| V5 receivers buried in a DRM box under a finite fault | coherence of the two layers of the box, amplitude and phase at depth | B18, P11 | `run_inter` |
-| V6 finite fault with real rupture times | sum of subfaults, radiation, patch size | B12, F01 | `run_inter` |
-| V7 interpolation method of `run_inter` | distance interpolation, decimated base, frequency cut and time placement | B18, B20, B21 | variants of `run_inter` |
+| Case | What it proves | Engines |
+|---|---|---|
+| V1 deep point source, receivers at 4 and 8 km | absolute phase and amplitude | `run`, `run_inter` |
+| V2 receivers at 1 km (and 0.5 km when its reference is present) | near field: `kc`, `dh_min` | `run`, `run_inter` |
+| V3 point source at 0.5 km | reflected phases, ghost sources of the wavenumber integration | `run`, `run_inter` |
+| V4 verticals around the source depth and under the source | error confined to receivers within 25 m of the source depth; receivers under the source (the inverted branch) | `run`, `run_inter` |
+| V5 receivers buried in a DRM box under a finite fault | coherence of the two layers of the box, amplitude and phase at depth | `run_inter` |
+| V6 finite fault with real rupture times | sum of subfaults, radiation, patch size | `run_inter` |
+| V7 interpolation method of `run_inter` | distance interpolation, decimated base, frequency cut and time placement | variants of `run_inter` |
 
 V1-V4 are run in two media, a layer over a half-space and a layered crust with soft layers near the surface; V5 and V6
 in both with a 4 x 4 km fault of 256 subfaults.
@@ -47,7 +47,7 @@ are listed (`n_excluded` in the CSV) but not scored in V4.
 
 ## Known limitations
 
-Summary of the limitations of `run_inter` (B19, section 11). They explain some thresholds and the receivers that V4 does
+Summary of the limitations of `run_inter`. They explain some thresholds and the receivers that V4 does
 not score.
 
 Errors of the result:
