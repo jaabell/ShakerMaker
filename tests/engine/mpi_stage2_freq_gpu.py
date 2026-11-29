@@ -2,13 +2,17 @@
 
     mpirun -n 2 python -m tests.engine.mpi_stage2_freq_gpu [database]
 
-Without cupy or a CUDA device it prints MPI_STAGE2_FREQ_GPU_SKIP and exits 0, so it can
-sit in the acceptance loop of tools/dev/accept.sh. With a device: the X5 database of
-test_stage2_freq is built by rank 0 (unless a database is given), then the GPU backend
-runs with all ranks (sources split, the device shared) and with rank 0 alone, and both
-must agree to complex64 round-off (1e-6 of the peak); rank 0 alone on the CPU must agree
-with the GPU too. Then the GPU run is stopped on every rank after its first checkpoint
-(taken from the device) and resumed with resume=True: same output as the clean run.
+The database of test_stage2_freq (331 receivers, 16 sources, 12.5 Hz) is built by rank 0
+unless one is given. First, with or without a device: the device setup failing on rank 1
+alone (simulated) must stop every rank with the same RuntimeError naming rank 1, none of
+them waiting in a collective. Without cupy or a CUDA device on every rank it then prints
+MPI_STAGE2_FREQ_GPU_SKIP and exits 0, so it can sit in the acceptance loop of
+tools/dev/accept.sh. With a device: the GPU backend runs with all ranks (the device shared)
+and with rank 0 alone, and both must agree to complex64 round-off (1e-6 of the peak); rank 0
+alone on the CPU must agree with the GPU too; two receivers on more ranks than receivers
+(ranks without receivers) give the CPU result; then the GPU run is stopped on every rank
+after its first checkpoint (taken from the device) and resumed with resume=True: same output
+as the clean run.
 """
 
 import os
@@ -19,6 +23,8 @@ import tempfile
 import shakermaker.shakermaker as sm
 import shakermaker.stage2_freq as s2
 from shakermaker.shakermaker import comm, rank
+from shakermaker.station import Station
+from shakermaker.stationlist import StationList
 from tests.engine.run_inter_common import _Capture
 from tests.engine.test_stage2_freq import RUN, _dif, _model, _traces
 
@@ -37,9 +43,17 @@ class _Stop(Exception):
     pass
 
 
-def _run(db, stage=2, out="unused", **extra):
+def _few(n):
+    """The test model with its first n receivers only (same positions, so the database serves them)."""
+    m = _model()
+    stations = [m._receivers.get_station_by_id(i) for i in range(n)]
+    m._receivers = StationList([Station(list(st.x), metadata=dict(st.metadata)) for st in stations], {"name": "few"})
+    return m
+
+
+def _run(db, stage=2, out="unused", model=None, **extra):
     w = _Capture(out)
-    _model().run_inter(stage=stage, h5_database_name=db, writer=w, stage2='freq', **extra, **RUN)
+    (model or _model()).run_inter(stage=stage, h5_database_name=db, writer=w, stage2='freq', **extra, **RUN)
     return _traces(w.data) if rank == 0 and stage == 2 else None
 
 
@@ -53,12 +67,26 @@ def _serial(db, **extra):
         sm.use_mpi, sm.nprocs = saved
 
 
+def _setup_failure_on_rank_1(db):
+    """The device setup raises on rank 1 only: every rank must raise the same RuntimeError."""
+    real = s2.gpu_device
+
+    def fake(need_bytes):
+        if rank == 1:
+            raise RuntimeError("simulated: no device on this rank")
+        return None, "simulated device"
+    s2.gpu_device = fake
+    try:
+        _run(db, backend='gpu')
+        got = "no error"
+    except RuntimeError as exc:
+        got = "ok" if "rank 1: simulated" in str(exc) else f"another error: {exc}"
+    finally:
+        s2.gpu_device = real
+    return comm.allgather(got)
+
+
 def main():
-    usable = comm.bcast(_usable() if rank == 0 else None, root=0)
-    if not usable:
-        if rank == 0:
-            print("MPI_STAGE2_FREQ_GPU_SKIP (no cupy or no CUDA device)", flush=True)
-        return 0
     own = len(sys.argv) < 2
     if own:
         work = comm.bcast(tempfile.mkdtemp(prefix="mpi_stage2_freq_gpu_") if rank == 0 else None, root=0)
@@ -68,8 +96,22 @@ def main():
     else:
         db = sys.argv[1]
     comm.Barrier()
-    par = _run(db, backend='gpu')
     ok = True
+    if sm.nprocs > 1:
+        every = _setup_failure_on_rank_1(db)
+        good = all(g == "ok" for g in every)
+        ok = ok and good
+        if rank == 0:
+            print(f"MPI_STAGE2_FREQ_GPU_{'PASS' if good else 'FAIL'} device setup failing on rank 1 stops every "
+                  f"rank alike ({every})", flush=True)
+    usable = all(comm.allgather(_usable()))
+    if not usable:
+        if rank == 0:
+            print("MPI_STAGE2_FREQ_GPU_SKIP (no cupy or no CUDA device on every rank)", flush=True)
+            if own:
+                shutil.rmtree(work, ignore_errors=True)
+        return 0 if comm.bcast(ok, root=0) else 1
+    par = _run(db, backend='gpu')
     if rank == 0:
         one_gpu = _serial(db, backend='gpu')
         one_cpu = _serial(db)
@@ -78,6 +120,20 @@ def main():
             ok = ok and err <= TOL
             print(f"MPI_STAGE2_FREQ_GPU_{'PASS' if err <= TOL else 'FAIL'} {sm.nprocs} ranks gpu vs {name} "
                   f"(rel {err:.2e})", flush=True)
+    # more ranks than receivers: the ranks without receivers take part in every collective
+    if sm.nprocs > 2:
+        few_gpu = _run(db, model=_few(2), backend='gpu')
+        if rank == 0:
+            saved = (sm.use_mpi, sm.nprocs)
+            sm.use_mpi, sm.nprocs = False, 1
+            try:
+                few_cpu = _run(db, model=_few(2))
+            finally:
+                sm.use_mpi, sm.nprocs = saved
+            err = max(_dif(few_gpu, few_cpu), _dif(few_gpu, few_cpu, acc=True))
+            ok = ok and err <= TOL
+            print(f"MPI_STAGE2_FREQ_GPU_{'PASS' if err <= TOL else 'FAIL'} 2 receivers on {sm.nprocs} ranks gpu "
+                  f"vs one rank cpu (rel {err:.2e})", flush=True)
     # checkpoint from the device after the first source depth level, then resume on the device
     out = db + "_gpu_resume"
 
