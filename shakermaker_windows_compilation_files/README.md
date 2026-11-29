@@ -238,6 +238,13 @@ mpiexec -n 10 python your_script.py
 
 After Step 3, `mpiexec` is available from any CMD window without needing `setvars.bat` or `VsDevCmd.bat`.
 
+**From Git Bash** (e.g. `tools/dev/accept.sh`), Intel MPI's `mpiexec` also needs `I_MPI_ROOT`, which `setvars.bat` sets.
+Start Git Bash from a CMD where `setvars.bat` ran, or set it in Git Bash before `mpiexec`:
+
+```bash
+export I_MPI_ROOT="/c/Program Files (x86)/Intel/oneAPI/mpi/latest"
+```
+
 ### A development copy built in place (tests, a branch clone)
 
 `python setup.py build_ext --inplace` builds the extensions inside the clone but does not install it, so scripts run
@@ -250,8 +257,11 @@ echo C:\path\to\the\clone> <that folder>\00_dev.pth
 ```
 
 `import shakermaker` adds the Intel runtime folder (`%ONEAPI_ROOT%\compiler\latest\bin`, by default
-`C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin`) to the DLL search path, so the extensions load without
-that folder on `PATH` and without `sitecustomize.py`.
+`C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin`) to the DLL search path.
+
+**Known limit (2.2.0):** in a bare environment (no `setvars.bat`, that folder not on `PATH`) `import shakermaker.core`
+still fails now and then with `DLL load failed`, even with that call. Until this is understood, keep the oneAPI
+compiler `bin` folder on `PATH` (Step 3 adds it to the system PATH) or run `setvars.bat` first.
 
 ---
 
@@ -291,8 +301,10 @@ Windows cannot overwrite a `.pyd` that is in use. Close the Jupyter kernels and 
 
 ### `DLL load failed while importing core`
 
-`import shakermaker` adds the oneAPI compiler `bin` folder to the DLL search path when it exists. If oneAPI is installed
-elsewhere, set `ONEAPI_ROOT` to its folder (`setvars.bat` does). Run Step 3 again to recreate `sitecustomize.py`.
+Put the oneAPI compiler `bin` folder on `PATH` (Step 3 adds it to the system PATH) or run `setvars.bat` in that
+window: `import shakermaker` also adds the folder to the DLL search path, but in a bare environment that alone is not
+reliable yet (known limit). If oneAPI is installed elsewhere, set `ONEAPI_ROOT` to its folder. Run Step 3 again to
+recreate `sitecustomize.py`.
 
 ### `setup.py: 'ifx' not found on PATH` (or `'meson'`, `'ninja'`, `numpy ... found`)
 
