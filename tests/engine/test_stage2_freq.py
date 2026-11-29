@@ -157,14 +157,14 @@ def _reference(m, db):
 
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
-    db = str(tmp_path_factory.mktemp("x5") / "gf")
+    db = str(tmp_path_factory.mktemp("box") / "gf")
     out = {}
     w = _Capture("unused")
     _model().run_inter(stage='all', h5_database_name=db, writer=w, stage2='time', **RUN)
     out["time"] = _traces(w.data)
     for name, kw in {"freq": {}, "c128": dict(precision='complex128'), "direct": dict(node_spectrum='direct')}.items():
         w = _Capture("unused")
-        _model().run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq', **kw, **RUN)
+        _model().run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq', backend='cpu', **kw, **RUN)
         out[name] = _traces(w.data)
         out[name + "_t"] = {i: v[3] for i, v in w.data.items()}
     out["ref"] = _reference(_model(), db)
