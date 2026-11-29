@@ -28,7 +28,7 @@ from shakermaker.stationlistwriter import StationListWriter
 from shakermaker.stf_extensions import Discrete
 from shakermaker.stf_extensions.gaussian import Gaussian
 
-from compare import OUTPUT, case_files, load_config, reference_present, selected_receivers
+from compare import OUTPUT, case_files, case_tmax, load_config, selected_receivers, skip_reason
 
 
 class Capture(StationListWriter):
@@ -48,14 +48,48 @@ class Capture(StationListWriter):
         pass
 
 
+def rupture_sources(path):
+    """Point sources of an FFSP realization (best realization), as the STG campaign builds them (03_drm/model.py): the
+    subfault slip-rate shape is the unit-area STF times its moment in 1e15 N m; positions in the campaign frame."""
+    from scipy.integrate import trapezoid
+    from shakermaker.ffspsource import FFSPSource
+    src = FFSPSource.from_hdf5(path)
+    src.subfaults = src.best_realization
+    sub = src.get_subfaults()
+    x0, y0 = 359958.1764612976 / 1e3, 6294124.525366314 / 1e3
+    dip, strike = np.radians(src.params["dip"]), np.radians(src.params["strike"])
+    x_cf = x0 - src.subfaults["z"].min() / 1e3 / np.tan(dip) - src.params["fault_width"] / 2 * np.cos(dip)
+    y_cf = y0 - src.params["fault_width"] / 2 * np.sin(strike)
+    x0 += x0 - x_cf
+    y0 += y0 - y_cf
+    mu, area = 2500.0 * 3140.0 ** 2, src.area * 1e6                   # Pa, m2
+    points = []
+    for i in range(src.subfaults["npts"]):
+        tr = sub["rise_time"][i]
+        tp, te = 0.15 * tr, 0.7 * tr
+        t = np.linspace(0, tr, max(int(tr / 0.005), 2))
+        svf = np.zeros(len(t))
+        a, b, c = t < tp, (t >= tp) & (t < te), t >= te
+        svf[a] = t[a] / tp * np.sqrt(1.0 + 100.0 / tp**2) * np.sin(np.pi * t[a] / (2 * tp))
+        svf[b] = np.sqrt(1.0 + 100.0 / t[b]**2)
+        svf[c] = np.sqrt(1.0 + 100.0 / t[c]**2) * np.sin(5 / 3 * np.pi * (tr - t[c]) / tr)
+        svf /= trapezoid(svf, dx=0.005)
+        points.append(PointSource([sub["x"][i] / 1e3 + y0, sub["y"][i] / 1e3 + x0, sub["z"][i] / 1e3],
+                                  [sub["strike"][i], sub["dip"][i], sub["rake"][i]], tt=sub["rupture_time"][i],
+                                  stf=Discrete(svf * sub["slip"][i] * mu * area / 1e15, t)))
+    return points
+
+
 def build_sw4_model(config, case):
     medium = config["media"][case["medium"]]
-    sigma = medium["sigma"]
+    sigma = case.get("sigma", medium["sigma"])                       # a case may use another Gaussian width
     crust = CrustModel(len(medium["layers"]))
     for thickness, vp, vs, rho in medium["layers"]:
         crust.add_layer(thickness, vp, vs, rho, 1000.0, 1000.0)
     angles, m0_point = config["sources"]["angles"], config["sources"]["m0_point"]
-    if case["source"] in medium["source_depth_km"]:
+    if case.get("rupture_env"):
+        sources = rupture_sources(os.environ[case["rupture_env"]])
+    elif case["source"] in medium["source_depth_km"]:
         z_source = medium["source_depth_km"][case["source"]]
         sources = [PointSource([0.0, 0.0, z_source], angles,
                                stf=Gaussian(t0=6 * sigma, freq=1 / sigma, M0=m0_point / 1e15, derivative=False))]
@@ -64,11 +98,12 @@ def build_sw4_model(config, case):
         sources = [PointSource([float(r["north_km"]), float(r["east_km"]), float(r["depth_km"])], angles, tt=float(r["tr_s"]),
                                stf=Gaussian(t0=6 * sigma, freq=1 / sigma, M0=float(r["m0_nm"]) / 1e15, derivative=False))
                    for r in rows]
-    stations = [Station([float(r["north_km"]), float(r["east_km"]), float(r["depth_km"])], metadata={"name": r["name"]})
-                for r in selected_receivers(case)]
+    north0, east0 = case.get("origin_km", [0.0, 0.0])               # the receivers file is relative to this point
+    stations = [Station([float(r["north_km"]) + north0, float(r["east_km"]) + east0, float(r["depth_km"])],
+                        metadata={"name": r["name"]}) for r in selected_receivers(case)]
     model = shakermaker.ShakerMaker(crust, FaultSource(sources, {"name": case["source"]}),
                                     StationList(stations, {"name": case["medium"]}))
-    return model, crust, medium["tmax"]
+    return model, crust, case_tmax(config, case)
 
 
 def build_box_model():
@@ -104,11 +139,12 @@ def engine_available(engine_config):
 def run_engine(model, crust, engine_config, fixed, db, extra):
     """One engine on one model; fixed: arguments of the core and of the time window."""
     kwargs = {k: v for k, v in engine_config.items() if k not in ("method", "needs_parameter")}
+    kwargs.update(extra)                         # the case's own run_inter arguments win over the engine's
     if engine_config["method"] == "run":
         crust.depth_tol = 1e-6
         model.run(**fixed)
     else:
-        model.run_inter(stage="all", h5_database_name=db, **kwargs, **extra, **fixed)
+        model.run_inter(stage="all", h5_database_name=db, **kwargs, **fixed)
 
 
 def common_grid(t, trace, tmin, dt, nout):
@@ -129,13 +165,17 @@ def run_one(config, name, engine, comm_rank):
         for old in os.listdir(gf_dir):
             if old.startswith(f"{name}_{engine}_"):
                 os.remove(os.path.join(gf_dir, old))
+    if comm_rank == 0:
+        for stale in (f"{name}_{engine}.npz", f"{name}_{engine}.notrun.txt"):
+            if os.path.exists(os.path.join(OUTPUT, stale)):
+                os.remove(os.path.join(OUTPUT, stale))
     barrier()
     writer = Capture("unused")
     if case["kind"] == "sw4":
         model, crust, tmax = build_sw4_model(config, case)
-        fk = config["fk"]
+        fk = {**config["fk"], **case.get("fk", {})}
         fixed = dict(writer=writer, writer_mode="progressive", tmin=0.0, tmax=tmax, showProgress=False, **fk)
-        extra = {}
+        extra = case.get("inter", {})
         dt, tmin = fk["dt"], 0.0
         names = [s.metadata["name"] for s in model._receivers]
     else:
@@ -197,14 +237,26 @@ def main(argv):
         return
     for name in names:
         case = config["cases"][name]
-        if not reference_present(case):
+        reason = skip_reason(case)
+        if reason:
             if rank == 0:
-                print(f"SKIP {name}: reference not present")
+                print(f"SKIP {name}: {reason}")
             continue
         for engine in engines or case["engines"]:
             if engine in case.get("skip", {}):
                 continue
-            run_one(config, name, engine, rank)
+            try:
+                run_one(config, name, engine, rank)
+            except Exception as error:               # one broken case never stops the suite
+                reason = (f"the case or its medium lacks the key {error}" if isinstance(error, KeyError)
+                          else f"{type(error).__name__}: {error}")
+                if rank == 0:
+                    import traceback
+                    traceback.print_exc()
+                    os.makedirs(OUTPUT, exist_ok=True)
+                    with open(os.path.join(OUTPUT, f"{name}_{engine}.notrun.txt"), "w") as f:
+                        f.write(reason)
+                    print(f"NOT RUN {name} {engine} ({reason})")
 
 
 if __name__ == "__main__":
