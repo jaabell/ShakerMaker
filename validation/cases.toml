@@ -51,6 +51,8 @@ eps_v = 0.01
 eps_s = 0.05
 store = "zfp20"
 decimate = true
+on_unresolved = "warn"       # these settings leave near-field cells under the V5/V6 faults above eps_v at dh_min; since
+                             # PR93 run_inter raises on them by default, here they are scored against SW4 as before
 
 # ---------------------------------------------------------------------------------------------- V1
 # Deep point source, receivers at 4 and 8 km: absolute phase and amplitude.
