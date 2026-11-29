@@ -112,10 +112,11 @@ limit); 0.005 s is enough for a 20 Hz band. Keep `nfft*dt` well above `tmax`.
 - Leak of the cut (max over the peak): FK core 5.2e-3 / 1.7e-3 / 1.3e-3 at 1.25 / 2 /
   2.5 × the band; V7 `run()` cut vs uncut 1.3e-2 / 7.1e-3 / 4.3e-3 and 5.0e-4 at 5 ×.
   The cut dominates the error; `eps_v` and `dh_min` matter once it is at 5 ×.
-- Source inside the receiver domain (cube): `dh_min` ≤ 1 m, `eps_v` 1e-4,
-  `freq_cut` = `f_err` = 20 → 5e-5 against the exact `run()` from 17 to 860 m
-  (REPORT_CUBE_accuracy_v2); exclusion radius 35 m (two cells of 20 m: 32 of
-  132 651 receivers). Not enforced in code.
+- Source inside the receiver domain (a 1 km cube, 132 651 receivers every 20 m, one point source inside it): `dh_min` 1 m,
+  `eps_v` 1e-4 and `freq_cut` = `f_err` = 20 Hz give at most 6e-5 of the peak against the exact `run()` (60 receivers
+  from 17 to 860 m from the source). With `dh_min` 40 m, `eps_v` 1e-2 and a 10 Hz cut, the receivers within about
+  100 m of the source are off by up to 80 % of the peak. Receivers within 35 m of the source (two grid cells; 32 of
+  132 651) are an artefact and are left out of statistics. Not enforced in code.
 - STF sampling: `run()`, `stage2='time'` and `stage2='freq'` resample the STF with the same `resample_stf`; since the `Discrete`
   end-point fix the V7 box (2.5 x band, `eps_v` 1e-3, `dh_min` 20 m) is within 8.9e-4 of the same-cut `run()` on both paths
   (frequency path 3.4e-3 before). The validation V7 compares against `run_cut` (`run()` with the same FK cut).
