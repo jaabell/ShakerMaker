@@ -155,10 +155,14 @@ C     The sum over wavenumber is a matrix product per chunk of mchunk
 C     frequencies: for every Bessel factor, (kernel coefficients, real and
 C     imaginary parts on separate rows) x (wavenumbers) times (wavenumbers) x
 C     (distances). Coefficient rows per frequency: J0: u11 u22 u23; J1: u12
-C     u13 u21 u32 u33; J2: u31; J1/z: u22+u23; 2 J2/z: u32+u33. About 4 MB of
-C     coefficients per thread; wavenumber blocks of kblk keep a block of them
-C     in cache while it is applied to every distance.
-      mchunk = max(1, min(jtop, int(4.0e6/(22.0*max(nmax,1)))))
+C     u13 u21 u32 u33; J2: u31; J1/z: u22+u23; 2 J2/z: u32+u33. Every OpenMP
+C     thread allocates 22*mchunk*nmax coefficients and 22*mchunk*nx results,
+C     4 bytes each: 88*mchunk*(nmax+nx) bytes, kept within 16 MB (one
+C     frequency per chunk when even that does not fit). mchunk does not change
+C     the result (every element sums its wavenumbers in the same order).
+C     Wavenumber blocks of kblk keep a block of coefficients in cache while it
+C     is applied to every distance.
+      mchunk = max(1, min(jtop, int(16.0e6/(88.0*(max(nmax,1)+nx)))))
       nchunk = (jtop + mchunk - 1)/mchunk
       kblk = 64
 !$OMP PARALLEL DEFAULT(SHARED)
