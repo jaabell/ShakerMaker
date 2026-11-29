@@ -1,7 +1,7 @@
 """GPU backend of the frequency-domain Stage 2 (stage2='freq', backend='gpu').
 
-Skipped without cupy or without a CUDA device. With one: on the X5 model of
-test_stage2_freq the GPU sum must equal the CPU sum (both complex64) within 1e-6 of
+Skipped without cupy or without a CUDA device. With one: on the model of
+test_stage2_freq (331 receivers, 16 sources, 12.5 Hz) the GPU sum must equal the CPU sum (both complex64) within 1e-6 of
 the peak in velocity and acceleration, low-passed at 1.4 freq_cut; a 2-rank MPI run of
 the GPU backend (tests/engine/mpi_stage2_freq_gpu.py) must equal one rank; and the
 backend must refuse clearly when it cannot run."""
@@ -26,7 +26,7 @@ pytestmark = pytest.mark.skipif(N_DEVICES == 0, reason="no CUDA device")
 
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
-    db = str(tmp_path_factory.mktemp("x5") / "gf")
+    db = str(tmp_path_factory.mktemp("box") / "gf")
     out = {"db": db}
     _model().run_inter(stage=1, h5_database_name=db, **RUN)
     for name, kw in {"cpu": {}, "gpu": dict(backend='gpu')}.items():
