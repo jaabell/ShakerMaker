@@ -355,7 +355,11 @@ receivers near the source depth it dips at 2 × band (0.83-0.89, against
 - **Interpolating the source depth** (`src_levels='interp'`). Above ~5 Hz the
   surface-reflected phases make it fail (10 % at 20 Hz with 80 m rows).
 - **Mixing databases.** A database built with one `dt`, `nfft`, band,
-  receiver set or set of source positions is only valid for that one.
+  receiver set or set of source positions is only valid for that one, and
+  databases built with two core versions must not be mixed (see the
+  performance guide). Stage 2 needs the same source depths as Stage 1, within
+  1e-6 km: a database written under numpy 1.x is read with the depths a numpy 2
+  script computes (they differ by ~1e-7 km when derived from float32 data).
 
 ## Cost and size
 
