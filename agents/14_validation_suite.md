@@ -30,6 +30,7 @@ SW4 cases), `[media.*]` (layers `[thickness km, vp, vs, rho]`, Gaussian `sigma`,
 
 | Key | Meaning |
 |---|---|
+| `why` | one line: what the case checks and why it matters |
 | `kind` | `"sw4"` (against a stored SW4 solution) or `"interp"` (V7, interpolation method on a small DRM box) |
 | `tier` | `"fast"` or `"slow"` |
 | `medium`, `source`, `data` | the reference is `<data>/sw4/<medium>_<source>.npz`, receivers `<data>/receivers_<medium>.csv` (`p1` deep point, `p2` point at 0.5 km, `f1` 256-subfault fault) |
