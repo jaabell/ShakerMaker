@@ -50,7 +50,7 @@ Isolating the install matters because of the next point, the build is
 ### 3. Python dependencies
 
 The tested stack is pinned in `requirements-dev.txt` at the repository root,
-the same file on Linux, Windows and the Esmeralda cluster:
+the same file on Linux, Windows and a cluster:
 
 | Package | Version | Why this one |
 |---|---|---|
