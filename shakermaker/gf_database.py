@@ -755,6 +755,42 @@ def _stage01_exact_streamed(model, h5_database_name, sx, rx, zr_lev, r_lev, core
     return stats
 
 
+# A source depth this close to a stored source-depth level (km) uses that level. The same subfault depth computed
+# from float32 data differs by ~1e-7 km between numpy 1 (float64 result) and numpy 2 (float32 result, NEP 50), so
+# a database written under one numpy must be read with source depths of the other; 1e-6 km is run_inter's depth_tol.
+DEPTH_MATCH_KM = 1e-6
+
+
+def grid_lookup(grids, zr_lev):
+    """grid_of(j, zs): index of the grid of receiver level j that holds source depth zs.
+
+    ``grids``: dicts with ``zr``, ``zmin``, ``zmax`` of the ``g<i>`` groups of the map file. A single-level grid
+    (zmin == zmax, src_levels='exact') is taken when zs is within DEPTH_MATCH_KM of its level, the nearest one first;
+    a refined grid (src_levels='interp') when zs is within its range. ValueError otherwise.
+    """
+    exact = {}
+    for gi, g in enumerate(grids):
+        if abs(g["zmax"] - g["zmin"]) < 1e-12:
+            exact.setdefault(round(g["zr"], 9), []).append((g["zmin"], gi))
+    levels = {zr: (np.array([z for z, _ in sorted(v)]), [gi for _, gi in sorted(v)]) for zr, v in exact.items()}
+
+    def grid_of(j, zs):
+        zr, zs = float(zr_lev[j]), float(zs)
+        lv = levels.get(round(zr, 9))
+        if lv is not None:
+            k = int(np.searchsorted(lv[0], zs))
+            near = [i for i in (k - 1, k) if 0 <= i < len(lv[0])]
+            i = min(near, key=lambda i: abs(lv[0][i] - zs))
+            if abs(lv[0][i] - zs) <= DEPTH_MATCH_KM:
+                return lv[1][i]
+        for gi, g in enumerate(grids):
+            if abs(g["zr"] - zr) < 1e-9 and g["zmin"] - DEPTH_MATCH_KM <= zs <= g["zmax"] + DEPTH_MATCH_KM:
+                return gi
+        raise ValueError(f"source depth {zs} outside the tensor grid of z_r {zr} (no stored level within "
+                         f"{DEPTH_MATCH_KM:g} km: the database was built for other source depths)")
+    return grid_of
+
+
 def check_database(gt, dt, nfft, tb, tmax):
     """Raise ValueError when the Stage 2 parameters do not match the Stage 1 database.
 
