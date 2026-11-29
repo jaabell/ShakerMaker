@@ -29,8 +29,10 @@ numpy_min = (2, 0)
 
 if sys.platform == 'win32':
     fortran_compiler = os.environ.get("FC", "ifx")
-    core_fflags = ["/extend-source:132"]
-    ffsp_fflags = []
+    # ifx emits upper-case names without the trailing underscore that the f2py wrappers and fft.c call
+    # (subgreen_, fftr_); numpy.distutils passed these two flags as well
+    core_fflags = ["/extend-source:132", "/names:lowercase", "/assume:underscore"]
+    ffsp_fflags = ["/names:lowercase", "/assume:underscore"]
 else:
     fortran_compiler = os.environ.get("FC", "gfortran")
     core_fflags = ["-ffixed-line-length-132", "-Wno-tabs", "-Wno-unused-dummy-argument"]
