@@ -2,7 +2,7 @@
 
 ## What this is
 
-`ShakerMaker.run_inter(...)` is one of the two engines of ShakerMaker 2.2, next
+`ShakerMaker.run_inter(...)` is one of the two engines of ShakerMaker, next
 to the exact `run()` (`06_engine_run_modes.md`). It exists because reusing one
 Green's function for nearby pairs **breaks DRM boxes**: two neighbouring box
 nodes either get identical traces or a jump where the reuse changes. The DRM
@@ -397,7 +397,7 @@ The only environment variables the engine reads (`os.environ` appears only in
 | `SM_NODE_MONITOR=<s>` | `perf.py` | with `SM_PERF_JSON`: one sampler per machine writes CPU, memory, network and disk every `s` seconds to `node_<host>.jsonl` |
 | `OMP_NUM_THREADS` | `perf.py` | only recorded in the perf JSON (set it to 1 for Stage 2) |
 
-Removed in 2.2 (no longer read anywhere; setting them has no effect):
+Removed (no longer read anywhere; setting them has no effect):
 `SM_S2_SPLIT`, `SM_S2_CONV`, `SM_S2_GROUP`, `SM_S2_ORDER`, `SM_S2_CHUNK`,
 `SM_S2_CHUNK_MB`, `SM_S2_CACHE_MB`, `SM_S2_FUSED`, `SM_S2_KERNEL`, `SM_S2_T0`,
 `SM_S2_T0_CHECK`, `SM_S2_BATCH`, `SM_GF_STATIC`, `SM_GF_COSTFILE`,
@@ -411,7 +411,7 @@ buffers per process); the `SM_GF_*` batching is the plan's `calls_max`;
 `/pair_to_slot` database), the `grid` scheme of `run_inter`, and the module
 `shakermaker/run_inter_tensor.py` (split into `gf_database.py` and
 `stage2_time.py`). Table with replacements: `docs/web/guides/performance.md`,
-"Removed in 2.2".
+"Removed engines and variables".
 
 ## Reading Stage 1 output
 
