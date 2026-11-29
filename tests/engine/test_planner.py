@@ -18,7 +18,7 @@ from tests.engine.run_inter_common import ENV, _model
 from tests.engine.test_run_inter_tensor import FK
 
 GB = planner.GB
-# the N2_s2 box: 8 179 receivers, 4 096 subfaults, 25 Hz band, 65.5 s window at 0.0025 s
+# a DRM box of 8 179 receivers under 4 096 subfaults, 25 Hz band, 65.5 s window at 0.0025 s
 BOX = dict(n_receivers=8179, n_sources=4096, n_levels=1792, n_candidates=465, jtop=7168, ntout=28480,
            nout=26200, nf=6230, n_ruptures=1, dt=0.0025, nfft=65536, band_hz=43.75)
 POLICY_ENV = tuple(planner.ENV_POLICY.values())
