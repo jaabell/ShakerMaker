@@ -203,7 +203,7 @@ model.run_inter(stage='all', h5_database_name='./gf/gf', scheme='tensor',
                 dt=0.005, nfft=4096, dk=0.1, tb=500, writer=writer)
 ```
 
-See the [changelog](docs/web/changelog.md) for what 2.2 removed.
+See the [changelog](docs/web/changelog.md) for what was removed.
 
 ### Output Writers (`slw_extensions`)
 
