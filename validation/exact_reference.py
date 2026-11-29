@@ -16,7 +16,7 @@ from scipy import fft as sfft
 from scipy.signal import fftconvolve
 
 from shakermaker import shakermaker as smod
-from shakermaker.gf_database import COMPS, stencil, stencil4
+from shakermaker.gf_database import COMPS, grid_lookup, stencil, stencil4
 
 try:
     import hdf5plugin  # noqa: F401  (filters of zstd and zfp databases)
@@ -62,16 +62,10 @@ def exact_reference(model, db, dt, tb, tmin, nout):
     sources = [model._source.get_source_by_id(i) for i in range(nsrc)]
     rx = np.array([model._receivers.get_station_by_id(i).x for i in range(nsta)])
     r_lev = np.array([int(np.argmin(np.abs(zr_lev - z))) for z in rx[:, 2]])
-    by_level = {(round(g["zr"], 9), round(g["zmin"], 9)): gi for gi, g in enumerate(grids) if abs(g["zmax"] - g["zmin"]) < 1e-12}
+    grid_index = grid_lookup(grids, zr_lev)
 
     def grid_of(j, zs):
-        gi = by_level.get((round(float(zr_lev[j]), 9), round(float(zs), 9)))
-        if gi is not None:
-            return grids[gi]
-        for g in grids:
-            if abs(g["zr"] - zr_lev[j]) < 1e-9 and g["zmin"] - 1e-9 <= zs <= g["zmax"] + 1e-9:
-                return g
-        raise ValueError(f"source depth {zs} outside the tensor grid of z_r {zr_lev[j]}")
+        return grids[grid_index(j, zs)]
 
     n_fft = sfft.next_fast_len(4 * (nkeep + nout))
     node_cache = {}
