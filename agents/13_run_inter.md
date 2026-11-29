@@ -128,8 +128,8 @@ paths; without CuPy everything else runs as before.
 
 1. **Driver and wheel.** `nvidia-smi` prints the CUDA version of the driver.
    Install the CuPy wheel of that major version into the venv that runs
-   ShakerMaker: `pip install cupy-cuda13x` (driver CUDA 13, this PC and the
-   Blackwell nodes) or `pip install cupy-cuda12x` (CUDA 12). CuPy 14 needs
+   ShakerMaker: `pip install cupy-cuda13x` (a CUDA 13 driver, e.g. a laptop RTX 4050
+   or Blackwell nodes) or `pip install cupy-cuda12x` (CUDA 12). CuPy 14 needs
    `numpy >= 2` (the project venvs have 2.2); with numpy 1.x pin
    `cupy-cuda13x==13.6.0`. No CUDA toolkit is needed on the machine.
 2. **Runtime libraries without a toolkit.** CuPy loads `libnvrtc`,
