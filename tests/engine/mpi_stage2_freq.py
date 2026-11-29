@@ -291,7 +291,7 @@ def main():
     check("3 ruptures: checkpoint and resume", comm.bcast(good if rank == 0 else None, root=0),
           detail if rank == 0 else "")
 
-    # 5. the plan obeys SM_STAGE2
+    # 7. the plan obeys SM_STAGE2
     os.environ["SM_STAGE2"] = "freq"
     try:
         w = _Ordered(out)
