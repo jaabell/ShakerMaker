@@ -294,8 +294,10 @@ for name, fault in ruptures.items():
 mpiexec -n 64 python drm_campaign.py
 ```
 
-Watch Stage 1 for `WARNING: n distance cells miss eps_v ...`: a largest
-error of tens of percent means the near field needs a smaller `dh_min`.
+Watch Stage 1 for the unresolved-cells warning (`... distance cells miss
+eps_v ...`, repeated as the last line of `run_inter`): a largest error above
+10 % stops `run_inter` with `ValueError` after Stage 1 (`on_unresolved='warn'`
+continues) and means the near field needs a smaller `dh_min`.
 
 **Variant, all ruptures in one pass** (frequency Stage 2; needs the
 rebuilt core): the database is read and the node spectra are built once for
