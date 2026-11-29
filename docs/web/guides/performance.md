@@ -556,7 +556,7 @@ for the test box with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 proc
 combined once for all ruptures, then each rupture adds its own phase × STF and
 mechanism; the database, the node spectra, the stencils and the arrival times are
 shared. Kernel per pair at `nf` 7 168 (complex64): 242 µs with 1 rupture, 153 µs
-per rupture with 3, 104 with 8 (`nf` 4 480: 132, 85, 83). X5 box, one pass, after
+per rupture with 3, 104 with 8 (`nf` 4 480: 132, 85, 83). Test box (331 receivers, 16 sources), one pass, after
 the first call (load 16-19):
 
 | Ruptures | 1 rank: pass / per rupture | 4 ranks: pass / per rupture |
@@ -565,8 +565,8 @@ the first call (load 16-19):
 | 3 | 2.09 s / 0.70 s | 1.45 s / 0.48 s |
 | 8 | 3.23 s / 0.40 s | 3.11 s / 0.39 s |
 
-Memory grows by `U` only: `n_rup × n_own × 3 × nf × 8` bytes per process (X5, 1
-rank: 7.1 MB per rupture).
+Memory grows by `U` only: `n_rup × n_own × 3 × nf × 8` bytes per process (test box,
+1 rank: 7.1 MB per rupture).
 
 **Arrival times.** `core.subtravn` computes the first arrivals of all the receivers of
 one source and receiver depth in one call, bit-identical to the call per pair. It saves
