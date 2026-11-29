@@ -155,7 +155,7 @@ band = 5.0                                   # Hz
 fk = dict(dt=0.01, nfft=1024, tb=50, dk=0.1, kc=15, tmin=0.0, tmax=4.0)
 model.check_parameters(dt=fk["dt"], nfft=fk["nfft"], dk=fk["dk"], tb=fk["tb"], tmax=fk["tmax"])
 model.run_inter(stage='all', h5_database_name='gf_box', scheme='tensor',
-                f_err=band, freq_cut=1.25 * band, dh_min=0.020 * 20.0 / band,
+                f_err=band, freq_cut=2.5 * band, dh_min=0.020 * 20.0 / band,
                 writer=DRMHDF5StationListWriter("box.h5drm"), **fk)
 # exact reference, pair by pair (slow on large boxes; fine here)
 ShakerMaker(crust, src, box).run(writer=DRMHDF5StationListWriter("box_exact.h5drm"), **fk)
@@ -444,8 +444,8 @@ buffers per process); the `SM_GF_*` batching is the plan's `calls_max`;
   frequency cut in the band"): `freq_cut` = 2 x band gives 1.7e-3 at the core
   and V7 3.0e-3 median / 9.2e-3 max vs `run` without a cut, at about 1.6x the
   Stage 1 frequencies; 2.5 x band 1.3e-3 and 2.8e-3 / 5.8e-3 at 2x; sigma 1
-  with nfft x 2 gives 5e-4 to 1.2e-3 at the core, at 2x the cost. Defaults
-  unchanged (1.25 x band, sigma 2).
+  with nfft x 2 gives 5e-4 to 1.2e-3 at the core, at 2x the cost. Default
+  since PR93: 2.5 x `f_err` (sigma 2).
 - **Keep `dh0` at its default.** Starting at 8·`dh_min` let cells with interior
   error pass (4.3 % vs 0.9 % at 5–10 Hz, 10 Hz band).
 - **A database is tied to its run**: `dt`, `nfft`, band, receiver set and
