@@ -312,9 +312,11 @@ proceeding. The fix is either to lower `tmax` to $\le t_\text{end}$ or to raise
 band of use is usually much lower. With `freq_cut` (Hz) the FK core stops its
 frequency loop at 1.4 × `freq_cut`, with a cosine taper from `freq_cut`; every
 frequency is integrated on its own, so nothing changes below `freq_cut`.
-Recommended: 1.25 × the band of use. Measured with `nfft` 65 536 and `dt`
-0.0025 s: the core is 33, 57, 122 and 292 times faster for bands of 20, 15, 10
-and 5 Hz, with the band-limited traces equal to ~1e-5. Content above
+Default: 2.5 × `f_err` (`freq_cut=None`); `0` computes up to Nyquist, and a
+value below 2 × `f_err` prints a warning because the cut leaks into the band
+(see the `run_inter` guide, "The frequency cut in the band"). Measured with
+`nfft` 65 536 and `dt` 0.0025 s at the old recommendation, 1.25 × the band: the
+core is 33, 57, 122 and 292 times faster for bands of 20, 15, 10 and 5 Hz. Content above
 `freq_cut` is tapered and above 1.4 × `freq_cut` it is zero: do not use the
 output there. `freq_cut` is an argument of `run_inter` (`run()` always integrates up to Nyquist).
 
