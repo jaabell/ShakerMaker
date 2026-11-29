@@ -46,3 +46,57 @@ engine is split into modules. `from shakermaker import ShakerMaker` and
 
 The module `shakermaker/run_inter_tensor.py` of 2.1 is now
 `gf_database.py` and `stage2_time.py`.
+
+**Results change** (rebuild the databases of a campaign; do not mix them with older ones).
+
+- The FK core sums over wavenumber as a matrix product per chunk of frequencies (2.9-3.1x faster
+  `subfk`); within about 1e-5 of the peak of the previous core, not bit-identical. Stage 1 stamps
+  the GF file with `attrs["gf_db_version"] = 2`; a file without it is version 1, and Stage 2
+  reads both.
+- `run_inter`: `freq_cut` defaults to `2.5 * f_err` (was no cut; the old recommendation,
+  1.25 times the band, leaks about 1e-2 of the peak into the band on the V7 box, 2.5 times
+  4e-3); a value below `2 * f_err` prints a warning, `freq_cut=0` keeps the uncut run.
+  `eps_v` defaults to `1e-3` (was `1e-2`).
+- `Discrete` includes the end point of its function: an STF whose last sample is not zero no
+  longer loses it (`run()` outputs change for such STFs).
+- Stage 2 in time samples the STF and the time grid with `dt`, as the frequency path does, and
+  `run()`, `stage2='time'` and `stage2='freq'` resample the STF with one function,
+  `resample_stf`. V7 against `run()` with the same cut is below 1e-3 on both Stage 2 paths
+  (the frequency path was 3.4e-3).
+
+**Added.**
+
+- `run_inter(on_unresolved='raise')` (or `'warn'`): distance cells that miss `eps_v` at
+  `dh_min` with a largest value error above 10 % raise `ValueError` after Stage 1;
+  `unresolved_cells` and `unresolved_max_error` go to the Stage 1 perf JSON.
+- The database stores `nfft` and `tb`; Stage 2 raises `ValueError` when `dt`, `nfft` or `tb`
+  differ from the database or `tmax` is longer than the database's.
+- Stage 2 in frequency (`stage2='freq'`, CPU or GPU, every process owning a share of the
+  receivers, checkpoints and `resume`), several ruptures in one pass (`ruptures=`), and the
+  resource plan (`resources=`, `shakermaker.toml`, `dry_run=True`).
+- The validation suite `validation/` (V1-V7 against stored SW4 solutions and `run()`), and
+  `tools/dev/accept.sh`, one-command acceptance.
+
+**Build.** One pinned stack on Linux, Windows and the cluster, `requirements-dev.txt`
+(numpy 2.2.6, scipy 1.15.3, meson, ninja; Python 3.10 to 3.12). Both Fortran extensions are
+built with f2py's meson backend (`numpy.distutils` is no longer used), and importing
+ShakerMaker raises a clear `ImportError` when an extension was built against another numpy.
+See [Installation](guides/installation.md).
+
+**Pull requests in 2.2.0.**
+
+| PR | Change |
+|---|---|
+| 80 | Stage 2 writes the stations in batches |
+| 81 | Linux development environment (`tools/dev/`) |
+| 82 | Bessel table in the FK core |
+| 83 | unused code paths removed |
+| 84a-84d | Stage 2 in frequency: the path, receiver ownership, GPU backend, several ruptures |
+| 85 | resource planner |
+| 86 | two engines (`run`, `run_inter`), `shakermaker.py` split into modules |
+| 87 | wavenumber sum as a matrix product, `gf_db_version` |
+| 88 | SW4 validation suite |
+| 89 | guard test and documentation of the frequency-cut leak |
+| 91, 93 | accuracy defaults (`freq_cut`, `eps_v`, `on_unresolved`), `Discrete` end point, Stage 2 database checks, the time path on `dt` |
+| 92 | numpy and build toolchain |
+| 94 | one STF resampling for the three paths, V7 against the same-cut `run()` |
