@@ -1,6 +1,6 @@
 """run_inter scheme='tensor', stage2='freq' against an exact reference and the time path.
 
-The model of B21 X5: STG crust, DRM box of 331 nodes at 5 m, 16 point sources in
+The model: a four-layer crust, DRM box of 331 nodes at 5 m, 16 point sources in
 layer 3 with discrete STFs of 0.4-0.8 s and rupture times 0-2 s, band 12.5 Hz at
 dt 0.005 (freq_cut 15.625: decimated database, q = 4, as production at 25 Hz), zfp20.
 
