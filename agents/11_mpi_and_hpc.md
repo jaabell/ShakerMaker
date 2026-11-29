@@ -308,7 +308,7 @@ Bash and uses `mpiexec` there by default (`SM_MPIRUN` overrides). `SM_PERF_JSON`
 works on Windows without `maxrss_mb`; `SM_NODE_MONITOR` is ignored there (Linux
 `/proc` only).
 
-## Build toolchain (one stack on Linux, Windows and Esmeralda)
+## Build toolchain (one stack on Linux, Windows and a cluster)
 
 - **Pins:** `requirements-dev.txt` at the repository root: numpy 2.2.6, scipy 1.15.3,
   h5py 3.16.0, numba 0.67.0, mpi4py 4.1.2, meson 1.12.1, ninja 1.13.2, setuptools
@@ -328,10 +328,10 @@ works on Windows without `maxrss_mb`; `SM_NODE_MONITOR` is ignored there (Linux
 - **Environments:**
   - Linux PC: `tools/dev/linux_env.sh <worktree> <venv>` (fresh venv from the pins,
     in-place build; `PY=` picks the interpreter).
-  - Esmeralda: on the login node, `tools/dev/esmeralda_env.sh <repo> <venv>` (pins,
+  - Cluster: on the login node, `tools/dev/cluster_env.sh <repo> <venv>` (pins,
     `mpi4py` compiled against the cluster MPI with `--no-binary mpi4py`, in-place
-    build); in the job, `source <venv>/bin/activate` and
-    `export LD_LIBRARY_PATH=/mnt/covadongaflash/software/stack/debian13/lib:$LD_LIBRARY_PATH`.
+    build); in the job, `source <venv>/bin/activate` and, when the nodes need extra libraries,
+    `export LD_LIBRARY_PATH=<LIB_STACK>/lib:$LD_LIBRARY_PATH` (`LIB_STACK` is the variable of the script; the script prints the line).
     Never run it on the production venv.
   - Windows: `shakermaker_windows_compilation_files/` scripts (steps 1 and 3), or
     `pip install -r requirements-dev.txt` and `python -m pip install .
