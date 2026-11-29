@@ -11,7 +11,7 @@ import sys
 
 os.environ.setdefault("SHAKERMAKER_NO_BANNER", "1")
 
-from compare import OUTPUT, check, load_config, metrics_interp, metrics_sw4, reference_present
+from compare import OUTPUT, check, load_config, metrics_interp, metrics_sw4, skip_reason
 
 
 def run_inter_parameters():
@@ -21,15 +21,17 @@ def run_inter_parameters():
 
 def evaluate(config, name, engine, parameters):
     case, engine_config = config["cases"][name], config["engines"][engine]
-    if not reference_present(case):
-        return dict(status="SKIP", note="reference not present")
+    reason = skip_reason(case)
+    if reason:
+        return dict(status="SKIP", note=reason)
     if engine in case.get("skip", {}):
         return dict(status="SKIP", note=case["skip"][engine])
     need = engine_config.get("needs_parameter")
     if need and need not in parameters:
         return dict(status="SKIP", note=f"run_inter has no '{need}' parameter")
     if not os.path.exists(os.path.join(OUTPUT, f"{name}_{engine}.npz")):
-        return dict(status="NOT RUN", note="no output file")
+        notrun = os.path.join(OUTPUT, f"{name}_{engine}.notrun.txt")
+        return dict(status="NOT RUN", note=open(notrun).read().strip() if os.path.exists(notrun) else "no output file")
     metrics = metrics_sw4(config, name, case, engine) if case["kind"] == "sw4" else metrics_interp(name, case, engine)
     failed = check(metrics, {**case.get("thresholds", {}), **case.get("thresholds_engine", {}).get(engine, {})})
     status = "FAIL" if failed else ("REF" if case["kind"] == "interp" and engine == "run" else "PASS")   # REF: the reference itself
@@ -51,8 +53,9 @@ def main(argv):
             continue
         for engine in case["engines"]:
             rows.append(dict(case=name, engine=engine, **evaluate(config, name, engine, parameters)))
-    for name in dict.fromkeys(r["case"] for r in rows if r["note"] == "reference not present"):
-        print(f"SKIP {name}: reference not present")
+    for name, note in dict.fromkeys((r["case"], r["note"]) for r in rows
+                                    if r["status"] == "SKIP" and (r["note"] == "reference not present" or r["note"].endswith(" not set"))):
+        print(f"SKIP {name}: {note}")
     print(f"{'case':32s} {'engine':24s} {'n':>3s} {'cc med':>7s} {'cc min':>7s} {'peak':>6s} {'lag':>4s} {'drm':>6s} "
           f"{'vs exact':>9s} {'vs run':>9s} {'wall s':>7s}  status")
     for r in rows:
