@@ -2,7 +2,8 @@
 
     mpirun -n 4 python tests/engine/mpi_stage2_freq.py      (also with -n 5)
 
-On the B21 X5 database (built once by all ranks):
+On the database of tests/engine/test_stage2_freq.py (a four-layer crust, a DRM box of 331 receivers at
+5 m, 16 point sources at four depths, band 12.5 Hz; built once by all ranks):
 
 1. all ranks against rank 0 alone: the same sums per receiver, so complex128 agrees
    to 1e-12 and complex64 to its round-off (1e-6);
@@ -11,7 +12,10 @@ On the B21 X5 database (built once by all ranks):
    written before the first receiver of rank 1, and a wall time below 1.5 times the
    clean run plus the sleeps of rank 1 (nobody else waits for it);
 3. a run stopped on every rank after its first checkpoint and resumed with
-   resume=True: the same output as the clean run, and the checkpoint folder removed.
+   resume=True: the same output as the clean run, and the checkpoint folder removed;
+4. resume refused with the same ValueError on every rank (none hangs in a collective) when one
+   rank's checkpoint is a generation ahead, when one rank's checkpoint is missing, and when the
+   checkpoints are of another run (one source mechanism changed).
 """
 
 import os
@@ -146,6 +150,51 @@ def main():
             and not os.path.exists(out + ".ckpt")
         detail = f"stopped {stopped}, checkpoints {len(files)}, rel {err:.2e}, folder removed {not os.path.exists(out + '.ckpt')}"
     check("checkpoint and resume", comm.bcast(good if rank == 0 else None, root=0), detail if rank == 0 else "")
+
+    # 4. resume refused on every rank alike
+    def interrupted():
+        s2._after_level = stop
+        try:
+            try:
+                _model().run_inter(stage=2, h5_database_name=db, writer=_Ordered(out), stage2='freq', **RUN)
+            except _Stop:
+                pass
+        finally:
+            s2._after_level = saved[1]
+        comm.Barrier()
+
+    def refused(match, model=None):
+        try:
+            (model or _model()).run_inter(stage=2, h5_database_name=db, writer=_Ordered(out), stage2='freq',
+                                          resume=True, **RUN)
+            got = "no error"
+        except ValueError as e:
+            got = "ok" if match in str(e) else f"another error: {e}"
+        every = comm.allgather(got)
+        return all(g == "ok" for g in every), every
+
+    mine = os.path.join(out + ".ckpt", "rank0001.npz")
+    interrupted()
+    if rank == 1:
+        z = dict(np.load(mine))
+        z["next_level"] = z["next_level"] + 1                  # a later generation on rank 1 only
+        np.savez(mine, **z)
+    comm.Barrier()
+    good, every = refused("different generations")
+    check("resume refused: one rank a generation ahead", good, str(every))
+    interrupted()
+    if rank == 1:
+        os.remove(mine)
+    comm.Barrier()
+    good, every = refused("different generations")
+    check("resume refused: one checkpoint missing", good, str(every))
+    interrupted()
+    other = _model()
+    other._source.get_source_by_id(5).angles[0] += 1.0
+    good, every = refused("another run", other)
+    check("resume refused: another run", good, str(every))
+    if rank == 0:
+        shutil.rmtree(out + ".ckpt", ignore_errors=True)
 
     if rank == 0:
         shutil.rmtree(work, ignore_errors=True)
