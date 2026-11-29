@@ -15,7 +15,10 @@ On the database of tests/engine/test_stage2_freq.py (a four-layer crust, a DRM b
    resume=True: the same output as the clean run, and the checkpoint folder removed;
 4. resume refused with the same ValueError on every rank (none hangs in a collective) when one
    rank's checkpoint is a generation ahead, when one rank's checkpoint is missing, and when the
-   checkpoints are of another run (one source mechanism changed).
+   checkpoints are of another run (one source mechanism changed);
+6. one rank failing alone: rank 1 raising at the second source level, and the writer of
+   rank 0 raising on its second receiver: every rank leaves stage2_freq with the same
+   RuntimeError naming the failing rank (none waits in a collective or a receive).
 """
 
 import os
@@ -193,6 +196,43 @@ def main():
     other._source.get_source_by_id(5).angles[0] += 1.0
     good, every = refused("another run", other)
     check("resume refused: another run", good, str(every))
+    if rank == 0:
+        shutil.rmtree(out + ".ckpt", ignore_errors=True)
+
+    # 6. one rank failing alone
+    m = _model()
+    depths = sorted({round(float(m._source.get_source_by_id(i).x[2]), 9) for i in range(m._source.nsources)})
+    real = s2.subtrav_t0
+
+    def failing(crust_for, z_src, z_rec, x, tbdt, cache):
+        if rank == 1 and abs(float(z_src) - depths[1]) < 1e-9:
+            raise RuntimeError("simulated failure on this rank")
+        return real(crust_for, z_src, z_rec, x, tbdt, cache)
+
+    class _FailingWriter(_Ordered):
+        def write_station(self, station, index):
+            if len(self.order) == 1:
+                raise OSError("simulated writer failure")
+            super().write_station(station, index)
+
+    def everyone_raises(match, writer):
+        try:
+            _model().run_inter(stage=2, h5_database_name=db, writer=writer, stage2='freq',
+                               **RUN)
+            got = "no error"
+        except RuntimeError as e:
+            got = "ok" if match in str(e) else f"another error: {e}"
+        every = comm.allgather(got)
+        return all(g == "ok" for g in every), every
+
+    s2.subtrav_t0 = failing
+    try:
+        good, every = everyone_raises("rank 1: RuntimeError: simulated failure", _Ordered(out))
+    finally:
+        s2.subtrav_t0 = real
+    check("rank 1 failing at level 1 stops every rank", good, str(every))
+    good, every = everyone_raises("rank 0: OSError: simulated writer failure", _FailingWriter(out))
+    check("writer of rank 0 failing stops every rank", good, str(every))
     if rank == 0:
         shutil.rmtree(out + ".ckpt", ignore_errors=True)
 
