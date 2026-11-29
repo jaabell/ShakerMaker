@@ -1,3 +1,13 @@
+import os as _os
+
+if _os.name == "nt":
+    # The Fortran extensions need the Intel runtime DLLs; Python >= 3.8 does not search PATH for them, so the
+    # oneAPI compiler bin directory is added when it exists (ONEAPI_ROOT, set by setvars, or the default install).
+    _intel_bin = _os.path.join(_os.environ.get("ONEAPI_ROOT", r"C:\Program Files (x86)\Intel\oneAPI"),
+                               "compiler", "latest", "bin")
+    if _os.path.isdir(_intel_bin):
+        _os.add_dll_directory(_intel_bin)
+
 # Core simulation engine
 from shakermaker.shakermaker import ShakerMaker
 from shakermaker.crustmodel import CrustModel
