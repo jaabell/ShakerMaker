@@ -26,10 +26,14 @@ from it by up to 1.6e-6 of the peak of each trace on these calls (8e-7 at nfft
 32768), which is why the comparison has a tolerance, 2e-5 of the peak of each
 trace (of the peak of the call for traces below 1e-3 of it, components that
 are zero by symmetry). The reference holds the values of 9 of the 12 calls
-(with the three 7-distance calls at nfft 2048 the file would exceed 1 MB);
-those three are only checked to be finite here (their distances reach past
-xmaxin, so no stored call shares their wavenumber step). SHA-256 of every
-output of the reference core are kept in the file as provenance.
+(with the three 7-distance calls at nfft 2048 the file would exceed 1 MB).
+SHA-256 of every output of the reference core are kept in the file as
+provenance. The three 7-distance calls at nfft 2048 (their distances reach past
+xmaxin, so no stored call shares their wavenumber step) are compared with
+data/subgreen_reference_nx7.npz instead, written by the matrix-sum core itself
+(python -m tests.engine.test_core_contracts nx7, gfortran on Linux): their
+first 1024 samples, within 1e-6 of the peak of each trace on Linux and 4e-5
+with other compilers (ifx orders the float32 operations differently).
 """
 
 import hashlib
@@ -174,6 +178,9 @@ REF_SETS = {1: np.array([1.2]), 7: np.array([0.0, 0.05, 0.35, 1.2, 2.2, 3.7, 4.4
 REF_NFFTS = (512, 2048)
 REF_OUTPUTS = ("tdata", "zz", "ee", "nn", "t0")
 REF_TOL = 2e-5
+NX7_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "subgreen_reference_nx7.npz")
+NX7_SAMPLES = 1024
+NX7_TOL = 1e-6 if sys.platform.startswith("linux") else 4e-5
 
 
 def _ref_crust():
@@ -229,6 +236,17 @@ def test_subgreen_matches_reference(name, nx, nfft):
                 assert np.array_equal(val, r), f"{key}: t0 differs"     # travel times: no wavenumber sum
             else:
                 assert _within(val, r) <= REF_TOL, f"{key}: {k} differs by {_within(val, r):.1e} of the peak"
+    else:
+        nx7 = np.load(NX7_DATA)
+        for k, val in out.items():
+            r = nx7[f"{name}/{k}"]
+            if k == "t0":
+                assert np.array_equal(val, r), f"{key}: t0 differs"
+            else:
+                assert val.dtype == r.dtype, f"{key}: {k}"
+                v = val[..., :NX7_SAMPLES]
+                assert v.shape == r.shape and _within(v, r) <= NX7_TOL, \
+                    f"{key}: {k} differs by {_within(v, r):.1e} of the peak"
 
 
 @pytest.mark.parametrize("name", list(REF_CASES))
@@ -280,7 +298,20 @@ def test_frequency_cut_leak():
     assert (d[:, tb + 20:].max(axis=-1)[ok] / peak[ok]).max() <= 5e-4
 
 
-if __name__ == "__main__":
+def _write_nx7():
+    """data/subgreen_reference_nx7.npz from the core that is imported now: the first
+    NX7_SAMPLES samples of the three 7-distance calls at nfft 2048 (t0 whole)."""
+    out = {}
+    for name, case in REF_CASES.items():
+        for k, val in zip(REF_OUTPUTS, _ref_call(**case, xs=REF_SETS[7], nfft=REF_NFFTS[1])):
+            out[f"{name}/{k}"] = val if k == "t0" else val[..., :NX7_SAMPLES]
+    np.savez_compressed(NX7_DATA, **out)
+    print(NX7_DATA, os.path.getsize(NX7_DATA), "bytes", "core:", core.__file__, file=sys.stderr)
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["nx7"]:
+    _write_nx7()
+elif __name__ == "__main__":
     # Write the reference with the core that is imported now: hashes of every call,
     # values of the calls _ref_stored selects.
     out = {}
