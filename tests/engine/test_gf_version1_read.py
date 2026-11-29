@@ -1,9 +1,9 @@
 """Stage 2 reads a version 1 database whose source levels are not the bit-equal depths of the model.
 
-The production databases were written by master (577c21f) under numpy 1.26: no gf_db_version, no nfft and tb
-attributes, and source-depth levels computed in float64 from float32 data. Under numpy 2 (NEP 50) the same
+Databases written before the database checks, under numpy 1.26, have no nfft and tb attributes and
+source-depth levels computed in float64 from float32 data. Under numpy 2 (NEP 50) the same
 subfault depth comes out in float32, 6.9e-8 km away (2.857699462890625 against 2.857699394226074 km for one
-subfault of the N2_s2 campaign), so Stage 2 must match a source to the stored level within DEPTH_MATCH_KM. The
+subfault of a production fault), so Stage 2 must match a source to the stored level within DEPTH_MATCH_KM. The
 level's Green's functions are used unchanged, so the motions are bit-identical to those of the database with the
 exact levels; a level farther than the tolerance is still refused."""
 
@@ -27,11 +27,9 @@ def _stage2(db, stage2):
 
 
 def _as_version1(src, dst, shift):
-    """Copy of the database src at dst in the layout of master 577c21f, its source levels moved by shift (km)."""
+    """Copy of the database src at dst in the older layout, its source levels moved by shift (km)."""
     for suffix in ("_gf.h5", "_map.h5"):
         shutil.copy(src + suffix, dst + suffix)
-    with h5py.File(dst + "_gf.h5", "r+") as hg:
-        del hg.attrs["gf_db_version"]
     with h5py.File(dst + "_map.h5", "r+") as hm:
         gt = hm["tensor"]
         del gt.attrs["nfft"], gt.attrs["tb"]
