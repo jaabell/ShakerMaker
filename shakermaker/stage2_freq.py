@@ -273,6 +273,32 @@ def gpu_device(need_bytes):
     return cupy, name
 
 
+def check_ruptures(model, ruptures):
+    """Raise ValueError before anything is computed or opened when a list of ruptures cannot run.
+
+    Every rupture needs the point sources of the model, in number and in order, at the same positions (the
+    database was built for them). With several ruptures every one needs its own writer (writer=None would leave
+    only the last rupture's responses on the stations), distinct writer objects and distinct output files."""
+    positions = np.array([model._source.get_source_by_id(i).x for i in range(model._source.nsources)])
+    for k, r in enumerate(ruptures):
+        n = r.source.nsources
+        if n != len(positions) or not np.array_equal(
+                np.array([r.source.get_source_by_id(i).x for i in range(n)]), positions):
+            raise ValueError(f"rupture {k}: its point sources are not those of the model (count and positions, "
+                             "in order): the database was built for the model's sources")
+    if len(ruptures) > 1:
+        missing = [k for k, r in enumerate(ruptures) if r.writer is None]
+        if missing:
+            raise ValueError(f"several ruptures need one writer each (rupture {missing[0]} has writer=None): "
+                             "the responses of a rupture without a writer would be overwritten by the next one")
+        if len({id(r.writer) for r in ruptures}) < len(ruptures):
+            raise ValueError("several ruptures share one writer object: give every rupture its own writer")
+        names = [getattr(r.writer, "filename", None) for r in ruptures]
+        named = [n for n in names if isinstance(n, str) and n]
+        if len(set(named)) < len(named):
+            raise ValueError("several ruptures write to the same output file: give every rupture its own file")
+
+
 def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
     """FFT length N (a multiple of q, N / q a power of two) with N dt >= tmax - tmin +
     nkeep dt + stf_duration, and at least the nstored samples of the database."""
@@ -315,7 +341,9 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         raise ValueError("backend='gpu' needs precision='complex64'")
     if ruptures is None:
         ruptures = [Rupture(model._source, writer)]
-    ruptures = [Rupture(*r) for r in ruptures]
+    else:
+        ruptures = [Rupture(*r) for r in ruptures]
+        check_ruptures(model, ruptures)                # every rank alike, before any pass or output
     stage2_plan = (plan or {}).get("stage2", {})
     per_pass = stage2_plan.get("ruptures_per_pass") or len(ruptures)
     if len(ruptures) > per_pass:                    # U of all of them does not fit: several passes
@@ -350,12 +378,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     dsh = hg["thead"] if "thead" in hg else None
     nsrc, nsta, n_rup = ruptures[0].source.nsources, model._receivers.nstations, len(ruptures)
     rup_srcs = [[r.source.get_source_by_id(i) for i in range(r.source.nsources)] for r in ruptures]
-    srcs = rup_srcs[0]                              # positions, the same in every rupture
-    positions = np.array([ps.x for ps in srcs])
-    for rs in rup_srcs[1:]:
-        if len(rs) != nsrc or not np.array_equal(np.array([ps.x for ps in rs]), positions):
-            hm.close(); hg.close()
-            raise ValueError("every rupture needs the same point sources at the same positions")
+    srcs = rup_srcs[0]                              # positions, the same in every rupture (check_ruptures)
     stations = [model._receivers.get_station_by_id(i) for i in range(nsta)]
     rx = np.array([s.x for s in stations], dtype=np.float64)
     r_lev = np.array([int(np.argmin(np.abs(zr_lev - z))) for z in rx[:, 2]])
