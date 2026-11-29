@@ -275,6 +275,13 @@ os.add_dll_directory(r"C:\Program Files (x86)\Intel\oneAPI\mpi\latest\bin")
     `pip uninstall` deletes `sitecustomize.py`.
     Re-run the snippet above each time you rebuild.
 
+!!! warning "Known limit (2.2.0): keep oneAPI on PATH"
+    `import shakermaker` adds `%ONEAPI_ROOT%\compiler\latest\bin` to the DLL search path, but in a
+    bare environment (no `setvars.bat`, the folder not on `PATH`) `import shakermaker.core` still
+    fails now and then with *"DLL load failed"*, with `sitecustomize.py` or without it. Until
+    this is understood, keep the oneAPI compiler `bin` folder on `PATH` or run `setvars.bat`
+    first.
+
 ### 6. MPI needs `locking=False`
 
 On Windows, several MPI ranks opening the same HDF5 database deadlock on file
@@ -305,6 +312,10 @@ mpiexec -n 10 python your_script.py
 `chcp 65001` switches CMD to UTF-8 so ShakerMaker's banner renders. Always
 `cd` into the model directory first, relative paths resolve from the working
 directory.
+
+From **Git Bash** (for example `tools/dev/accept.sh`), Intel MPI's `mpiexec`
+also needs `I_MPI_ROOT`, which `setvars.bat` sets: start Git Bash from a CMD
+where `setvars.bat` ran, or `export I_MPI_ROOT="/c/Program Files (x86)/Intel/oneAPI/mpi/latest"`.
 
 ---
 
