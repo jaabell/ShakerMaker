@@ -14,7 +14,7 @@ import numpy as np
 import pytest
 
 from shakermaker import planner
-from tests.engine.test_run_inter import ENV, _model
+from tests.engine.run_inter_common import ENV, _model
 from tests.engine.test_run_inter_tensor import FK
 
 GB = planner.GB
