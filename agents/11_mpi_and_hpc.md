@@ -105,7 +105,7 @@ sets this unconditionally before `mpirun`.
   `try/except Exception: traceback.print_exc(); comm.Abort()`
   (`shakermaker.py:483-491`), so a real fault kills the job loudly within seconds.
   A second hang (B06) seen only in the old slot-reuse Stage 2 was closed by removing
-  that engine in 2.2.
+  that engine.
 - **Operational lesson**: a Stage 2-only run does not need many nodes; fewer ranks also
   means fewer that could hit a transient fault. For a per-rank timeline of a job that
   hangs, use `SM_PERF_JSON=<dir>` and `SM_NODE_MONITOR=<s>` (`perf.py`).
@@ -293,8 +293,8 @@ works on Windows without `maxrss_mb`; `SM_NODE_MONITOR` is ignored there (Linux
 - **Tests** integrate with `scipy.integrate.trapezoid` (same on numpy 1.x and 2.x;
   `np.trapz` is deprecated in numpy 2 and `np.trapezoid` does not exist in 1.x).
 - **numpy 2 changes float32 arithmetic in user scripts** (NEP 50): `z32 / 1e3` with a
-  float32 `z32` stays float32 in numpy 2 and became float64 in numpy 1.26. The STG
-  campaign's `model.py` computes subfault depths that way, so the same subfault is
+  float32 `z32` stays float32 in numpy 2 and became float64 in numpy 1.26. A
+  production model script computes subfault depths that way, so the same subfault is
   6.9e-8 km deeper under numpy 1.26 (2.857699462890625 against 2.857699394226074 km).
   Stage 2 matches a source to a stored level within `gf_database.DEPTH_MATCH_KM`
   (1e-6 km), so the databases written under numpy 1.26 stay readable; anything else a
