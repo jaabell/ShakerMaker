@@ -33,7 +33,10 @@ def evaluate(config, name, engine, parameters):
         notrun = os.path.join(OUTPUT, f"{name}_{engine}.notrun.txt")
         return dict(status="NOT RUN", note=open(notrun).read().strip() if os.path.exists(notrun) else "no output file")
     metrics = metrics_sw4(config, name, case, engine) if case["kind"] == "sw4" else metrics_interp(name, case, engine)
-    failed = check(metrics, {**case.get("thresholds", {}), **case.get("thresholds_engine", {}).get(engine, {})})
+    thresholds = {**case.get("thresholds", {}), **case.get("thresholds_engine", {}).get(engine, {})}
+    if engine == "run":                     # the reference has no comparison with itself: those thresholds do not apply to it
+        thresholds = {k: v for k, v in thresholds.items() if k not in ("drm_layer_nrms_max", "exact_max_rel", "run_max_rel")}
+    failed = check(metrics, thresholds)
     status = "FAIL" if failed else ("REF" if case["kind"] == "interp" and engine == "run" else "PASS")   # REF: the reference itself
     return dict(metrics, status=status, note="; ".join(failed))
 
