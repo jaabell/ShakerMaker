@@ -70,6 +70,21 @@ deeper, so ShakerMaker lags by 50-140 ms that grow with distance; L11, SW4 withi
 smooths the source: the shape matches, the peaks do not. SW4 is elastic and ShakerMaker uses Q = 1000. No SW4 reference
 exists above 2 Hz in these cases, which is why V7 compares `run_inter` with `run` and with an exact-shift reference there.
 
+## Thresholds that are not the default
+
+- **V4 on the layered interface (`v4_r2_source_on_interface`) has no peak bound.** With the point source exactly on the first interface
+  of the `layered` crust (rigidity 1.35 to 6.2 GPa), `run` (one exact FK call per pair) and `run_inter` give the same peak ratio
+  ShakerMaker/SW4 to three digits (median 1.255 and 1.256, 105 receivers), as a step at the source depth: 0.56 to 0.59 above it and 1.19
+  to 1.32 below. The engine does not set that amplitude, so only the phase is enforced: correlation 0.97 (measured 0.993) and the
+  first-arrival lag (1 sample). The same geometry in `loh1` (source on the 1 km interface) keeps its peak bounds and gives 0.95 to 0.96.
+- **V2 and V4 `loh1` twins use `sigma = 0.1`** because their SW4 deck has a 10 Hz Gaussian; with the 0.06 of the other `loh1` cases
+  both engines fail identically (correlation 0.69).
+- **Stage 1 warning in V4, V5 and V6.** The near-field cells that miss `eps_v` at `dh_min` 20 m (4 to 152 cells, largest value error 1.2 to
+  176 %, the largest in the DRM-box cases under a fault) do not change the scored metrics (V5: correlation 1.000 and 0.992, DRM layer
+  difference 0.009 and 0.005); a smaller `dh_min` does not remove them (5 m: 292 cells).
+- **A configured threshold whose metric is missing fails** (`exact_max missing (threshold exact_max_rel)`): a check never passes by omission.
+  The reference engine `run` is not compared with itself, so the comparison thresholds do not apply to it.
+
 ## V7: the exact-shift reference
 
 `validation/exact_reference.py` reads the database written by `run_inter` and combines the same nodes, with the same
