@@ -576,7 +576,7 @@ device:
 
 A box of 32 768 sources is therefore about 42 min of kernel time on this card
 (the CPU preparation of the pairs, `_subtrav_t0` per pair, is the limit until
-it is vectorised). X5 box (331 receivers, 16 sources), Stage 2 after the first
+it is vectorised). Test box (331 receivers, 16 sources, 12.5 Hz), Stage 2 after the first
 call: 0.68 s on the GPU against 0.84 s on one CPU thread; the first call adds
 about 1.5 s of kernel compilation. GPU and CPU results agree to 1.3e-7 of the
 peak (both complex64), and the GPU result is bit-identical between runs.
@@ -613,7 +613,7 @@ then the environment, then the defaults (everything `auto`):
 
 | Key | Environment | Values | Meaning |
 |---|---|---|---|
-| `device` | `SM_DEVICE` | `auto`, `cpu`, `gpu` | `cpu` never imports CuPy; `gpu` fails if no GPU is usable |
+| `device` | `SM_DEVICE` | `auto`, `cpu`, `gpu` | what the planner may use: `cpu` does not probe the GPU (no CuPy import in the planner); `gpu` fails if no GPU is usable. The Stage 2 backend is the `backend` argument of `run_inter` |
 | `procs_per_node` | `SM_PROCS_PER_NODE` | integer | processes per machine, for the memory and thread split |
 | `threads` | `SM_THREADS` | integer | OpenMP threads of Stage 1 and threads of Stage 2 per process |
 | `mem_gb` | `SM_MEM_GB` | GB | memory per machine available to the job |
