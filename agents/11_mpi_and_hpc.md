@@ -341,8 +341,11 @@ works on Windows without `maxrss_mb`; `SM_NODE_MONITOR` is ignored there (Linux
     link misses `subgreen_`, `fftr_`), and the core header is `cmplx_local.h`, because
     a `Complex.h` shadows the system `complex.h` on case-insensitive Windows and breaks
     numpy's headers. `import shakermaker` adds `%ONEAPI_ROOT%\compiler\latest\bin` to
-    the DLL search path (Python >= 3.8 ignores `PATH` for extension DLLs). An in-place
-    build needs a `.pth` to the clone in the venv for scripts run outside it.
+    the DLL search path (Python >= 3.8 ignores `PATH` for extension DLLs), but in a bare
+    environment the import is still intermittent: known limit of 2.2.0, keep the oneAPI
+    compiler `bin` on `PATH` or run `setvars.bat`. `mpiexec` from Git Bash needs
+    `I_MPI_ROOT` (set by `setvars.bat`). An in-place build needs a `.pth` to the clone in
+    the venv for scripts run outside it.
 - **Tests** integrate with `scipy.integrate.trapezoid` (same on numpy 1.x and 2.x;
   `np.trapz` is deprecated in numpy 2 and `np.trapezoid` does not exist in 1.x).
 
