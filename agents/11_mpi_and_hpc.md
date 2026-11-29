@@ -208,8 +208,11 @@ one 256 MB bandwidth copy per machine, GPU through CuPy only when allowed) and
 receiver block, writer, ruptures per pass). Rank 0 plans and broadcasts, so
 every rank uses the same block sizes. One `[plan] ...` line is printed; with
 `dry_run=True` the estimate too, and nothing runs. Rules and the policy table:
-`docs/web/guides/performance.md` section 9. `SM_DEVICE=cpu` guarantees CuPy is
-never imported; a Slurm job without `SLURM_JOB_GPUS` never uses a GPU.
+`docs/web/guides/performance.md` section 9. With `SM_DEVICE=cpu` the planner
+does not probe the GPU (no CuPy import there); a Slurm job without
+`SLURM_JOB_GPUS` is planned without one. The Stage 2 backend is the `backend`
+argument of `run_inter` (default `'cpu'`): `backend='gpu'` imports CuPy in
+Stage 2 whatever `SM_DEVICE` says.
 
 ## GPU nodes (`run_inter`, `stage2='freq', backend='gpu'`)
 
@@ -229,10 +232,14 @@ The frequency-domain Stage 2 of `run_inter` can sum on an NVIDIA GPU
   with `backend='gpu'`; every rank owns its receivers and keeps their spectra on
   the device, finished receivers go to rank 0 as on the CPU, checkpoints in
   `<output>.ckpt/`. Without a usable device the run raises `RuntimeError` with
-  the reason and does not fall back: decide `backend` from the job (the resource
-  plan above does it from `SLURM_JOB_GPUS` / `SM_DEVICE`).
-- `SM_DEVICE=cpu` (planner) guarantees CuPy is never imported, for CPU-only
-  partitions where the wheel is present.
+  the reason and does not fall back (every rank sets up its device first and
+  all stop alike if one cannot): choose `backend` for the job (the plan line
+  shows what the planner detects from `SLURM_JOB_GPUS` / `SM_DEVICE`).
+- The ranks of one machine share its GPU: each keeps its receivers' spectra,
+  one level buffer and its batches on the device, so the device memory must
+  hold all of them (each rank checks its own share before computing). Map ranks
+  to devices with the launcher (`CUDA_VISIBLE_DEVICES` per rank) on machines
+  with several GPUs.
 - Measure with `SM_PERF_JSON=<dir>` (per-rank counters incl. `kernel`,
   `upload`, `device_mb`) and `nvidia-smi --query-gpu=utilization.gpu,memory.used --format=csv -l 10`
   in the background of the job.
