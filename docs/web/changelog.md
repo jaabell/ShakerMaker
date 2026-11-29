@@ -81,7 +81,10 @@ The module `shakermaker/run_inter_tensor.py` of 2.1 is now
 (numpy 2.2.6, scipy 1.15.3, meson, ninja; Python 3.10 to 3.12). Both Fortran extensions are
 built with f2py's meson backend (`numpy.distutils` is no longer used), and importing
 ShakerMaker raises a clear `ImportError` when an extension was built against another numpy.
-See [Installation](guides/installation.md).
+See [Installation](guides/installation.md). numpy 2 keeps float32 arithmetic in float32
+(NEP 50), so a script deriving source depths from float32 data gets values ~1e-7 km from
+those of numpy 1.x; Stage 2 matches source depths to the stored levels within 1e-6 km, and
+databases written under numpy 1.x stay readable.
 
 **Pull requests in 2.2.0.**
 
