@@ -252,7 +252,7 @@ gets the Bessel table too; its `SM_GF_BATCH_MB` estimate still assumes
 With the Bessel factors in a table, the sum over wavenumber of every frequency
 is a product of the kernel coefficients (frequency x wavenumber) with the Bessel
 factors (wavenumber x distance). `subfk` now computes it per chunk of
-frequencies (about 4 MB of coefficients per OpenMP thread). The product is a
+`mchunk` frequencies. The product is a
 plain loop that adds the wavenumbers in increasing order for every element, so
 one distance gives the same result whether it is computed alone or with others,
 and for any number of threads. Stage 1 batching and the distance candidates of
@@ -277,6 +277,24 @@ runs in another order:
 Databases made after this change therefore differ by up to about 1e-5 of the
 peak from databases made before it. **A campaign must not mix the two**: build
 every database of a campaign with the same core, or rebuild them all.
+
+**Memory of one core call** (`nx` distances, `nk` wavenumbers of the Bessel
+table, `T` OpenMP threads), what `run_inter_tensor.core_memory` budgets for
+`calls_max` and the resource plan:
+
+| Part | Bytes | Held by |
+|---|---|---|
+| spectra over the computed band | `nx x 9 x jtop x 8` | the call |
+| returned traces and their float32 copy in Python | `2 x nx x 9 x ntout x 4` | the call |
+| Bessel table (J0, J1, J2, J1/z, 2 J2/z) | `nx x nk x 5 x 4` | the call |
+| the three combined traces | `3 x 2 nfft x 4` | the call |
+| chunk matrices: 22 coefficient rows per frequency x `nk`, 22 result rows x `nx` | `88 x mchunk x (nk + nx)`, at most 16 MB (`mchunk` 1 when one frequency already exceeds it) | **every** OpenMP thread |
+
+`mchunk` is chosen so that the last row stays within 16 MB; it does not change
+the result (every element adds its wavenumbers in the same order) and, between
+4 and 64 MB per thread, the time of a 400-distance call at `nfft` 4096 changes
+less than its run-to-run spread. The 16 MB per thread are the part that grows
+with the thread count: 32 threads hold 512 MB of chunk matrices whatever `nx`.
 
 ### Compact Green's function database
 
@@ -677,9 +695,10 @@ threads = 2
 **Decisions** (`planner.plan`), with the memory per process = memory of the
 machine / processes per machine, and half of it as the budget of each stage:
 
-1. Stage 1: `calls_max` = all candidate distances of a level when
-   `nx x 9 x (jtop x 8 B + ntout x 4 B)` fits in the budget (one call per
-   level), else as many as fit; OpenMP threads = logical cores / processes per
+1. Stage 1: `calls_max` = all candidate distances of a level when a call of
+   that many distances (the memory table of "Sum over wavenumber as a matrix
+   product", chunk matrices of every thread included) fits in the budget (one
+   call per level), else as many as fit; OpenMP threads = logical cores / processes per
    machine (the rule of section 2).
 2. Stage 2: `backend = gpu` when a GPU is present, allowed by the policy and
    the job, and the receiver spectra `U` (receivers x 3 x `nf` x 8 B) fit in
