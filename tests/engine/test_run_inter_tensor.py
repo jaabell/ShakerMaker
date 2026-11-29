@@ -53,7 +53,9 @@ def test_loose_tolerance(runs):
 def test_converges_with_tolerance(runs):
     e_loose = _rel(runs["loose_f32"], runs["ref"])
     e_strict = _rel(runs["strict"], runs["ref"])
-    assert e_strict < 4e-4 and e_strict < 0.5 * e_loose            # 1.9e-4 measured
+    # 5.2e-4 measured against run(), whose wavenumber step is one per pair (1.9e-4 against run_nearest
+    # with one common step, the reference before PR86)
+    assert e_strict < 1e-3 and e_strict < 0.5 * e_loose
 
 
 def test_fewer_calls_than_nodes(runs):
