@@ -300,7 +300,7 @@ def problem_of(model, fk, tmin, tmax, dh_min, dh0, order=3, delta_v_rec=1e-5, n_
     The candidate distances per level are an upper bound (largest distance between the
     bounding boxes of sources and receivers), so calls_max errs on the safe side.
     """
-    from shakermaker.run_inter_tensor import _levels
+    from shakermaker.run_inter_tensor import _levels, _nk_max
     nsrc, nsta = model._source.nsources, model._receivers.nstations
     sx = np.array([model._source.get_source_by_id(i).x for i in range(nsrc)], dtype=np.float64)
     rx = np.array([model._receivers.get_station_by_id(i).x for i in range(nsta)], dtype=np.float64)
@@ -308,15 +308,18 @@ def problem_of(model, fk, tmin, tmax, dh_min, dh0, order=3, delta_v_rec=1e-5, n_
     dmax = float(np.hypot(*np.maximum(span, 0.0)))
     step = max(1, int(round(dh0 / dh_min)))
     n_candidates = (int(np.ceil(dmax / dh0)) + (3 if order == 3 else 1)) * step + 1
-    n_levels = len(_levels(rx[:, 2], delta_v_rec)[0]) * len(np.unique(np.round(sx[:, 2], 9)))
+    zr_lev = _levels(rx[:, 2], delta_v_rec)[0]
+    zs_lev = np.unique(np.round(sx[:, 2], 9))
+    n_levels = len(zr_lev) * len(zs_lev)
     dt, nfft, tb = fk["dt"], fk["nfft"], fk["tb"]
     freq_cut = float(fk.get("freq_cut", 0.0) or 0.0)
     band_hz = 1.4 * freq_cut if freq_cut > 0 else 0.5 / dt
     jtop = min(nfft // 2, int(band_hz * nfft * dt) + 1)
     nkeep = int(min(2 * nfft, np.ceil((tmax + tb * dt + 1.0) / dt)))      # samples Stage 2 uses
     nf = min(nkeep + 1, int(band_hz * 2 * nkeep * dt) + 1)                # rfft bins of 2 nkeep samples
+    nk_max = _nk_max(fk, model._crust, zs_lev, zr_lev, dmax)              # wavenumbers of the Bessel table
     return dict(n_receivers=nsta, n_sources=nsrc, n_levels=n_levels, n_candidates=n_candidates, jtop=jtop,
-                ntout=nkeep, nout=len(np.arange(tmin, tmax, dt)), nf=nf, n_ruptures=n_ruptures,
+                ntout=nkeep, nk_max=nk_max, nout=len(np.arange(tmin, tmax, dt)), nf=nf, n_ruptures=n_ruptures,
                 dt=dt, nfft=nfft, band_hz=band_hz)
 
 
@@ -324,8 +327,9 @@ def problem_of(model, fk, tmin, tmax, dh_min, dh0, order=3, delta_v_rec=1e-5, n_
 def plan(problem, resources, policy):
     """The plan: a dict with 'stage1', 'stage2', 'writer', the process layout and the inputs.
 
-    Rules: Stage 1 calls_max = all candidates of a level when nx (9 jtop 8 B + 9 ntout 4 B)
-    fits in half the memory per process; OpenMP threads = logical cores / processes per
+    Rules: Stage 1 calls_max = all candidates of a level when a core call of that many
+    distances (run_inter_tensor.core_memory: spectra, traces, Bessel table and the chunk
+    matrices of every OpenMP thread) fits in half the memory per process; OpenMP threads = logical cores / processes per
     machine. Stage 2 backend = gpu when a GPU is present, allowed and U (receivers x 3 x nf
     x 8 B) fits in GPU_U_FRACTION of its memory, else cpu; scheme = the policy's when it
     names one, else freq when the GPU is used or the spectra of one rupture per process
@@ -344,10 +348,11 @@ def plan(problem, resources, policy):
     budget = mem_proc / 2                      # the other half: node spectra cache and the process itself
     threads = policy["threads"] or max(1, resources["cores_logical"] // procs_per_node)
 
-    per_distance = 9 * (problem["jtop"] * 8 + problem["ntout"] * 4)
-    calls_max = int(max(1, min(problem["n_candidates"], budget // per_distance)))
+    from shakermaker.run_inter_tensor import core_memory
+    per_distance, fixed = core_memory(problem["jtop"], problem["ntout"], problem["nfft"], problem["nk_max"], threads)
+    calls_max = int(max(1, min(problem["n_candidates"], (budget - fixed) // per_distance)))
     stage1 = dict(calls_max=calls_max, threads=threads, one_call_per_level=calls_max >= problem["n_candidates"],
-                  call_bytes=calls_max * per_distance)
+                  call_bytes=calls_max * per_distance + fixed)
 
     item = 8 if policy["precision"] == "complex64" else 16
     u_bytes = problem["n_receivers"] * 3 * problem["nf"] * item
