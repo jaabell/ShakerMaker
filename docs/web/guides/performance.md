@@ -562,7 +562,7 @@ to repeat per distance.
 The same kernel as a CUDA thread per (receiver, bin), looping over the sources
 of a batch, so the receiver spectra are read and written once per batch and
 the node spectra are served from the L2 cache (about 45 receivers share each
-node). Measured on the RTX 4050 Laptop GPU (6 GB) of this PC through the
+node). Measured on an RTX 4050 Laptop GPU (6 GB) through the
 module's kernel, 8 179 receivers, one source-depth level of 3 240 nodes on the
 device:
 
