@@ -2,7 +2,7 @@
 
 How to build a throw-away development environment, run the whole acceptance
 suite with one command, recompile the Fortran core and work in a git worktree.
-The environment never modifies an installed venv such as `clark_kent`.
+The environment never modifies an installed venv such as a shared production venv.
 
 ## The environment
 
@@ -25,7 +25,7 @@ What it does, and what you can override with environment variables:
 | compiled modules | `core.*.so` and `ffsp/ffsp_core.*.so` built in the worktree against the venv's numpy (`setup.py build_ext --inplace`, a few seconds) | |
 | main checkout | source of `master` for a new worktree | `MAIN` |
 
-It is idempotent (it also removes the `zz_clark_kent.pth` of older versions) and
+It is idempotent and
 ends by printing `shakermaker.__file__`, the numpy that runs and the numpy each
 extension was built with, and whether `core.subgreen` and `mpi4py` import. Several
 Python versions can share a worktree: the `.so` names carry the version
@@ -88,14 +88,14 @@ launcher defaults to `mpiexec` (Intel MPI has no `mpirun` and rejects
 no `maxrss_mb`, the `resource` module does not exist there) and `SM_NODE_MONITOR` is
 ignored (its sampler reads `/proc`).
 
-## Esmeralda
+## A cluster
 
-`tools/dev/esmeralda_env.sh <repo> <venv>`, run on the login node (internet; the
-compute nodes have none), makes a test venv from `requirements-dev.txt` with mpi4py
+`tools/dev/cluster_env.sh <repo> <venv>`, run on the login node (internet; the
+compute nodes may have none), makes a test venv from `requirements-dev.txt` with mpi4py
 compiled against the cluster MPI (`pip install --no-binary mpi4py`), builds both
 extensions in `<repo>` and prints the versions. Jobs then only need
-`source <venv>/bin/activate` and the Debian 13 stack on `LD_LIBRARY_PATH` (the script
-prints the line). Never point it at the production venv.
+`source <venv>/bin/activate` and, when the nodes need extra libraries (for example those of a newer distribution),
+`LIB_STACK=<dir>` makes the script print the `LD_LIBRARY_PATH` line to use (its `lib/` directory). Never point it at the production venv.
 
 ## Working in a worktree
 
