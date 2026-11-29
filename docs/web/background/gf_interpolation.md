@@ -131,7 +131,10 @@ is usually 5 to 20 Hz. `freq_cut` stops the FK frequency loop at
 1.4 × `freq_cut` with a cosine taper from `freq_cut`. Every frequency is
 integrated on its own, so below `freq_cut` nothing changes; the core becomes 33,
 57, 122 and 292 times faster for bands of 20, 15, 10 and 5 Hz (`freq_cut` =
-1.25 × band), with traces in the band equal to ~1e-5.
+1.25 × band, the recommendation before 2.2.0), with traces in the band equal to ~1e-5.
+The default is now 2.5 × `f_err`, about twice the frequencies of that measurement: the
+cut leaks into the band, by about 1e-2 of the peak at 1.25 × and 4e-3 at 2.5 × against the
+uncut run (see the `run_inter` guide, "The frequency cut in the band").
 
 Since a trace then has nothing above 1.4 × `freq_cut`, the database keeps only
 one sample every $q$ (the Nyquist of the stored samples is at least 1.1 × 1.4 ×
