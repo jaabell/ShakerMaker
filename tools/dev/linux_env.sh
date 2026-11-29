@@ -37,7 +37,6 @@ fi
 
 SP=$("$VENV/bin/python" -c "import site; print(site.getsitepackages()[0])")
 echo "$WT" > "$SP/00_shakermaker_dev.pth"          # worktree first on sys.path
-rm -f "$SP/zz_clark_kent.pth"                       # left by older versions of this script
 
 # Both extensions, against the venv's numpy; a failed build keeps the previous modules.
 (cd "$WT" && "$VENV/bin/python" setup.py -q build_ext --inplace > "$WT/build_ext.log" 2>&1) \
