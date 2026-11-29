@@ -208,21 +208,36 @@ def _nk_max(fk, crust, zs, zr, xmax_max):
     return int(1.25 * max(float(n.max()), 1.0)) + 1
 
 
-def calls_max_from_memory(fk, ntout, nk_max, ranks_per_node=1, fallback=64):
-    """Distances per core call that fit in half the available memory of one rank.
+CORE_CHUNK_BYTES = 16e6        # subfk.f: coefficient and result matrices of one OpenMP thread
 
-    Per distance a call holds its spectra over the computed band (9 complex
-    jtop), the returned traces (9 float32 ntout), the Python-side copies
-    (about 9 float32 2*nfft) and its share of the Bessel table (4 float32 per
-    wavenumber, nk_max from _nk_max). Without psutil the fallback is returned.
+
+def core_memory(jtop, ntout, nfft, nk_max, threads=1):
+    """(per_distance, fixed) bytes of one core call: nx distances hold nx*per_distance + fixed.
+
+    Per distance: the spectra over the computed band (9 complex jtop), the returned
+    traces and their float32 copy in Python (2 x 9 float32 ntout), its column of the
+    Bessel table (5 float32 per wavenumber, nk_max from _nk_max) and, per OpenMP thread,
+    its 22 result rows of one frequency (88 bytes; they only add to the fixed part when a
+    single frequency does not fit in CORE_CHUNK_BYTES). Fixed: the three 2*nfft traces
+    the core also returns, and per thread the chunk matrices of subfk, CORE_CHUNK_BYTES
+    or the 88 bytes per wavenumber of one frequency when that is larger.
     """
+    per = 9 * (jtop * 8 + 2 * ntout * 4) + 20 * nk_max + 88 * threads
+    fixed = 3 * 2 * nfft * 4 + threads * max(CORE_CHUNK_BYTES, 88 * nk_max)
+    return per, fixed
+
+
+def calls_max_from_memory(fk, ntout, nk_max, ranks_per_node=1, threads=1, fallback=64):
+    """Distances per core call that fit in half the available memory of one rank
+    (core_memory; threads: OpenMP threads of the rank). Without psutil the fallback
+    is returned."""
     try:
         import psutil
         avail = psutil.virtual_memory().available
     except ImportError:
         return fallback
-    per = 9 * (_jtop(fk) * 8 + ntout * 4 + 2 * fk["nfft"] * 4) + 16 * nk_max
-    return max(1, int(0.5 * avail / max(ranks_per_node, 1) // per))
+    per, fixed = core_memory(_jtop(fk), ntout, fk["nfft"], nk_max, threads)
+    return max(1, int((0.5 * avail / max(ranks_per_node, 1) - fixed) // per))
 
 
 def stencil4(x, grid):
@@ -370,7 +385,8 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
             per_node = node.Get_size()
             node.Free()
         nk_max = _nk_max(fk, model._crust, np.unique(np.round(sx[:, 2], 9)), zr_lev, max(xmax.values()))
-        calls_max = calls_max_from_memory(fk, core_call.ntout, nk_max, per_node)
+        threads = max(1, (os.cpu_count() or 1) // per_node)    # OpenMP threads per rank, at most
+        calls_max = calls_max_from_memory(fk, core_call.ntout, nk_max, per_node, threads)
         if use_mpi and nprocs > 1:
             # rank 0 sizes the tasks, the workers run them: the smallest value fits every rank
             calls_max = comm.allreduce(calls_max, op=smod.MPI.MIN)
