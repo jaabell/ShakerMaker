@@ -34,11 +34,12 @@ SW4 cases), `[media.*]` (layers `[thickness km, vp, vs, rho]`, Gaussian `sigma`,
 | `tier` | `"fast"` or `"slow"` |
 | `medium`, `source`, `data` | the reference is `<data>/sw4/<medium>_<source>.npz`, receivers `<data>/receivers_<medium>.csv` (`p1` deep point, `p2` point at 0.5 km, `f1` 256-subfault fault) |
 | `reference`, `receivers` | explicit paths instead of the three above (the trimmed references of `validation/data/`) |
+| `tmax`, `sigma`, `origin_km`, `fk`, `inter`, `rupture_env` | per case: window length (default the medium's), Gaussian width, offset added to the receivers file, FK and `run_inter` arguments that override the common ones, environment variable holding the path of the FFSP rupture (cluster-only V5-R4) |
 | `select`, `min_dz_km` | regular expression on receiver names; receivers closer than `min_dz_km` to the source depth are listed, not scored |
 | `band`, `engines`, `exact`, `skip` | band in Hz, engines to run, stored exact-engine result for the DRM layer difference, `{engine = "reason"}` |
 | `thresholds`, `thresholds_engine.<engine>` | `cc_min`, `peak_min`, `peak_max`, `lag_max_samples`, `drm_layer_nrms_max`, `exact_max_rel`, `run_max_rel` (the engine table overrides) |
 
-A case whose reference file is missing prints `SKIP <case>: reference not present` and is not run. Python 3.10 reads the file with
+A case whose reference file is missing prints `SKIP <case>: reference not present`, one whose `rupture_env` variable is unset prints `SKIP <case>: <VAR> not set`; neither is run. A case that raises (or lacks a key such as `medium`) is reported `NOT RUN (<reason>)` and the loop continues. Python 3.10 reads the file with
 `tomli` (in the dev environment); 3.11 and later with `tomllib`.
 
 ## What the metrics mean
