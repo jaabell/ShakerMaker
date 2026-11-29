@@ -49,8 +49,8 @@ class Capture(StationListWriter):
 
 
 def rupture_sources(path):
-    """Point sources of an FFSP realization (best realization), as the STG campaign builds them (03_drm/model.py): the
-    subfault slip-rate shape is the unit-area STF times its moment in 1e15 N m; positions in the campaign frame."""
+    """Point sources of an FFSP realization (best realization), the way a production DRM run builds them: the
+    subfault slip-rate shape is the unit-area STF times its moment in 1e15 N m; positions in the frame of the FFSP source."""
     from scipy.integrate import trapezoid
     from shakermaker.ffspsource import FFSPSource
     src = FFSPSource.from_hdf5(path)
