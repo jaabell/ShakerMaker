@@ -50,12 +50,17 @@ maximum over the traces, against `run` and against the exact-shift reference bui
 `examples/17_sw4_reference/data/` holds the SW4 solutions, the receivers, the faults and the stored exact engine
 (`sm/*_exact.npz`) of the six reference cases; the suite reads them by relative path and copies nothing.
 
-The cases that need trimmed references from larger SW4 runs (`v2_r2_half_km_ring`, `v4_r2_source_on_interface`,
-`v5_r4_box_rupture`) look for `validation/data/r2/*.npz` and `validation/data/r4/*.npz`, below 5 MB each, in the layout
-of the SW4 files of the examples: `t`, `names`, `vel` (receivers, 3, samples) in m/s, components north, east, down,
-plus the receivers file `<name>_receivers.csv` (`name`, `north_km`, `east_km`, `depth_km`, `group`). Until they are there
-the cases print `SKIP <case>: reference not present`. Their entries in `cases.toml` name the files and the thresholds only:
-the medium and the source of each one are added with the files.
+The R2 references (`v2_r2_half_km_ring`, `v4_r2_source_on_interface` and their `_loh1` twins) are in `validation/data/r2/`
+(`ring_half_km`, `vertical_on_interface`, `*_loh1`, 1.7 MB in all; layout of the SW4 files of the examples: `t`, `names`, `vel`
+(receivers, 3, samples) in m/s, north, east, down, plus `<name>_receivers.csv` with `name`, `north_km`, `east_km`, `depth_km`,
+`group`). Their medium and source are in `cases.toml` (`layered` or `loh1`, source `p2` at 0.5 km or `p3` on the interface; the
+twins use `sigma = 0.1` because their SW4 deck has a 10 Hz Gaussian). `v5_r4_box_rupture` needs `validation/data/r4/*.npz` (not in
+the repository) and the FFSP file of the Mw 6.7 rupture of N2_s2 (`results_rup_bl_1.h5`, cluster only), whose path goes in the
+environment variable `SM_R4_RUPTURE`; without them it prints `SKIP <case>: reference not present` or `SKIP <case>: SM_R4_RUPTURE
+not set`. Its receivers file is relative to the box centre of N2_s2 (`origin_km`).
+
+A case that cannot run (a missing key, an exception) is reported `NOT RUN (<reason>)` by `run_case.py` (rank 0 prints the traceback
+once and writes `_output/<case>_<engine>.notrun.txt`, which `report.py` shows) and the loop continues with the next case.
 
 ## Adding a case
 
