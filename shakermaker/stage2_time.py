@@ -16,7 +16,7 @@ import h5py
 import numpy as np
 
 from shakermaker.core_calls import _STFCache, _subtrav_t0
-from shakermaker.gf_database import COMPS, _require_hdf5plugin, check_database, decimation, stencil, stencil4
+from shakermaker.gf_database import COMPS, _require_hdf5plugin, check_database, decimation, grid_lookup, stencil, stencil4
 from shakermaker.perf import _perf_dump, _timed_write
 
 _FUSED = [None]
@@ -172,17 +172,7 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
         writer.initialize(model._receivers, 2 * nfft, tmin=tmin, tmax=tmax, dt=dt, writer_mode=writer_mode)
         writer.write_metadata(model._receivers.metadata)
 
-    by_level = {(round(g["zr"], 9), round(g["zmin"], 9)): gi for gi, g in enumerate(grids)
-                if abs(g["zmax"] - g["zmin"]) < 1e-12}
-
-    def grid_of(j, zs):
-        gi = by_level.get((round(float(zr_lev[j]), 9), round(float(zs), 9)))
-        if gi is not None:
-            return gi
-        for gi, g in enumerate(grids):
-            if abs(g["zr"] - zr_lev[j]) < 1e-9 and g["zmin"] - 1e-9 <= zs <= g["zmax"] + 1e-9:
-                return gi
-        raise ValueError(f"source depth {zs} outside the tensor grid of z_r {zr_lev[j]}")
+    grid_of = grid_lookup(grids, zr_lev)
 
     cache, corder, cbytes = {}, [], [0]
     cap = 1024 * 2**20                    # bytes of node traces kept per process
