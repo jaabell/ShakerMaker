@@ -10,10 +10,10 @@ threads, ~64 GB), 2.5 GbE between nodes, shared NFS.
 Exclusive nodes in every run. One run per configuration unless stated, so
 differences below ~3 % are not conclusive.
 
-!!! note "ShakerMaker 2.2"
-    Sections 3 and 5 were measured on the slot-reuse engine of ShakerMaker 2.1,
-    removed in 2.2 together with its environment variables (see
-    [Removed in 2.2](#11-removed-in-22)). They are kept for what they show
+!!! note "Two engines"
+    Sections 3 and 5 were measured on the slot-reuse engine of earlier versions,
+    removed together with its environment variables (see
+    [Removed engines and variables](#11-removed-engines-and-variables)). They are kept for what they show
     about the FK core, the MPI scheduling and the writers, which the two
     remaining engines, `run()` and `run_inter(scheme='tensor')`, share.
 
@@ -235,7 +235,7 @@ the default because `-march` is machine specific; use `-march=native` with
 
 ## 5. Stage 2 and the writers
 
-Measured on the Stage 2 of the 2.1 engine; what carried over to 2.2:
+Measured on the Stage 2 of the removed engine; what carried over to `run_inter`:
 
 - **sources split over all ranks** when there are few receivers: each rank
   sums its share on the output grid and an MPI `Reduce` adds the parts on
@@ -540,18 +540,18 @@ time-domain sum is 0.17 h on one node, the frequency sum above 0.06 h).
   when differentiating to acceleration (<= 1e-5 at the PGA itself); it has
   to be judged after low-pass filtering to the model's band.
 
-## 11. Removed in 2.2
+## 11. Removed engines and variables
 
-ShakerMaker 2.2 keeps two engines, `run()` and `run_inter(scheme='tensor')`.
+ShakerMaker keeps two engines, `run()` and `run_inter(scheme='tensor')`.
 The slot-reuse engine (`run_nearest`, `gen_pairs`, `compute_gf`, `run_fast`,
 its `/pair_to_slot` database) and the `grid` scheme of `run_inter` were
 removed, and with them these environment variables. Nothing reads them any
 more; setting them has no effect.
 
-| Variable | Was | Replacement in 2.2 |
+| Variable | Was | Replacement |
 |---|---|---|
-| `SM_S2_SPLIT` | force or disable the source split of the 2.1 Stage 2 | none: the time Stage 2 of `run_inter` always splits the sources; the frequency Stage 2 owns receivers |
-| `SM_S2_CONV` | fast STF convolution of the 2.1 Stage 2 | none: `run_inter` convolves once per source and virtual node |
+| `SM_S2_SPLIT` | force or disable the source split of the removed Stage 2 | none: the time Stage 2 of `run_inter` always splits the sources; the frequency Stage 2 owns receivers |
+| `SM_S2_CONV` | fast STF convolution of the removed Stage 2 | none: `run_inter` convolves once per source and virtual node |
 | `SM_S2_GROUP` | grouped Stage 2 | none: `run_inter` Stage 2 (time or frequency) |
 | `SM_S2_ORDER` | slot or source order of the grouped Stage 2 | none |
 | `SM_S2_CHUNK` | receivers per chunk | the planner's receiver block (`shakermaker/planner.py`), or 1 GiB of output buffers per process without a plan |
@@ -561,7 +561,7 @@ more; setting them has no effect.
 | `SM_S2_KERNEL` | Stage 2 kernel of the `run_inter` time path (`v2`, the default, or the per-node path) | fixed: `v2` (order 3) |
 | `SM_S2_T0` | arrival time of a reused slot: its representative's depth (default) or the receiver's own (`own`) | none: no slots, every pair is placed at its own exact depth |
 | `SM_S2_T0_CHECK` | check of every slot's `t0` against the `/t0` stored by Stage 1 (`strict` stopped) | none (no slots) |
-| `SM_S2_BATCH` | batched messages of the 2.1 Stage 2 | none: receiver ownership / one `Reduce` per receiver block |
+| `SM_S2_BATCH` | batched messages of the removed Stage 2 | none: receiver ownership / one `Reduce` per receiver block |
 | `SM_GF_STATIC` | round-robin Stage 1 | none: the master-worker Stage 1 of `run_inter` |
 | `SM_GF_COSTFILE` | slot order from a previous run | none |
 | `SM_GF_RANK0_COMPUTE` | rank 0 computing in Stage 1 | none |
