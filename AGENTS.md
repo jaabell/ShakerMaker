@@ -13,18 +13,20 @@ method and writes Domain Reduction Method (DRM) input motions (H5DRM format).
   `fk` code, modified. Exposed to Python via f2py using the hand-maintained
   signature file `core.pyf`.
 - **Python layer** (`shakermaker/`):
-  - `shakermaker.py` — `ShakerMaker` driver. Direct pipeline: `run`.
-    Green's-function (OP) pipeline: `gen_pairs` → `compute_gf` → `run_fast`
-    (or `run_nearest`); `check_parameters` validates dt/nfft/dk/tb. A third
-    pipeline, `run_inter` (`run_inter.py`, `run_inter_tensor.py`,
-    `scheme='grid'`/`'tensor'`), interpolates Green's functions in distance
-    (and, for `'tensor'`, in source depth too) instead of reusing one per
-    slot — use it for DRM boxes, where `run_nearest`'s slot reuse creates a
-    staircase between neighbouring nodes. Exporters: `export_drm_geometry`,
-    `export_sw4`, `export_sw4_topo`. Work is distributed over MPI (`mpi4py`,
-    optional); `numba` accelerates pair grouping when available, with a
-    pure-Python fallback. Windows runs the core in a large-stack thread
-    (`_win_run`).
+  - `shakermaker.py` — `ShakerMaker` facade with two engines: `run` (every
+    source-receiver pair computed on its own by the FK core; the exact
+    reference) and `run_inter(scheme='tensor')` (a Green's-function database
+    on a tensor grid of source-depth levels × distances per receiver depth,
+    interpolated in distance — use it for DRM boxes and dense receiver sets).
+    Stages 0–1 of `run_inter` are in `gf_database.py`, Stage 2 in
+    `stage2_time.py` (time domain) and `stage2_freq.py` (frequency domain, CPU
+    or GPU), the resource plan in `planner.py`; FK core calls in
+    `core_calls.py`, timing counters in `perf.py`. `check_parameters`
+    validates dt/nfft/dk/tb. Exporters: `export_drm_geometry`, `export_sw4`,
+    `export_sw4_topo`. Work is distributed over MPI (`mpi4py`, optional);
+    `numba` compiles the Stage 2 kernels when available, with a pure-Python
+    fallback. Windows runs the core in a large-stack thread
+    (`core_calls._win_run`).
   - `crustmodel.py` (+ `cm_library/` predefined models), `pointsource.py`,
     `faultsource.py`, `station.py`, `stationlist.py`, `sourcetimefunction.py`,
     `stationlistwriter.py`.
@@ -56,7 +58,7 @@ deliberate project decision.
 
 - **Fortran:** fixed-form, lines up to 132 columns (`-ffixed-line-length-132`).
   Any change to a subroutine signature must be mirrored in `core.pyf` and in the
-  `_call_core*` wrappers in `shakermaker.py`.
+  callers `core_calls.call_core` and `gf_database._Core`.
 - **Units:** km, km/s, g/cm³, seconds; Z-E-N component ordering in outputs.
   Don't mix in SI meters without explicit conversion.
 - **Optional deps:** code must still run without `mpi4py` (serial) and without
