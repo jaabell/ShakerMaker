@@ -121,6 +121,11 @@ it never blocks execution, it only prints a report.
   64 MB-stack thread on Windows (`core_calls._win_run`) so the Fortran FK
   core doesn't segfault on large `nfft`. Don't bypass this.
   See `11_mpi_and_hpc.md`.
+- **`run_inter` defaults since 2.2.0**: `freq_cut` 2.5 × `f_err` (warning below
+  2 ×; `0` = no cut), `eps_v` 1e-3, `on_unresolved='raise'`; Stage 2 refuses a
+  `dt`, `nfft` or `tb` different from the database's (`check_database`). Stage 1
+  stamps `gf_db_version` 2 (matrix-form FK sum): do not mix with older
+  databases. See `13_run_inter.md`.
 - **Build and numpy: one pinned stack.** `requirements-dev.txt` (numpy 2.2.6,
   meson, ninja, ...) on every machine; `python setup.py build_ext --inplace`
   builds both Fortran extensions with f2py's meson backend, and importing
