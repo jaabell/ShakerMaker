@@ -303,8 +303,7 @@ Launch MPI with `mpiexec -n N python script.py` (Intel MPI has no `mpirun`).
 Commands sent to a Windows machine through ssh are split again on the Windows
 side: a path with spaces needs **inner single quotes inside double quotes**
 (`"'C:/path with spaces/ShakerMaker'"`); without them git exits 129 and Python
-sees several arguments. The first `setup.py build_ext` of a clean tree can fail
-once and succeed the second time (numpy CPU-dispatch cache). `tools/dev/accept.sh` runs from Git
+sees several arguments. `tools/dev/accept.sh` runs from Git
 Bash and uses `mpiexec` there by default (`SM_MPIRUN` overrides). `SM_PERF_JSON`
 works on Windows without `maxrss_mb`; `SM_NODE_MONITOR` is ignored there (Linux
 `/proc` only).
