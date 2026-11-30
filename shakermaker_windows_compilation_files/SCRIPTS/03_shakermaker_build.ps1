@@ -285,8 +285,8 @@ if ($FFSPOnly) {
         exit 1
     }
     Copy-Item $compiledFFSP.FullName "$SITE_PKG\shakermaker\ffsp\$($compiledFFSP.Name)" -Force
-    Print-OK "FFSP binary copied to clark_kent"
-    Log "[OK] FFSP binary installed in clark_kent"
+    Print-OK "FFSP binary copied to the virtual environment"
+    Log "[OK] FFSP binary installed in the virtual environment"
 }
 
 # Start transcript NOW - all CMD subprocesses are done, safe to start
