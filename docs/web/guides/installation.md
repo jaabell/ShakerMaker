@@ -113,6 +113,8 @@ so you can edit Python and re-import without reinstalling:
 python setup.py build_ext --inplace        # or: pip install -e . --no-build-isolation
 ```
 
+The repository path may contain spaces (before 2.2.2 the f2py call split it at every space and the build failed).
+
 Both commands build the two extensions, `shakermaker/core.*.so` and
 `shakermaker/ffsp/ffsp_core.*.so`, the same way (f2py, meson backend, `-O3`,
 OpenMP for the FK core). Before compiling, `setup.py` checks the toolchain and
