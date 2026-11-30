@@ -7,37 +7,41 @@ its source.
 
 import ast
 import os
+import shutil
 import sys
 
-import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
-def _helper():
+def _scope():
     with open(os.path.join(ROOT, "setup.py")) as f:
         tree = ast.parse(f.read())
-    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "f2py_command")
-    scope = {"os": os, "sys": sys}
-    exec(compile(ast.Module([node], []), "setup.py", "exec"), scope)
-    return scope["f2py_command"]
+    nodes = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("f2py_command", "stage_sources")]
+    scope = {"os": os, "sys": sys, "shutil": shutil}
+    exec(compile(ast.Module(nodes, []), "setup.py", "exec"), scope)
+    return scope
 
 
-def test_paths_with_spaces_are_relative():
-    repo = os.path.join(os.sep, "home", "u", "01. Brain", "11. GitHub", "ShakerMaker")
-    src = os.path.join(repo, "shakermaker", "core")
-    build = os.path.join(repo, "build", "temp.linux", "core")
-    cmd = _helper()(build, src, "core.pyf", ["a.f", "fft.c"], "core", ["openmp"], ["-std=legacy"])
+def _helper():
+    return _scope()["f2py_command"]
+
+
+def test_command_names_no_absolute_path():
+    cmd = _helper()("core", "core.pyf", ["a.f", "fft.c"], ["openmp"], ["-std=legacy"])
     flags = ("--f77flags", "--f90flags")
-    assert not [a for a in cmd[1:] if a.isspace() or (" " in a and not a.startswith(flags))]
-    files = cmd[cmd.index("-c") + 1:cmd.index("--backend")]
-    assert [os.path.normpath(os.path.join(build, f)) for f in files] == [
-        os.path.join(src, n) for n in ("core.pyf", "a.f", "fft.c")]
-    include = next(a for a in cmd if a.startswith("-I"))[2:]
-    assert os.path.normpath(os.path.join(build, "src", include)) == src
+    assert not [a for a in cmd[1:] if " " in a and not a.startswith(flags)]
+    assert not [a for a in cmd[1:] if os.path.isabs(a)]
+    assert cmd[cmd.index("-c") + 1:cmd.index("--backend")] == ["in/core.pyf", "in/a.f", "in/fft.c"]
     assert cmd[cmd.index("--dep") + 1] == "openmp"
 
 
-def test_unreachable_relative_path_with_spaces_stops():
-    with pytest.raises(SystemExit, match="spaces"):
-        _helper()("build x", "src y", "p.pyf", ["a.f"], "m", [], [])
+def test_sources_are_staged_with_their_headers(tmp_path):
+    scope = _scope()
+    src, build = tmp_path / "a b" / "core", tmp_path / "c d"
+    src.mkdir(parents=True)
+    build.mkdir()
+    for n in ("core.pyf", "a.f", "x.h", "ignored.so"):
+        (src / n).write_text("")
+    scope["stage_sources"](str(src), str(build), "core.pyf", ["a.f"])
+    assert sorted(os.listdir(build / "in")) == ["a.f", "core.pyf", "x.h"]
