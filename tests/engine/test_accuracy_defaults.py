@@ -104,8 +104,9 @@ def test_on_unresolved_value_is_checked(tmp_path):
                                           (dict(tb=20), "tb = 20"), (dict(tmax=3.0), "tmax = 3.0")])
 def test_stage2_database_mismatch_raises(tmp_path, stage2, change, text):
     db = _stage1(tmp_path)
-    args = dict(stage=2, h5_database_name=db, scheme='tensor', stage2=stage2, backend='cpu', writer=_Capture("x"),
-                showProgress=False, tmin=0.0, tmax=2.0, f_err=BAND, **FK)
+    args = dict(stage=2, h5_database_name=db, scheme='tensor', stage2=stage2, backend='cpu', showProgress=False,
+                writer=_Capture(str(tmp_path / "out")),
+                tmin=0.0, tmax=2.0, f_err=BAND, **FK)
     args.update(change)
     with pytest.raises(ValueError, match="do not match the Stage 1 database") as e:
         _model().run_inter(**args)
@@ -115,7 +116,7 @@ def test_stage2_database_mismatch_raises(tmp_path, stage2, change, text):
 @pytest.mark.parametrize("stage2", ["time", "freq"])
 def test_stage2_shorter_tmax_and_matching_values_run(tmp_path, stage2):
     db = _stage1(tmp_path)
-    w = _Capture("x")
+    w = _Capture(str(tmp_path / "out"))
     _model().run_inter(stage=2, h5_database_name=db, scheme='tensor', stage2=stage2, backend='cpu', writer=w,
                        showProgress=False, tmin=0.0, tmax=1.5, f_err=BAND, **FK)
     assert len(w.data) > 0
