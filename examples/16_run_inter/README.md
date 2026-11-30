@@ -13,7 +13,7 @@ to `out/` (ignored by git). `run_all_smoke.py` runs them all.
 | `drm_ruptures.py` | three ruptures in one Stage 2 pass (`ruptures=[(source, writer), ...]`) | 16 s | 13 s | one pass against three separate passes: 0 (complex128); the ruptures differ by 0.70 of the peak; time per rupture |
 | `drm_plan.py` | `dry_run=True` on the box; `planner.plan` on 8 179 receivers x 32 768 sources, 1 792 levels | 4 s | 4 s | the `[plan]` lines and the time estimate; nothing computed |
 | `drm_resume.py` | frequency Stage 2 stopped after its first source level, then `resume=True` | 14 s | 11 s | the checkpoint files; resumed against uninterrupted: 0 |
-| `drm_gpu.py` | `backend='gpu'` against `backend='cpu'` | SKIP without a usable GPU | | difference (~1e-7) and both times |
+| `drm_gpu.py` | `backend='gpu'` against `backend='cpu'` (SKIP without a usable GPU on every rank) | 17 s | 10 s | on a laptop RTX 4050: 5.5e-8 of the peak; Stage 2 1.4 s on the GPU, 3.2 s on the CPU |
 | `drm_unresolved.py` | 12 receivers 20-100 m from a source at 500 m depth: `on_unresolved='raise'` with `dh_min` 40 m, then `dh_min` 1 m, `eps_v` 1e-4 with `'warn'`, against `run()` | 1.5 min | 1.1 min | the ValueError (8 cells, largest value error 596 %); in 0-10 Hz 3.6e-5, 4.6e-5, 5.3e-5 of the peak at 20, 60, 100 m |
 
 ## `drm_coherence.py`
