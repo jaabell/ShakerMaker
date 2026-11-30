@@ -107,6 +107,14 @@ model.run_inter(
 `dt` is the output time step (set by the consumer, e.g. the FE stability
 limit); 0.005 s is enough for a 20 Hz band. Keep `nfft*dt` well above `tmax`.
 
+`eps_v` 1e-3 (the default) at `dh_min` 16 m, 25 Hz band (8 179-receiver box, 1 792 levels): the
+bisection keeps 99.6 % of the candidates and leaves 412 684 cells above `eps_v`, with the same
+worst cell (1.9 %) as `eps_v` 1e-2 (249 cells). Stage 1 time is the same (903 vs 925 s on a
+96-subfault test; the core computes every candidate either way); the database doubles (2.9 → 5.5 GB;
+257 GB for the full box) and so does the Stage 2 sum. Meeting 1e-3 everywhere needs `dh_min`
+≈ 8 m (twice the candidates). `freq_cut`, not `eps_v`, sets the Stage 1 cost (×4 from 31.25 to
+62.5 Hz).
+
 ## Accuracy rule (PR93)
 
 - `freq_cut=None` means 2.5 × `f_err` (1.25 × was the old behaviour; PR89 text
@@ -522,6 +530,22 @@ buffers per process); the `SM_GF_*` batching is the plan's `calls_max`;
   correlation 0.975–0.988, response spectra 0.5–5 s median ratio 0.97–0.99.
 - Cost of that box (dt 0.005 s, 10 Hz, 64 processes): Stage 1 34 min
   (10.7 GB database), Stage 2 38 min (7.7 GB output).
+- Same box at 25 Hz, `dt` 0.0025 s, 32 768 subfaults (nodes of 16 cores; node·h = nodes × s / 3 600):
+  previous engine, time path, 4 nodes × 8 ranks: 19.9 node·h per box (179.2 for nine); frequency path,
+  1 node × 16 ranks: 1.9 ± 0.6 node·h per box (17.5 for nine, 10.2×). Agreement with the
+  production boxes: velocity 8e-5–3e-4, acceleration 1.4e-3–3e-3, displacement ~1e-5, correlation
+  1.000. Time path 2 / 5 / 10 nodes: 15.2 / 16.4 / 16.8 node·h; the frequency path does not scale
+  across nodes (4 096 subfaults: 1 162 s on 2 × 16 vs 622 s on 1 × 16): one box per node.
+- Current defaults on that box (`freq_cut` 62.5, `eps_v` 1e-3, `dh_min` 16 m): Stage 1 8.2 node·h
+  (4 × 16, 257 GB, 830 598 nodes) vs 31.8 node·h / 62 GB with the old core at 31.25 Hz; Stage 2
+  freq 4.6 node·h on one node (add 13 869 of 16 607 s). In band (25 Hz low-pass) against the
+  production box: velocity 7.3e-4, acceleration 1.3e-3, displacement 8.4e-3 (the old cut's leak);
+  raw acceleration 0.45 is the 31–87 Hz content the old cut removed (12 % of the energy).
+- Full faults against SW4 (131 072 subfaults, 1 node × 16 ranks, frequency path): 557 receivers
+  3.4 node·h vs 12.8, 932 receivers 11.4 vs 70; new vs SW4 = old vs SW4 to the 4th decimal
+  (0.1–5 Hz median correlation 0.9994 / 0.9997); the fault database is 83–95 % of the time.
+- Generated ruptures, speed only (s per station, old / frequency path): 32 768 subfaults 47–77×,
+  65 536: 67×, 131 072: 3.5–103×. Details: `docs/web/guides/performance.md` section 12.
 - `stage2='freq'` (`tests/engine/test_stage2_freq.py`: 331 receivers, 16 sources, 12.5 Hz): against
   the exact-placement reference 3.9e-7 (velocity), 1.1e-6 (acceleration); time
   path against it 3.0e-4; complex64 against complex128 3.9e-7; `'direct'` node
