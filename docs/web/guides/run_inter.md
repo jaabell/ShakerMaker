@@ -298,6 +298,38 @@ left 0.1 to 0.8 of the peak within 150 m of the source. Receivers within two
 cells of the source (35 m on the 20 m grid; 32 of 132 651) are an artefact and
 are left out of statistics. This rule is not in the code.
 
+**The rule at production scale.** A DRM box of 8 179 receivers and 32 768
+subfaults (25 Hz band, `dt` 0.0025 s) computed with the defaults (`freq_cut`
+62.5 Hz, `eps_v` 1e-3, `dh_min` 16 m) against the same box computed with
+`freq_cut` 31.25 Hz (1.25 ×) and `eps_v` 1e-2, both low-passed at 25 Hz:
+velocity 7.3e-4, acceleration 1.3e-3 (correlation 1.0000, peak ratios
+0.999–1.001), displacement 8.4e-3 (median 5.9e-3, correlation 0.9996). The
+old cut left about 1 % of the peak in the displacement inside the band. Without
+the low-pass the acceleration differs by 0.45: that is the 31–87 Hz content the
+old cut removed, 12 % of the acceleration energy of the new box (0.02 % of the
+velocity energy). Compare boxes in the band of use.
+
+**What `eps_v` 1e-3 buys at `dh_min` 16 m.** In that box the bisection keeps
+99.6 % of the candidates (830 598 of 834 036) and reports 412 684 cells that
+miss `eps_v`; the worst cell (1.9 %) is the same cell, to seven digits, as with
+`eps_v` 1e-2, which leaves 249 cells. The tolerance is below what nodes 16 m
+apart can certify. The core computes every candidate in both cases, so `eps_v`
+changes what is stored (twice the database) and the Stage 2 sum, not the
+Stage 1 time. A reduced test (96 subfaults, the same 8 179 receivers, one node
+× 16 ranks, low-pass 25 Hz) separates the two settings:
+
+| Setting | Stage 1 | Database | In band against `freq_cut` 62.5 / `eps_v` 1e-2 (velocity / acceleration / displacement) |
+|---|---|---|---|
+| `freq_cut` 62.5, `eps_v` 1e-2 | 903 s | 2.9 GB | – |
+| `freq_cut` 62.5, `eps_v` 1e-3 (default) | 925 s | 5.5 GB | 4.3e-4 / 1.2e-3 / 1.0e-3 |
+| `freq_cut` 31.25, `eps_v` 1e-2 | 230 s | 1.2 GB | 1.3e-4 / 1.9e-5 / 7.0e-3 |
+
+The cut sets the Stage 1 cost (×4 from 31.25 to 62.5 Hz) and the displacement
+error; `eps_v` moves velocity and acceleration by about 1e-3. Which of the two
+`eps_v` values is closer to the exact engine is being measured. To meet
+`eps_v` 1e-3 in every cell, `dh_min` has to be about 8 m (twice the
+candidates).
+
 ## Checks of `run_inter`
 
 - Stage 1 ends with the line "cells miss `eps_v`" (rank 0), repeated as the
@@ -363,13 +395,20 @@ receivers near the source depth it dips at 2 × band (0.83-0.89, against
 
 ## Cost and size
 
-A DRM box of 8 179 nodes driven by 32 768 point sources at 2.9–13 km (1 792
-levels), dt 0.005 s, 10 Hz band, 64 MPI processes:
+A DRM box of 8 179 receivers driven by 32 768 point sources at 2.9–13 km
+(1 792 source depth levels), on nodes of 16 cores:
 
-| Stage | Time | Size / memory |
-|---|---|---|
-| Stage 1 | 34 min | database 10.7 GB (172 683 nodes); memory constant (~7 GB with 8 processes) |
-| Stage 2 | 38 min | `.h5drm` 7.7 GB; ~2.3 GB per process |
+| Setting | Stage | Time | Size / memory |
+|---|---|---|---|
+| 25 Hz band, `dt` 0.0025 s, current defaults (`freq_cut` 62.5, `eps_v` 1e-3, `dh_min` 16 m) | Stage 1 | 7 360 s on 4 nodes × 16 ranks (8.2 node·h) | database 257 GB (830 598 nodes, zfp20) |
+| | Stage 2, `stage2='freq'` | 16 607 s on 1 node × 16 ranks (4.6 node·h) | `nf` 14 338 |
+| 10 Hz band, `dt` 0.005 s, 64 MPI processes | Stage 1 | 34 min | database 10.7 GB (172 683 nodes); memory constant (~7 GB with 8 processes) |
+| | Stage 2, `stage2='time'` | 38 min | `.h5drm` 7.7 GB; ~2.3 GB per process |
+
+The same 25 Hz box with the previous core and `freq_cut` 31.25 Hz took 31.8
+node·h in Stage 1 (62 GB) and 14.8 node·h in Stage 2 (time path, 4 nodes).
+More measurements at this scale: [performance guide, section
+13](performance.md#13-measured-at-production-scale).
 
 Per stored Green's function: ~118 KB with `nfft` 65 536, dt 0.0025 s, 20 Hz,
 zfp20 and decimation (2.4 MB without trimming, compression and decimation).
