@@ -10,6 +10,7 @@ import sys
 import shutil
 import sysconfig
 import subprocess
+import tempfile
 
 on_rtd = os.environ.get('READTHEDOCS') == 'True'
 
@@ -75,30 +76,30 @@ def check_toolchain():
                      "extensions); see docs/web/guides/installation.md")
 
 
-def f2py_command(build_dir, src_dir, pyf, sources, module, deps, fflags):
-    """The f2py command line, to run with cwd=build_dir.
+def f2py_command(module, pyf, sources, deps, fflags):
+    """The f2py command line, to run with cwd=build_dir after the sources were staged in build_dir/in.
 
     f2py's meson backend joins its file arguments into one string and splits it at every space, so
-    an absolute path with a space (a checkout under "My Documents") is cut in two. The files are
-    named relative to build_dir and the include directory relative to build_dir/src, where meson
-    compiles; that holds whenever both directories are under the repository root.
+    an absolute path with a space (a checkout under "My Documents") is cut in two. The sources are
+    copied to build_dir/in and named relative to build_dir, the include directory relative to
+    build_dir/src, where meson compiles; no path of the repository or of the build directory is
+    passed to f2py.
     """
-    names = [pyf, *sources]
-    try:
-        files = [os.path.relpath(os.path.join(src_dir, f), build_dir) for f in names]
-        include = os.path.relpath(src_dir, os.path.join(build_dir, "src"))
-    except ValueError:                           # Windows: another drive, no relative path
-        files, include = [os.path.join(src_dir, f) for f in names], src_dir
-    if any(c.isspace() for c in "".join([*files, include])):
-        sys.exit(f"setup.py: f2py cannot take a path with spaces and {src_dir!r} cannot be named "
-                 f"relative to {build_dir!r} without one; build with --build-temp under the repository")
-    cmd = [sys.executable, "-m", "numpy.f2py", "-c", *files, "--backend", "meson", f"-I{include}",
-           "--build-dir", "src", "-m", module]
+    cmd = [sys.executable, "-m", "numpy.f2py", "-c", *[f"in/{f}" for f in [pyf, *sources]],
+           "--backend", "meson", "-I../in", "--build-dir", "src", "-m", module]
     for dep in deps:
         cmd += ["--dep", dep]
     if fflags:
         cmd += ["--f77flags=" + " ".join(fflags), "--f90flags=" + " ".join(fflags)]
     return cmd
+
+
+def stage_sources(src_dir, build_dir, pyf, sources):
+    """Copy the files of one module (and the headers they include) to build_dir/in."""
+    staged = os.path.join(build_dir, "in")
+    os.makedirs(staged)
+    for f in [pyf, *sources, *[h for h in os.listdir(src_dir) if h.endswith(".h")]]:
+        shutil.copy2(os.path.join(src_dir, f), staged)
 
 
 class F2pyBuildExt(build_ext):
@@ -108,11 +109,23 @@ class F2pyBuildExt(build_ext):
     leaves the tree without a working .so/.pyd.
     """
 
+    def finalize_options(self):
+        build_ext.finalize_options(self)
+        base = self.get_finalized_command("build").build_base
+        self._own_temp = None
+        if os.path.dirname(os.path.abspath(self.build_temp)) == os.path.abspath(base):
+            # The default build/temp.* is replaced by a fresh directory outside the source tree: a
+            # synced checkout (Dropbox, OneDrive) locks files under build/ during the link step and
+            # carries build/ to other machines. An explicit --build-temp is kept.
+            self._own_temp = self.build_temp = tempfile.mkdtemp(prefix="shakermaker-build-")
+
     def run(self):
         if self.extensions:
             check_toolchain()
         self._failed_optional = set()
         build_ext.run(self)
+        if self._own_temp:                                    # only after a successful build
+            shutil.rmtree(self._own_temp, ignore_errors=True)
 
     def copy_extensions_to_source(self):
         # the --inplace copy step (run() above, after build_extensions()) iterates every
@@ -133,7 +146,8 @@ class F2pyBuildExt(build_ext):
         build_dir = os.path.join(os.path.abspath(self.build_temp), module)
         shutil.rmtree(build_dir, ignore_errors=True)
         os.makedirs(build_dir)
-        cmd = f2py_command(build_dir, src_dir, pyf, sources, module, deps, fflags)
+        stage_sources(src_dir, build_dir, pyf, sources)
+        cmd = f2py_command(module, pyf, sources, deps, fflags)
         env = dict(os.environ)
         env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
         env["FC"] = fortran_compiler
