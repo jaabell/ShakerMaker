@@ -75,6 +75,32 @@ def check_toolchain():
                      "extensions); see docs/web/guides/installation.md")
 
 
+def f2py_command(build_dir, src_dir, pyf, sources, module, deps, fflags):
+    """The f2py command line, to run with cwd=build_dir.
+
+    f2py's meson backend joins its file arguments into one string and splits it at every space, so
+    an absolute path with a space (a checkout under "My Documents") is cut in two. The files are
+    named relative to build_dir and the include directory relative to build_dir/src, where meson
+    compiles; that holds whenever both directories are under the repository root.
+    """
+    names = [pyf, *sources]
+    try:
+        files = [os.path.relpath(os.path.join(src_dir, f), build_dir) for f in names]
+        include = os.path.relpath(src_dir, os.path.join(build_dir, "src"))
+    except ValueError:                           # Windows: another drive, no relative path
+        files, include = [os.path.join(src_dir, f) for f in names], src_dir
+    if any(c.isspace() for c in "".join([*files, include])):
+        sys.exit(f"setup.py: f2py cannot take a path with spaces and {src_dir!r} cannot be named "
+                 f"relative to {build_dir!r} without one; build with --build-temp under the repository")
+    cmd = [sys.executable, "-m", "numpy.f2py", "-c", *files, "--backend", "meson", f"-I{include}",
+           "--build-dir", "src", "-m", module]
+    for dep in deps:
+        cmd += ["--dep", dep]
+    if fflags:
+        cmd += ["--f77flags=" + " ".join(fflags), "--f90flags=" + " ".join(fflags)]
+    return cmd
+
+
 class F2pyBuildExt(build_ext):
     """Builds every extension with f2py's meson backend, in place or into the wheel.
 
@@ -107,14 +133,7 @@ class F2pyBuildExt(build_ext):
         build_dir = os.path.join(os.path.abspath(self.build_temp), module)
         shutil.rmtree(build_dir, ignore_errors=True)
         os.makedirs(build_dir)
-        cmd = [sys.executable, "-m", "numpy.f2py", "-c", os.path.join(src_dir, pyf),
-               *[os.path.join(src_dir, f) for f in sources],
-               "--backend", "meson", f"-I{src_dir}", "--build-dir", os.path.join(build_dir, "src"),
-               "-m", module]
-        for dep in deps:
-            cmd += ["--dep", dep]
-        if fflags:
-            cmd += ["--f77flags=" + " ".join(fflags), "--f90flags=" + " ".join(fflags)]
+        cmd = f2py_command(build_dir, src_dir, pyf, sources, module, deps, fflags)
         env = dict(os.environ)
         env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
         env["FC"] = fortran_compiler
@@ -127,7 +146,12 @@ class F2pyBuildExt(build_ext):
         built = [f for f in os.listdir(build_dir)
                  if f.startswith(module + ".") and f.endswith((".so", ".pyd"))]
         if result.returncode != 0 or not built:
-            msg = f"setup.py: f2py failed to build {ext.name} (exit {result.returncode})"
+            if not built:
+                # f2py can exit 0 without leaving a module, so the exit code alone does not say what failed
+                msg = (f"setup.py: f2py failed to build {ext.name}: no {module}.so/.pyd in {build_dir} "
+                       f"(f2py exit code {result.returncode})")
+            else:
+                msg = f"setup.py: f2py exited with code {result.returncode} building {ext.name}"
             if ext.name == "shakermaker.core":
                 # required: every pipeline (run, run_inter) needs the FK kernel.
                 sys.exit(f"{msg}; read the compiler errors above")
