@@ -30,7 +30,7 @@ def runs(tmp_path_factory):
     out = {"db": db}
     _model().run_inter(stage=1, h5_database_name=db, **RUN)
     for name, kw in {"cpu": dict(backend='cpu'), "gpu": dict(backend='gpu')}.items():     # explicit: the plan picks the GPU when it can
-        w = _Capture("unused")
+        w = _Capture(db + "_out")
         _model().run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq', **kw, **RUN)
         out[name] = _traces(w.data)
         out[name + "_t"] = {i: v[3] for i, v in w.data.items()}
