@@ -339,5 +339,5 @@ Run Step 3 again. It recompiles, reinstalls, and recreates `sitecustomize.py` au
 | Visual Studio 2022 Community | 17.14.28 |
 | Intel oneAPI Base Toolkit | 2025.x |
 | Intel oneAPI HPC Toolkit | 2025.x |
-| NumPy | 1.26.4 (numpy.distutils build; the numpy 2.2.6 meson build is validated in REPORT_WIN_PR92) |
+| NumPy | 1.26.4 with the `numpy.distutils` build; 2.2.6 with the f2py meson build (`ifx` + `cl.exe`), validated on Windows |
 | ShakerMaker | 1.0 (branch: optimize_process) |
