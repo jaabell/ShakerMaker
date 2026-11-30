@@ -347,6 +347,7 @@ A DRM box of 8 179 nodes and 32 768 point sources (1 792 levels, `dt` 0.005 s,
 10 Hz band, 64 processes): Stage 1 34 min, Stage 2 38 min. In Stage 2 the
 next cost is reading and rebuilding the decimated traces that are not in the
 per-rank cache.
+The same box at 25 Hz is in [section 13](#13-measured-at-production-scale).
 
 ### Stage 2 in the frequency domain (`stage2='freq'`)
 
@@ -599,3 +600,100 @@ and trust the package to no-op when inactive. Only rank 0 reports, and
 nothing here can raise or slow a run down: both calls swallow their own
 exceptions, and ShakerMaker only ever passes them values it already has in
 hand.
+
+## 13. Measured at production scale
+
+The numbers above use the 10 Hz example box. This section records what was
+measured at the scale of a production campaign, on the cluster of the
+hardware note (Ryzen 9 5950X nodes, 16 cores, 58 GB usable, exclusive). One
+node·h is one node for one hour (nodes × seconds / 3 600). "The previous engine"
+is `run_inter` before these changes, with the time Stage 2, as the production boxes
+were computed; "the frequency path" is `stage2='freq'`, `backend='cpu'`,
+complex64.
+
+### One DRM box
+
+8 179 receivers, 32 768 subfaults, 25 Hz band, `dt` 0.0025 s, 1 792 source
+depth levels, Stage 2 on an existing database (the copy of the database to
+the node's local disk, 273–457 s, is not included):
+
+| | Previous engine (time path, 4 nodes × 8 ranks) | Frequency path (1 node × 16 ranks) |
+|---|---|---|
+| nine boxes (three cases × three magnitudes, Mw 6.5–7.0) | 179.2 node·h | 17.5 node·h (10.2× fewer) |
+| per box | 19.9 node·h | 1.9 ± 0.6 node·h |
+| window of 65 536 samples (`nf` 7 170) | 14.6–15.8 node·h | 0.97–1.22 node·h (12–15×) |
+| window of 131 072 samples (`nf` 14 338) | 18.5–27.2 node·h | 2.10–2.53 node·h (7.3–12×) |
+
+The frequency path costs in proportion to `nf`, so the gain is smaller on the
+longer window. Against the production boxes, over all receivers and
+components (`max |difference| / peak`): velocity 8e-5 to 3e-4, acceleration
+1.4e-3 to 3e-3, displacement about 1e-5; correlation 1.000 and peak ratios
+0.997–1.000 in all nine; the same `.h5drm` structure and metadata. The same
+input on two nodes agrees to 1e-9. The difference grows with frequency: below
+2 Hz it is about 1e-5 of the Fourier amplitude, at 10–25 Hz 1.4e-3.
+
+The same work took 2 776, 3 490 and 4 355 s on three nodes of the same model
+(1.6×): compare timings on one node only.
+
+### Scaling across nodes
+
+| Path | Nodes × ranks | Full rupture (32 768 subfaults) |
+|---|---|---|
+| time (previous engine) | 2 × 16 | 27 320 s = 15.2 node·h |
+| time (previous engine) | 5 × 16 | 11 842 s = 16.4 node·h |
+| time (previous engine) | 10 × 16 | 6 052 s = 16.8 node·h |
+
+The time path keeps its node·h nearly constant from 2 to 10 nodes: more nodes
+buy wall time at little extra cost. The frequency path does not scale across
+nodes: one box is split by receivers, and every node reads the whole
+database. With 4 096 subfaults, 32 ranks on 2 nodes took 1 162 s and 16 ranks
+on one node 622 s (the receive and the spectra counters grow from 27 and
+169 s to 161 and 383 s). Run one box per node with 16 ranks, and several
+boxes on several nodes.
+
+### Stage 1 and Stage 2 of a full box with the current accuracy rule
+
+The same box with the current defaults (`freq_cut` 62.5 Hz = 2.5 × the band,
+`eps_v` 1e-3, `dh_min` 16 m), against the production database (old core,
+`freq_cut` 31.25 Hz, `eps_v` 1e-2):
+
+| Stage | Current defaults | Production |
+|---|---|---|
+| Stage 1 | 7 360 s on 4 nodes × 16 ranks = 8.2 node·h; 830 598 nodes stored (of 834 036 computed), 257 GB (zfp20) | 31.8 node·h, 62 GB |
+| Stage 2, frequency path, 1 node × 16 ranks | 16 607 s = 4.6 node·h (read 302, spectra 693, core 788, add 13 869 s), `nf` 14 338 | 14.8 node·h (time path, 4 nodes) |
+
+Stage 1 costs 3.9× fewer node·h with twice the frequencies and a ten times
+smaller tolerance, because of the matrix-form wavenumber sum. Stage 2 costs
+4.8× the same box on the old database (`nf` doubles and the database has
+four times the nodes), still 3.2× below production. What the rule changes in
+the result, and what `eps_v` 1e-3 buys at 16 m, is in the
+[`run_inter` guide](run_inter.md#accuracy-rule).
+
+### Full faults against SW4
+
+Two sites with a stored SW4 solution, every subfault of the fault, frequency
+path on one node × 16 ranks × 2 threads (the fault database was computed with
+the core before the matrix-form sum); the reference is the campaign run of
+the previous engine on 5 nodes:
+
+| Case | Fault database | Sum | Total | Previous engine |
+|---|---|---|---|---|
+| 557 receivers, 131 072 subfaults, 5 Hz band, 16 layers | 9 808 s | 2 004 s | 3.4 node·h | 12.8 node·h (3.8×) |
+| 932 receivers, 131 072 subfaults, 7 layers, `nfft` 8 192 | 39 168 s | 1 977 s | 11.4 node·h | 70 node·h (6.1×) |
+
+In both, the new engine against SW4 equals the previous engine against SW4 to the
+fourth decimal in every band (0.1–5 Hz median correlation 0.9994 and 0.9997);
+new against old: correlation 1.0000, peak ratios within 3e-4, relative RMS
+1e-5 to 6e-5. The fault database is 83–95 % of the time; the matrix-form sum
+lowers it 3–9×.
+
+### Speed on generated ruptures
+
+Finite faults from a kinematic rupture generator, five stations each, one node
+× 16 ranks, seconds per station, previous engine against the frequency path. Speed
+only: these ruptures are not used as a physical check.
+
+- 32 768 subfaults: 47–77× (four stations; 8 886–20 090 s against 187–260 s).
+- 65 536 subfaults: 67× (one station; 29 276 s against 436 s).
+- 131 072 subfaults: 3.5–103× per station (369–27 397 s against 94–267 s); the
+  gain follows the cost of the old engine at that station.
