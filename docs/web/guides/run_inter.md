@@ -290,8 +290,8 @@ once the cut is at 5 × the band (time path: 9.1e-4 with `eps_v` 1e-3 and
 1.4 × `freq_cut`: 2.2 × the time of 1.25 × on V7) and, with `stage2='freq'`,
 the number of frequencies in Stage 2.
 
-**Source inside the receiver domain** (a cube around a point source, as in the
-IRIS cube of 132 651 receivers every 20 m): use `dh_min` 1 m, `eps_v` 1e-4 and
+**Source inside the receiver domain** (a cube around a point source, such as the
+1 km cube of 132 651 receivers every 20 m): use `dh_min` 1 m, `eps_v` 1e-4 and
 `freq_cut` = `f_err` = 20, which gave 5e-5 against the exact `run()` at 60
 receivers from 17 to 860 m; the coarse setting (10 Hz, 40 m, `eps_v` 1e-2)
 left 0.1 to 0.8 of the peak within 150 m of the source. Receivers within two
