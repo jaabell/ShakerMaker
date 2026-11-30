@@ -6,7 +6,8 @@
 #   python run_all_smoke.py --mpi 4         # also every MPI test in tests/*/mpi_*.py
 #   python run_all_smoke.py --timeout 1800  # per-script limit in seconds (default 1800)
 #
-# Skipped always: notebooks and generated "_*" folders.
+# Skipped always: notebooks and generated "_*" folders. An example that prints a line starting with
+# "SKIP" and exits 0 counts as SKIP.
 # --mpi and --full need `mpirun` on PATH (or the launcher in SM_MPIRUN, e.g. srun inside a Slurm
 # job); use one node's worth of ranks or fewer.
 
@@ -85,7 +86,10 @@ def main():
             cmd = launcher + ["-n", str(nslow)] + cmd
             rel += f" (-n {nslow})"
         code, out = run(cmd, os.path.dirname(s), env, timeout)
-        if code == 0:
+        # an example that cannot run here (no h5py, no GPU) prints a line "SKIP..." and exits 0
+        if code == 0 and any(line.startswith("SKIP") for line in out.splitlines()):
+            report(rel, "SKIP")
+        elif code == 0:
             report(rel, "PASS")
         elif code is not None and "SKIP" in out:
             report(rel, "SKIP")
