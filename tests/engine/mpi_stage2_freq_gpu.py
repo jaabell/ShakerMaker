@@ -77,7 +77,12 @@ def _setup_failure_on_rank_1(db):
         return None, "simulated device"
     s2.gpu_device = fake
     try:
-        _run(db, backend='gpu')
+        # stage2_freq directly: through run_inter the planner would refuse backend='gpu' first on a machine
+        # without a device, and the device setup is what this check is about
+        m = _model()
+        m._crust.depth_tol = 1e-6
+        s2.stage2_freq(m, db, dt=RUN["dt"], nfft=RUN["nfft"], tb=RUN["tb"], tmin=RUN["tmin"], tmax=RUN["tmax"],
+                       writer=_Capture("unused"), backend='gpu', showProgress=False)
         got = "no error"
     except RuntimeError as exc:
         got = "ok" if "rank 1: simulated" in str(exc) else f"another error: {exc}"
