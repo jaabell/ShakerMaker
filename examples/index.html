@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -703,6 +703,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -765,6 +769,34 @@
     
   
     Installation & compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development on Linux
   
 
     
@@ -1157,6 +1189,34 @@
     
   
     Performance on a cluster
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../guides/validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation against SW4
   
 
     
@@ -1853,17 +1913,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#legacy-examples" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Legacy examples
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#generating-the-figures" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2428,17 +2477,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#legacy-examples" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Legacy examples
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#generating-the-figures" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2624,10 +2662,6 @@ source–receiver distance and reuses it everywhere.</p>
 <td><code>stage_by_stage.py</code></td>
 <td>the same run split into <code>gen_pairs → compute_gf → run_fast</code></td>
 </tr>
-<tr>
-<td><code>legacy_migration.py</code></td>
-<td>upgrading a legacy GF database to the new format (SKIPs if no legacy DB is present)</td>
-</tr>
 </tbody>
 </table>
 <p>Notebook: <code>notebooks/nearest_explained.ipynb</code> (calc-vs-reuse comparison).</p>
@@ -2796,13 +2830,6 @@ same model (4-layer crust, 100 FFSP sources, 2 stations).</p>
 are copied from a real SW4 run. Needs <code>obspy</code>. See the
 <a href="../exercises/13_shakermaker_sw4/">exercise</a> for the full walk-through.</p>
 <hr />
-<h2 id="legacy-examples">Legacy examples<a class="headerlink" href="#legacy-examples" title="Permanent link">&para;</a></h2>
-<p><a href="https://github.com/jaabell/ShakerMaker/tree/master/examples/legacy_examples"><code>examples/legacy_examples/</code></a>
-holds José Abell's original upstream examples (<code>example0_readme_example.py</code>,
-<code>example1_simple.py</code>, <code>example2_drm.py</code>, <code>example3-save-station.py</code>,
-<code>example4-load-station.py</code>, <code>example5-exploregreen.py</code>). They are kept
-<strong>unmodified</strong> as a regression reference and are skipped by <code>run_all_smoke.py</code>.</p>
-<hr />
 <h2 id="generating-the-figures">Generating the figures<a class="headerlink" href="#generating-the-figures" title="Permanent link">&para;</a></h2>
 <p>Every figure in this documentation is produced by a small, comment-free
 script under <code>docs/web/examples/scripts/</code>. They double as <strong>minimal,
@@ -2921,7 +2948,7 @@ the refreshed figures on the next build.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.indexes", "toc.follow", "content.code.copy", "content.code.annotate", "search.suggest", "search.highlight"], "search": "../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../javascripts/mathjax.js"></script>
       

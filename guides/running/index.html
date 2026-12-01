@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -705,6 +705,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -768,6 +772,34 @@
     
   
     Installation & compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development on Linux
   
 
     
@@ -1340,6 +1372,34 @@
     
   
     Performance on a cluster
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation against SW4
   
 
     
@@ -2410,11 +2470,15 @@
 
 <h1 id="running-a-simulation">Running a simulation<a class="headerlink" href="#running-a-simulation" title="Permanent link">&para;</a></h1>
 <p><code>ShakerMaker(crust, source, receivers)</code> pairs every source with every
-receiver and computes the motion. Three ways to run it: a single <code>run()</code> call
-for small problems, the optimised MPI pipeline <code>run_nearest()</code> for large
-receiver sets and finite faults, and <code>run_inter()</code> (Green's functions
-interpolated in distance) for DRM boxes and other dense receiver sets whose
-neighbouring receivers must stay coherent.</p>
+receiver and computes the motion. Two engines remain: a single <code>run()</code> call
+for a few stations, and <code>run_inter()</code> (Green's functions interpolated in
+distance and source depth, MPI) for DRM boxes and other dense receiver sets
+whose neighbouring receivers must stay coherent.</p>
+<div class="admonition warning">
+<p class="admonition-title">Deprecated</p>
+<p><code>run_nearest()</code>, <code>gen_pairs()</code>, <code>compute_gf()</code> and <code>run_fast()</code> are scheduled for removal; use <code>run_inter(scheme='tensor')</code> for dense receiver sets and DRM boxes, <code>run()</code> for a few stations.
+Slot reuse is unfit for DRM boxes (see the <a href="../drm/">DRM guide</a>).</p>
+</div>
 <h2 id="input-run">Input: <code>run()</code><a class="headerlink" href="#input-run" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakermaker.shakermaker</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShakerMaker</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
@@ -2806,7 +2870,7 @@ parameter:</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.indexes", "toc.follow", "content.code.copy", "content.code.annotate", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/mathjax.js"></script>
       

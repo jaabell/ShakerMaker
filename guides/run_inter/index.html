@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -705,6 +705,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -768,6 +772,34 @@
     
   
     Installation & compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development on Linux
   
 
     
@@ -1116,10 +1148,65 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#which-stage-2-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which Stage 2 runs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stage-2-in-the-frequency-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stage 2 in the frequency domain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#reading-the-output-of-stage-1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Reading the output of Stage 1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#accuracy-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accuracy rule
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checks-of-run_inter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checks of run_inter
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-frequency-cut-in-the-band" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The frequency cut in the band
       
     </span>
   </a>
@@ -1295,6 +1382,34 @@
     
   
     Performance on a cluster
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation against SW4
   
 
     
@@ -2255,10 +2370,65 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#which-stage-2-runs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Which Stage 2 runs
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#stage-2-in-the-frequency-domain" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stage 2 in the frequency domain
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#reading-the-output-of-stage-1" class="md-nav__link">
     <span class="md-ellipsis">
       
         Reading the output of Stage 1
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#accuracy-rule" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Accuracy rule
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#checks-of-run_inter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Checks of run_inter
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#the-frequency-cut-in-the-band" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        The frequency cut in the band
       
     </span>
   </a>
@@ -2368,7 +2538,7 @@ validation and its limits are explained in
 </span><span id="__span-0-8"><a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="n">band</span> <span class="o">=</span> <span class="mf">20.0</span>                                  <span class="c1"># Hz, band of use</span>
 </span><span id="__span-0-9"><a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="n">model</span><span class="o">.</span><span class="n">run_inter</span><span class="p">(</span>
 </span><span id="__span-0-10"><a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>    <span class="n">stage</span><span class="o">=</span><span class="s2">"all"</span><span class="p">,</span> <span class="n">h5_database_name</span><span class="o">=</span><span class="s2">"./gf/gf"</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"tensor"</span><span class="p">,</span>
-</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">f_err</span><span class="o">=</span><span class="n">band</span><span class="p">,</span> <span class="n">freq_cut</span><span class="o">=</span><span class="mf">1.25</span> <span class="o">*</span> <span class="n">band</span><span class="p">,</span> <span class="n">dh_min</span><span class="o">=</span><span class="mf">0.020</span> <span class="o">*</span> <span class="mf">20.0</span> <span class="o">/</span> <span class="n">band</span><span class="p">,</span>
+</span><span id="__span-0-11"><a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a>    <span class="n">f_err</span><span class="o">=</span><span class="n">band</span><span class="p">,</span> <span class="n">dh_min</span><span class="o">=</span><span class="mf">0.020</span> <span class="o">*</span> <span class="mf">20.0</span> <span class="o">/</span> <span class="n">band</span><span class="p">,</span>
 </span><span id="__span-0-12"><a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a>    <span class="n">dt</span><span class="o">=</span><span class="mf">0.0025</span><span class="p">,</span> <span class="n">nfft</span><span class="o">=</span><span class="mi">65536</span><span class="p">,</span> <span class="n">tb</span><span class="o">=</span><span class="mi">800</span><span class="p">,</span> <span class="n">dk</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">kc</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">sigma</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">taper</span><span class="o">=</span><span class="mf">0.9</span><span class="p">,</span> <span class="n">pmax</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
 </span><span id="__span-0-13"><a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a>    <span class="n">tmin</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">tmax</span><span class="o">=</span><span class="mf">65.5</span><span class="p">,</span>
 </span><span id="__span-0-14"><a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>    <span class="n">writer</span><span class="o">=</span><span class="n">DRMHDF5StationListWriter</span><span class="p">(</span><span class="s2">"./box.h5drm"</span><span class="p">),</span> <span class="n">writer_mode</span><span class="o">=</span><span class="s2">"progressive"</span><span class="p">,</span>
@@ -2392,7 +2562,7 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 <tr>
 <td><code>scheme</code></td>
 <td><code>'tensor'</code></td>
-<td>the validated scheme (<code>'grid'</code>, a fixed distance grid per pair of depths, and <code>src_levels='interp'</code> are experimental)</td>
+<td>the only scheme (any other value raises <code>ValueError</code>); <code>src_levels='interp'</code> is experimental</td>
 </tr>
 <tr>
 <td><code>f_err</code></td>
@@ -2401,8 +2571,8 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 </tr>
 <tr>
 <td><code>freq_cut</code></td>
-<td>1.25 × band</td>
-<td>the core stops at 1.4 × <code>freq_cut</code>; nothing changes below <code>freq_cut</code></td>
+<td>default 2.5 × <code>f_err</code> (<code>None</code>); <code>0</code> = no cut</td>
+<td>the core stops at 1.4 × <code>freq_cut</code>; nothing changes below <code>freq_cut</code>. A value below 2 × <code>f_err</code> prints a warning (leak, below)</td>
 </tr>
 <tr>
 <td><code>dh_min</code></td>
@@ -2416,8 +2586,13 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 </tr>
 <tr>
 <td><code>eps_v</code>, <code>eps_s</code></td>
-<td>0.01, 0.05 (default)</td>
+<td>1e-3, 0.05 (default; <code>eps_v</code> was 1e-2)</td>
 <td>value and slope tolerances of a distance cell</td>
+</tr>
+<tr>
+<td><code>on_unresolved</code></td>
+<td><code>'raise'</code> (default) or <code>'warn'</code></td>
+<td>cells that miss <code>eps_v</code> at <code>dh_min</code> with a largest value error above 10 % raise <code>ValueError</code> after Stage 1; <code>'warn'</code> only prints</td>
 </tr>
 <tr>
 <td><code>eps_bands</code></td>
@@ -2454,6 +2629,26 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 <td><code>'all'</code>, <code>1</code> or <code>2</code></td>
 <td><code>1</code> builds the database; <code>2</code> convolves with an existing one</td>
 </tr>
+<tr>
+<td><code>resources</code></td>
+<td><code>None</code> (default)</td>
+<td>resource policy dict (<code>device</code>, <code>procs_per_node</code>, <code>threads</code>, <code>mem_gb</code>, <code>stage2</code>, <code>precision</code>), above <code>shakermaker.toml</code> and the <code>SM_*</code> variables</td>
+</tr>
+<tr>
+<td><code>dry_run</code></td>
+<td><code>False</code> (default)</td>
+<td><code>True</code> prints the plan and the time estimate and returns without computing</td>
+</tr>
+<tr>
+<td><code>stage2</code></td>
+<td><code>None</code> (default: the plan decides, see <em>Which Stage 2 runs</em>)</td>
+<td>Stage 2 in the time domain (<code>'time'</code>) or in the frequency domain (<code>'freq'</code>, below)</td>
+</tr>
+<tr>
+<td><code>precision</code>, <code>node_spectrum</code></td>
+<td><code>None</code> (plan: <code>'complex64'</code>), <code>'truncated'</code> (default)</td>
+<td>options of <code>stage2='freq'</code></td>
+</tr>
 </tbody>
 </table>
 <p><strong>Time step.</strong> <code>dt</code> is the time step of the output and is set by the model
@@ -2464,6 +2659,15 @@ avoid a few percent of error near 20 Hz.</p>
 <p><strong>Window.</strong> Keep <code>nfft × dt</code> well above <code>tmax</code> (wrap-around) and <code>tb × dt</code> of a
 second or two before the first arrival. The database stores only the samples
 up to <code>tmax</code>.</p>
+<p><strong>Resources.</strong> Before computing, <code>run_inter</code> detects the machine or the
+job (processes per machine, cores, memory, bandwidth, GPU, scheduler), prints
+one <code>[plan] ...</code> line and takes from it the Stage 1 <code>calls_max</code> and the Stage
+2 receiver block. Nothing has to be set; a policy can force the device, the
+threads or the memory (<code>resources=dict(device="cpu")</code>, a <code>shakermaker.toml</code>
+file or <code>SM_DEVICE=cpu</code>). <code>dry_run=True</code> prints the plan and an estimate of
+both stages without running anything, so the plan can be checked on the
+login node or on the PC before a job is launched. The rules are in
+<a href="../performance/#9-how-shakermaker-chooses-its-resources">How ShakerMaker chooses its resources</a>.</p>
 <h2 id="one-database-many-ruptures">One database, many ruptures<a class="headerlink" href="#one-database-many-ruptures" title="Permanent link">&para;</a></h2>
 <p>The database depends on the receiver positions, the source <strong>positions</strong> and
 the crust, not on slip, rupture times or source time functions. Build it once
@@ -2477,18 +2681,209 @@ positions:</p>
 </span></code></pre></div>
 <p>On a cluster, copy the database to the node-local disk before Stage 2: every
 rank reads it many times.</p>
+<p>With the frequency Stage 2 the ruptures can share <strong>one pass</strong>: the database is
+read and the node spectra are built once, and every source adds its pairs to all
+ruptures at once (the node combination per pair is shared; mechanism, rupture
+time and source time function are per rupture):</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="n">model</span><span class="o">.</span><span class="n">run_inter</span><span class="p">(</span><span class="n">stage</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">h5_database_name</span><span class="o">=</span><span class="n">db</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"tensor"</span><span class="p">,</span> <span class="n">stage2</span><span class="o">=</span><span class="s2">"freq"</span><span class="p">,</span>
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>                <span class="n">ruptures</span><span class="o">=</span><span class="p">[(</span><span class="n">fault</span><span class="p">,</span> <span class="n">DRMHDF5StationListWriter</span><span class="p">(</span><span class="n">out</span><span class="p">[</span><span class="n">name</span><span class="p">]))</span>
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>                          <span class="k">for</span> <span class="n">name</span><span class="p">,</span> <span class="n">fault</span> <span class="ow">in</span> <span class="n">ruptures</span><span class="o">.</span><span class="n">items</span><span class="p">()],</span> <span class="o">**</span><span class="n">params</span><span class="p">)</span>
+</span></code></pre></div>
+<p>Every rupture must have the same point sources at the same positions as the
+others (checked); <code>writer</code> stays <code>None</code> (each rupture has its own). The receiver
+spectra of all ruptures are in memory at once: <code>n_rup × nsta/procs × 3 × nf × 8</code>
+bytes per process, printed at the start. The result is the same, bit for bit,
+as one Stage 2 per rupture.</p>
+<h2 id="which-stage-2-runs">Which Stage 2 runs<a class="headerlink" href="#which-stage-2-runs" title="Permanent link">&para;</a></h2>
+<p><code>run_inter</code> starts with a resource plan and prints it as one <code>[plan] ...</code> line;
+then it runs what the plan says. <code>stage2</code>, <code>backend</code> and <code>precision</code> default to
+<code>None</code> (the plan decides); an explicit value wins.</p>
+<table>
+<thead>
+<tr>
+<th>Setting (highest first)</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>argument of <code>run_inter</code></td>
+<td><code>stage2='time'</code>, <code>backend='cpu'</code>, <code>precision='complex128'</code></td>
+</tr>
+<tr>
+<td><code>resources=</code></td>
+<td><code>resources=dict(stage2='freq', device='gpu')</code></td>
+</tr>
+<tr>
+<td><code>shakermaker.toml</code> (<code>[resources]</code>, working folder, then <code>~/.config/shakermaker/</code>)</td>
+<td><code>stage2 = "freq"</code></td>
+</tr>
+<tr>
+<td>environment</td>
+<td><code>SM_STAGE2=time</code>, <code>SM_DEVICE=cpu</code></td>
+</tr>
+<tr>
+<td>default (<code>auto</code>)</td>
+<td>see the rules below</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th>Decision</th>
+<th>Default rule</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Stage 2</td>
+<td>frequency when the GPU is used or the spectra of one rupture per process (<code>nsta/procs × 3 × nf × 8</code> bytes) fit in half the memory of a process; else time</td>
+</tr>
+<tr>
+<td>backend</td>
+<td>GPU when CuPy finds a device that the job may use and the spectra fit in 75 % of it; else CPU</td>
+</tr>
+<tr>
+<td>precision</td>
+<td>complex64</td>
+</tr>
+<tr>
+<td>ruptures per pass</td>
+<td>as many as fit in half the memory of a process (one on the GPU)</td>
+</tr>
+</tbody>
+</table>
+<p><code>ruptures=</code> and <code>resume=True</code> imply the frequency Stage 2. <code>dry_run=True</code> prints
+the plan (and a time estimate) and returns it without computing anything. To keep
+the time path, pass <code>stage2='time'</code> or set <code>SM_STAGE2=time</code>.</p>
+<h2 id="stage-2-in-the-frequency-domain">Stage 2 in the frequency domain<a class="headerlink" href="#stage-2-in-the-frequency-domain" title="Permanent link">&para;</a></h2>
+<p><code>stage2='freq'</code> (<code>shakermaker/stage2_freq.py</code>; the plan's default when the spectra fit) reads the same database
+and sums the same pairs as the default time path, but in the frequency domain:
+every node is transformed once (8 components, bins up to 1.4 × <code>freq_cut</code>),
+every pair adds</p>
+<div class="arithmatex">\[U_m(f) \mathrel{+}= e^{-i\omega(t_t + t_0 - t_{min})}\, S(f)\, P_m\Big(\sum_k W_k G_k(f)\Big)\]</div>
+<p>to the spectrum of its receiver (<span class="arithmatex">\(G_k\)</span> its 4 distance nodes, <span class="arithmatex">\(S\)</span> the source time
+function, <span class="arithmatex">\(P_m\)</span> the mechanism and azimuth projection), and one inverse FFT per
+receiver gives the motion on the grid <code>tmin + k dt</code>. The FFT length covers
+<code>tmax - tmin</code>, the stored samples and the longest source time function, so no
+contribution wraps around.</p>
+<p><strong>Why it is more exact.</strong> The time path places every pair at its first arrival
+with a 4-point Lagrange interpolation, whose amplitude error near the top of
+the band is a few 1e-4 (1.7e-4 in velocity and 9.7e-4 in acceleration on the
+test box of <code>tests/engine/test_stage2_freq.py</code>, 12.5 Hz band at <code>dt</code> 0.005 s). In the frequency domain the
+placement is an exact phase shift: against an exact reference (the time path
+with an exact FFT shift instead of the Lagrange taps) the frequency path agrees
+to 4e-7 in velocity and 1e-6 in acceleration, low-passed at 1.4 × <code>freq_cut</code>.
+The difference between <code>'time'</code> and <code>'freq'</code> (~3e-4) is therefore the error of
+the time path.</p>
+<p><strong>The start of the trace.</strong> A stored node starts <code>tb</code> before its first arrival
+but not at zero (pre-arrival noise of the FK solution, 1e-5 to 1e-4 of the
+peak). Its band-limited spectrum treats the first sample as a step, which rings
+backwards and, once the pair is shifted, enters the record before the first
+arrival (~1.7e-4 of the peak). The default <code>node_spectrum='truncated'</code> avoids it
+by building exactly what the time path combines: the decimated trace rebuilt at
+<code>dt</code> by ideal band-limited interpolation, its head overwritten with the stored
+<code>dt</code> samples and cut at the stored length, and only then transformed.
+<code>node_spectrum='direct'</code> transforms the decimated trace as stored: 8 to 17
+times cheaper per node, for speed tests only.</p>
+<table>
+<thead>
+<tr>
+<th>Option</th>
+<th>Values</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>stage2</code></td>
+<td><code>None</code> (plan), <code>'time'</code>, <code>'freq'</code></td>
+<td>which Stage 2 runs; <code>'freq'</code> needs <code>order=3</code></td>
+</tr>
+<tr>
+<td><code>precision</code></td>
+<td><code>'complex64'</code> (default), <code>'complex128'</code></td>
+<td>spectra and receiver accumulation; complex64 agrees with complex128 to 4e-7</td>
+</tr>
+<tr>
+<td><code>node_spectrum</code></td>
+<td><code>'truncated'</code> (default), <code>'direct'</code></td>
+<td>see above</td>
+</tr>
+<tr>
+<td><code>resume</code></td>
+<td><code>False</code> (default)</td>
+<td>continue an interrupted <code>stage2='freq'</code> from its checkpoints</td>
+</tr>
+<tr>
+<td><code>backend</code></td>
+<td><code>None</code> (plan), <code>'cpu'</code>, <code>'gpu'</code></td>
+<td>where the sum runs; <code>'gpu'</code> needs CuPy and <code>precision='complex64'</code></td>
+</tr>
+<tr>
+<td><code>ruptures</code></td>
+<td><code>None</code> (default)</td>
+<td><code>stage=2</code>, <code>stage2='freq'</code>: a list of <code>(FaultSource, writer)</code> summed in one pass (below)</td>
+</tr>
+</tbody>
+</table>
+<p><strong>Processes.</strong> Every process owns a share of the receivers (dealt in turn by
+receiver depth, so each gets its part of every depth) and sums <strong>all</strong> the
+sources for them; there is no <code>Reduce</code>. The sources are taken by source depth:
+the processes of one machine compute the node spectra of that depth once,
+together, in shared memory, and then all read them. When a process has summed
+every source for a receiver it transforms it back and sends it to rank 0, which
+writes it on arrival, between its own sums. A slow machine only delays its own
+receivers; the processes of one machine move from one source depth to the next
+together.</p>
+<p><strong>Memory.</strong> Every process keeps the spectra of its own receivers,
+<code>n_own × 3 × nf × 8</code> bytes in complex64 (16 in complex128), with
+<code>n_own = nsta / processes</code> and <code>nf</code> the bins up to 1.4 × <code>freq_cut</code> (about
+<code>1.4 freq_cut × N dt</code>): 88 MB per process for 8 179 receivers, 7 168 bins and
+16 processes. Each machine also holds the spectra of the nodes of one source
+depth once (<code>8 × nf × 8</code> bytes per node).</p>
+<p><strong>Checkpoints and resume.</strong> Every 5 % of the sources each process saves its
+spectra to <code>&lt;output&gt;.ckpt/rank&lt;NNNN&gt;.npz</code> (<code>&lt;output&gt;</code> is the writer's file, or
+the database name when the writer has none), one atomic file per process. If the
+run stops, run the same Stage 2 again with <code>resume=True</code> and the same number of
+processes: each process continues after its last checkpoint (it starts from the
+first source if its file is missing or from another run), and the result is
+the same as an uninterrupted run. The folder is removed when Stage 2 ends.</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">model</span><span class="o">.</span><span class="n">run_inter</span><span class="p">(</span><span class="n">stage</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">h5_database_name</span><span class="o">=</span><span class="n">db</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"tensor"</span><span class="p">,</span> <span class="n">stage2</span><span class="o">=</span><span class="s2">"freq"</span><span class="p">,</span>
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>                <span class="n">writer</span><span class="o">=</span><span class="n">writer</span><span class="p">,</span> <span class="o">**</span><span class="n">params</span><span class="p">)</span>
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a><span class="c1"># after an interruption, the same call with resume=True</span>
+</span></code></pre></div>
+<p>The arrival times use <code>core.subtravn</code> (one call per source and receiver
+depth); rebuild the core after updating.</p>
+<p><strong>GPU.</strong> <code>backend='gpu'</code> runs the same sum on an NVIDIA GPU through CuPy
+(<a href="../installation/#8-optional-gpu-backend-of-run_inter">installation</a>). The
+spectra of the process's own receivers live on the device, the node spectra of
+one source depth (computed per machine as above) are uploaded once per depth,
+the per-pair arrays of up to 256 sources go up in one transfer and one kernel
+launch (a thread per receiver and frequency bin), the checkpoints are taken
+from the device, and the inverse FFT of the finished receivers runs on the
+device before they are written or sent to rank 0 as on the CPU. The result
+equals the CPU path to 1.3e-7 of the peak (both complex64;
+<code>precision='complex128'</code> is not available on the GPU). Device memory: the own
+receiver spectra (<code>n_own × 3 × nf × 8</code> bytes, 1.4 GB for 8 179 receivers and
+7 168 bins on one process) plus the node spectra of one source depth
+(<code>8 × nf × 8</code> bytes per node) and about 0.9 GB of work area. When CuPy is
+missing, no device is visible or the device has not enough free memory,
+<code>run_inter</code> raises <code>RuntimeError</code> with the reason; with MPI every process uses
+the device it sees (processes of one machine share it).</p>
 <h2 id="reading-the-output-of-stage-1">Reading the output of Stage 1<a class="headerlink" href="#reading-the-output-of-stage-1" title="Permanent link">&para;</a></h2>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>[Stage 1 tensor] 50/1792 levels, 5694 nodes, 79 s
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>...
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>[Stage 1 tensor] 172683 nodes stored (343224 computed, 6216 calls, 1792 levels), 10734.9 MB (zfp20), 2020 s
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>[Stage 1 tensor] 50/1792 levels, 5694 nodes, 79 s
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>...
+</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>[Stage 1 tensor] 172683 nodes stored (343224 computed, 6216 calls, 1792 levels), 10734.9 MB (zfp20), 2020 s
 </span></code></pre></div>
 <ul>
 <li><em>levels</em>: one per (receiver depth, source depth); progress is linear;</li>
 <li><em>nodes stored</em> against <em>computed</em>: how many candidates the bisection kept;</li>
 <li>a <strong>warning</strong> means some cells could not meet <code>eps_v</code> with <code>dh_min</code>:</li>
 </ul>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>[Stage 1 tensor] WARNING: 84 distance cells miss eps_v at their midpoint and cannot
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>be split below dh_min = 20.0 m (largest value error 173.3 %, tolerance 1.0 %).
+<div class="language-text highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a>[Stage 1 tensor] WARNING: 84 distance cells miss eps_v at their midpoint and cannot
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>be split below dh_min = 20.0 m (largest value error 173.3 %, tolerance 1.0 %).
 </span></code></pre></div>
 <table>
 <thead>
@@ -2512,18 +2907,146 @@ rank reads it many times.</p>
 <tr>
 <td>tens of percent or more</td>
 <td>the interpolation failed there (near field)</td>
-<td>reduce <code>dh_min</code> (e.g. 5 m) and rebuild the database</td>
+<td>reduce <code>dh_min</code> (e.g. 5 m) and rebuild the database; above 10 % <code>run_inter</code> raises (<code>on_unresolved='warn'</code> keeps going)</td>
 </tr>
 </tbody>
 </table>
+<h2 id="accuracy-rule">Accuracy rule<a class="headerlink" href="#accuracy-rule" title="Permanent link">&para;</a></h2>
+<p>Three settings set the accuracy floor of the new engine, not <code>dh_min</code> alone:</p>
+<ol>
+<li><strong><code>freq_cut</code></strong>: the cut leaks into the band. The default is 2.5 × <code>f_err</code>
+   (1.25 × was the old behaviour); below 2 × <code>f_err</code> <code>run_inter</code> prints one
+   warning line and continues.</li>
+<li><strong><code>eps_v</code></strong>: 1e-3 by default.</li>
+<li><strong><code>dh_min</code></strong>: it matters in the near field only (below).</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Evidence</th>
+<th>1.25 × band</th>
+<th>2 ×</th>
+<th>2.5 ×</th>
+<th>5 ×</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>FK core, cut vs uncut (sigma 2, nfft 1024)</td>
+<td>5.2e-3</td>
+<td>1.7e-3</td>
+<td>1.3e-3</td>
+<td>–</td>
+</tr>
+<tr>
+<td>V7 box, <code>run()</code> with the cut vs the uncut <code>run()</code> (max over the peak)</td>
+<td>1.3e-2</td>
+<td>7.1e-3</td>
+<td>4.3e-3</td>
+<td>5.0e-4</td>
+</tr>
+<tr>
+<td>V7, <code>run_inter</code> freq path (<code>eps_v</code> 1e-2, <code>dh_min</code> 40 m) vs the uncut <code>run()</code></td>
+<td>1.5e-2</td>
+<td>–</td>
+<td>7e-3</td>
+<td>–</td>
+</tr>
+</tbody>
+</table>
+<p>The cut itself dominates the error on V7; <code>eps_v</code> and <code>dh_min</code> change it only
+once the cut is at 5 × the band (time path: 9.1e-4 with <code>eps_v</code> 1e-3 and
+<code>dh_min</code> 20 m). The price of a longer cut is Stage 1 time (the core runs to
+1.4 × <code>freq_cut</code>: 2.2 × the time of 1.25 × on V7) and, with <code>stage2='freq'</code>,
+the number of frequencies in Stage 2.</p>
+<p><strong>Source inside the receiver domain</strong> (a cube around a point source, such as the
+1 km cube of 132 651 receivers every 20 m): use <code>dh_min</code> 1 m, <code>eps_v</code> 1e-4 and
+<code>freq_cut</code> = <code>f_err</code> = 20, which gave 5e-5 against the exact <code>run()</code> at 60
+receivers from 17 to 860 m; the coarse setting (10 Hz, 40 m, <code>eps_v</code> 1e-2)
+left 0.1 to 0.8 of the peak within 150 m of the source. Receivers within two
+cells of the source (35 m on the 20 m grid; 32 of 132 651) are an artefact and
+are left out of statistics. This rule is not in the code.</p>
+<h2 id="checks-of-run_inter">Checks of <code>run_inter</code><a class="headerlink" href="#checks-of-run_inter" title="Permanent link">&para;</a></h2>
+<ul>
+<li>Stage 1 ends with the line "cells miss <code>eps_v</code>" (rank 0), repeated as the
+  last line of <code>run_inter</code>; the counts <code>unresolved_cells</code> and
+  <code>unresolved_max_error</code> are in the map file attributes (<code>stat_*</code>) and in the
+  Stage 1 perf JSON.</li>
+<li>Stage 2 compares <code>dt</code>, <code>nfft</code>, <code>tb</code> and <code>tmax</code> with the database and raises
+  <code>ValueError</code> if <code>dt</code>, <code>nfft</code> or <code>tb</code> differ or <code>tmax</code> is longer than the
+  database's.</li>
+</ul>
+<h2 id="the-frequency-cut-in-the-band">The frequency cut in the band<a class="headerlink" href="#the-frequency-cut-in-the-band" title="Permanent link">&para;</a></h2>
+<p><code>freq_cut</code> saves most of Stage 1 (frequencies above 1.4 × <code>freq_cut</code> are not
+computed), but it is not exact inside the band. The core works on the damped
+contour (ω − iσ) and multiplies every trace by exp(σt) after the inverse FFT;
+that product spreads the content the cut removes into every band, as a
+transient at the <strong>start</strong> of each trace, in the samples before the first
+arrival. On one pair of the validation case V7 (10 Hz band, <code>sigma</code> 2,
+<code>nfft</code> 1024) it is 5.2e-3 of the peak before the arrival and 2e-4 after it;
+the motions of V7 differ from <code>run</code> without a cut by 1.7 % at most (0.8 %
+median), and from <code>run</code> with the same cut by 2.6e-4. A taper that starts lower
+(at the band edge) lowers that peak but moves the error into the top of the
+band and compares worse with SW4, so the cosine taper from <code>freq_cut</code> stays.</p>
+<p>The default is now 2.5 × <code>f_err</code>. The settings and their cost:</p>
+<table>
+<thead>
+<tr>
+<th>Setting</th>
+<th>Leak at the core (one V7 pair)</th>
+<th>V7 vs <code>run</code> without a cut (median / max)</th>
+<th>V1-V4 against SW4</th>
+<th>Stage 1 cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>freq_cut</code> = 1.25 × band (the former default)</td>
+<td>5.2e-3</td>
+<td>8.2e-3 / 1.7e-2</td>
+<td>peak ratio 0.982-0.995, lag up to 2 samples</td>
+<td>1</td>
+</tr>
+<tr>
+<td><code>freq_cut</code> = 2 × band</td>
+<td>1.7e-3</td>
+<td>3.0e-3 / 9.2e-3</td>
+<td>peak ratio 0.990-1.000, lag up to 1 sample</td>
+<td>about 1.6 × the frequencies</td>
+</tr>
+<tr>
+<td><code>freq_cut</code> = 2.5 × band</td>
+<td>1.3e-3</td>
+<td>2.8e-3 / 5.8e-3</td>
+<td>peak ratio 0.990-1.000, lag 0-1</td>
+<td>2 × the frequencies</td>
+</tr>
+<tr>
+<td><code>sigma</code> 1 and <code>nfft</code> × 2</td>
+<td>5e-4 to 1.2e-3</td>
+<td>not measured</td>
+<td>not measured</td>
+<td>2 ×</td>
+</tr>
+</tbody>
+</table>
+<p>The cost factors are the computed frequencies (1.4 × <code>freq_cut</code>); on the small
+V1-V4 cases the whole <code>run_inter</code> took 1.27× (2 ×) and 1.46× (2.5 ×) longer.
+The worst receiver correlation is not monotonic: in two LOH.1 cases with
+receivers near the source depth it dips at 2 × band (0.83-0.89, against
+0.91-0.97 at 1.25 ×) and is back at 2.5 × (0.92-0.97).</p>
 <h2 id="how-not-to-use-it">How not to use it<a class="headerlink" href="#how-not-to-use-it" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Near field with the default <code>dh_min</code>.</strong> A source in a slow shallow layer
   with receivers at a similar depth and less than ~1 km away needs nodes closer
   than <span class="arithmatex">\(0.1 / (f_\text{max} \Delta p)\)</span>, with <span class="arithmatex">\(\Delta p \approx 1/V_s - 1/V_p\)</span>
   of that layer (about 8 m at 20 Hz for <span class="arithmatex">\(V_s\)</span> = 0.75 km/s). Watch the warning.</li>
+<li><strong>A <code>freq_cut</code> below 2 × <code>f_err</code>.</strong> The default is 2.5 ×; 1.25 × was the old
+  behaviour and leaks about 1e-2 of the peak into the band.</li>
 <li><strong>A band above <code>freq_cut</code>.</strong> Content above <code>freq_cut</code> is tapered and above
-  1.4 × <code>freq_cut</code> it is zero. Do not use the output above the band of use.</li>
+  1.4 × <code>freq_cut</code> it is zero. Do not use the output above the band of use,
+  and expect a few 1e-3 of the peak inside it (see "The frequency cut in the
+  band").</li>
 <li><strong>A coarser <code>dh0</code>.</strong> Starting the bisection at 8 × <code>dh_min</code> lets cells with a
   large interior error pass (4.3 % instead of 0.9 % at 5–10 Hz in a 10 Hz
   band). Keep the default.</li>
@@ -2628,7 +3151,7 @@ largest part of the disk.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.indexes", "toc.follow", "content.code.copy", "content.code.annotate", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/mathjax.js"></script>
       

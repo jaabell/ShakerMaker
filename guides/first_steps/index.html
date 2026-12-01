@@ -13,7 +13,7 @@
         <link rel="canonical" href="https://jaabell.github.io/ShakerMaker/guides/first_steps/">
       
       
-        <link rel="prev" href="../installation/">
+        <link rel="prev" href="../development/">
       
       
         <link rel="next" href="../crust_model/">
@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -705,6 +705,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -768,6 +772,34 @@
     
   
     Installation & compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development on Linux
   
 
     
@@ -1262,6 +1294,34 @@
     
   
     Performance on a cluster
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation against SW4
   
 
     
@@ -2262,7 +2322,7 @@ be <strong>built for your platform and Python version</strong> before it imports
 procedure, Linux (<code>gfortran</code>) and Windows (Intel <code>ifx</code> + MSVC), with MPI, is
 in <a href="../installation/">Installation &amp; compilation</a>.</p>
 <p>Quick version once the toolchain is in place:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"setuptools&lt;60.0"</span><span class="w"> </span><span class="s2">"numpy&lt;2.0"</span><span class="w"> </span>wheel<span class="w"> </span>scipy<span class="w"> </span>h5py<span class="w"> </span>mpi4py<span class="w"> </span>matplotlib<span class="w">  </span><span class="c1"># numpy 1.x: build-from-source only</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements-dev.txt<span class="w">        </span><span class="c1"># the tested pins: numpy 2.2.6, meson, ninja, ...</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>pip<span class="w"> </span>install<span class="w"> </span>.<span class="w"> </span>--no-build-isolation
 </span><span id="__span-0-3"><a id="__codelineno-0-3" name="__codelineno-0-3" href="#__codelineno-0-3"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"import shakermaker; print('ok')"</span><span class="w">   </span><span class="c1"># Fortran core loaded</span>
 </span></code></pre></div>
@@ -2278,7 +2338,7 @@ in <a href="../installation/">Installation &amp; compilation</a>.</p>
 <tr>
 <td><code>numpy</code></td>
 <td>yes</td>
-<td>arrays (runs on 2.x; only the build-from-source needs 1.x)</td>
+<td>arrays; numpy &gt;= 2.0, the same version builds and runs the Fortran extensions</td>
 </tr>
 <tr>
 <td><code>scipy</code></td>
@@ -2449,7 +2509,7 @@ free surface is <code>z = 0</code>.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.indexes", "toc.follow", "content.code.copy", "content.code.annotate", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/mathjax.js"></script>
       

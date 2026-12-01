@@ -16,14 +16,14 @@
         <link rel="prev" href="../../background/gf_interpolation/">
       
       
-        <link rel="next" href="../first_steps/">
+        <link rel="next" href="../development/">
       
       
         
       
       
       <link rel="icon" href="../../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -705,6 +705,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -876,10 +880,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-build-the-ffsp-extension" class="md-nav__link">
+  <a href="#5-the-ffsp-extension" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Build the FFSP extension
+        5. The FFSP extension
       
     </span>
   </a>
@@ -902,6 +906,17 @@
     <span class="md-ellipsis">
       
         7. Run with MPI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-optional-gpu-backend-of-run_inter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Optional: GPU backend of run_inter
       
     </span>
   </a>
@@ -959,10 +974,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-the-ifortbat-shim" class="md-nav__link">
+  <a href="#3-python-packages" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. The ifort.bat shim
+        3. Python packages
       
     </span>
   </a>
@@ -1066,6 +1081,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development on Linux
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -1450,6 +1493,34 @@
     
   
     Performance on a cluster
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation against SW4
   
 
     
@@ -2422,10 +2493,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-build-the-ffsp-extension" class="md-nav__link">
+  <a href="#5-the-ffsp-extension" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Build the FFSP extension
+        5. The FFSP extension
       
     </span>
   </a>
@@ -2448,6 +2519,17 @@
     <span class="md-ellipsis">
       
         7. Run with MPI
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#8-optional-gpu-backend-of-run_inter" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        8. Optional: GPU backend of run_inter
       
     </span>
   </a>
@@ -2505,10 +2587,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#3-the-ifortbat-shim" class="md-nav__link">
+  <a href="#3-python-packages" class="md-nav__link">
     <span class="md-ellipsis">
       
-        3. The ifort.bat shim
+        3. Python packages
       
     </span>
   </a>
@@ -2666,19 +2748,69 @@ used by the FFSP build step.</p>
 <p>Isolating the install matters because of the next point, the build is
 <strong>version-sensitive</strong>.</p>
 <h3 id="3-python-dependencies">3. Python dependencies<a class="headerlink" href="#3-python-dependencies" title="Permanent link">&para;</a></h3>
-<p><code>setup.py</code> drives <code>f2py</code> through <code>numpy.distutils</code>, which NumPy removed in
-2.0 and Python removed from its standard library in 3.12. <strong>Both the build
-and the runtime currently need NumPy 1.x</strong> (an extension compiled against
-NumPy 1.x fails to import under NumPy 2.x: <code>ImportError: numpy.core.multiarray
-failed to import</code>), together with <code>setuptools&lt;60</code>, under Python 3.8–3.11.
-<code>shakermaker.sl_extensions</code> also imports <code>pandas</code> unconditionally, so it's
-needed even for a minimal install:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pip<span class="w"> </span>install<span class="w"> </span><span class="s2">"setuptools&lt;60.0"</span><span class="w"> </span><span class="s2">"numpy&lt;2.0"</span><span class="w"> </span>wheel<span class="w"> </span>scipy<span class="w"> </span>h5py<span class="w"> </span>mpi4py<span class="w"> </span>matplotlib<span class="w"> </span>pandas
+<p>The tested stack is pinned in <code>requirements-dev.txt</code> at the repository root,
+the same file on Linux, Windows and a cluster:</p>
+<table>
+<thead>
+<tr>
+<th>Package</th>
+<th>Version</th>
+<th>Why this one</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Python</td>
+<td>3.10 to 3.12</td>
+<td>3.10 on every machine of the project; 3.12 is tested too</td>
+</tr>
+<tr>
+<td>numpy</td>
+<td>2.2.6</td>
+<td>the last numpy with Python 3.10 wheels; builds <strong>and</strong> runs the extensions</td>
+</tr>
+<tr>
+<td>scipy</td>
+<td>1.15.3</td>
+<td>the last scipy with Python 3.10 wheels</td>
+</tr>
+<tr>
+<td>h5py, numba, mpi4py</td>
+<td>3.16.0, 0.67.0, 4.1.2</td>
+<td>tested with numpy 2.2.6</td>
+</tr>
+<tr>
+<td>meson, ninja</td>
+<td>1.12.1, 1.13.2</td>
+<td>f2py's meson backend builds both Fortran extensions</td>
+</tr>
+<tr>
+<td>setuptools</td>
+<td>80.9.0</td>
+<td>drives <code>setup.py</code>; any version &gt;= 64 works</td>
+</tr>
+</tbody>
+</table>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>pip<span class="w"> </span>install<span class="w"> </span>-r<span class="w"> </span>requirements-dev.txt
 </span></code></pre></div>
-<p><code>setuptools&lt;60</code> keeps the classic <code>setup.py</code>/<code>numpy.distutils</code> path working
-(later setuptools shadows the stdlib <code>distutils</code> and breaks it). No prebuilt
-<code>.so</code>/<code>.pyd</code> files ship in the repository — they're build artifacts and are
-gitignored.</p>
+<p><code>setup.py</code> declares <code>numpy&gt;=2.0</code>, <code>scipy</code>, <code>h5py</code> and <code>numba</code> as requirements and
+<code>mpi4py</code> (<code>mpi</code>), <code>psutil</code> (<code>perf</code>), <code>hdf5plugin</code> (<code>compression</code>) and <code>matplotlib</code> +
+<code>pandas</code> (<code>plot</code>) as extras. <code>shakermaker.sl_extensions</code> imports <code>pandas</code>
+unconditionally, so it is needed even for a minimal install.</p>
+<div class="admonition note">
+<p class="admonition-title">Why numpy 2, and not 1.x any more</p>
+<p>Earlier versions of this guide asked for NumPy 1.x because <code>setup.py</code> used
+<code>numpy.distutils</code>, which is gone on Python &gt;= 3.12. Both extensions are now
+built with f2py's meson backend, which works on every Python from 3.10 on,
+and the whole project (tests, the CuPy GPU backend) runs on numpy 2. An
+extension must be built against the numpy major version that runs it: a
+<code>core</code> built against numpy 1.x under numpy 2.x stops at import with
+<code>ImportError: shakermaker.core was built with numpy 1.26.4, the running numpy
+is 2.2.6; rebuild it in this environment ...</code>.</p>
+</div>
+<p>Optional: <code>psutil</code> (in the pins) lets Stage 2 size its write blocks and its
+in-memory cache of Green's functions from the RAM actually available; without it
+ShakerMaker assumes 2 GB and works the same, only with smaller buffers.</p>
 <div class="admonition info">
 <p class="admonition-title">Optional: compressed Green's-function databases (<code>run_inter</code>)</p>
 <p><code>ShakerMaker.run_inter(scheme='tensor')</code>'s default (<code>store='zfp20'</code>) and
@@ -2693,30 +2825,35 @@ entirely. <code>run()</code> and <code>run_nearest()</code> never need it.</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="nb">cd</span><span class="w"> </span>/path/to/ShakerMaker
 </span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>pip<span class="w"> </span>install<span class="w"> </span>.<span class="w"> </span>--no-build-isolation
 </span></code></pre></div>
-<p><code>--no-build-isolation</code> tells pip to use the NumPy/setuptools you just pinned for
-the compile, instead of fetching fresh (newer) build deps into a throwaway
-environment, which would re-introduce the <code>numpy.distutils</code> problem at build time.</p>
-<p>For development you usually want the compiled extension <strong>in the source tree</strong>
+<p><code>--no-build-isolation</code> compiles against the numpy you just installed, so the
+extensions match the numpy that runs them (without it pip builds against the
+newest numpy it can fetch, which still works for numpy 2.x but is not the
+tested combination).</p>
+<p>For development you usually want the compiled extensions <strong>in the source tree</strong>
 so you can edit Python and re-import without reinstalling:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>python<span class="w"> </span>setup.py<span class="w"> </span>build_ext<span class="w"> </span>--inplace
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>python<span class="w"> </span>setup.py<span class="w"> </span>build_ext<span class="w"> </span>--inplace<span class="w">        </span><span class="c1"># or: pip install -e . --no-build-isolation</span>
 </span></code></pre></div>
-<p>That drops <code>core.*.so</code> next to the sources. It does <strong>not</strong> build
-<code>ffsp/ffsp_core.*</code>; see the next step.</p>
-<h3 id="5-build-the-ffsp-extension">5. Build the FFSP extension<a class="headerlink" href="#5-build-the-ffsp-extension" title="Permanent link">&para;</a></h3>
-<p>FFSP is compiled by a <code>cmdclass</code> hook on setuptools' <code>install</code> command, which
-only runs for a literal <code>python setup.py install</code> — <code>pip install</code> builds a
-wheel and never calls it, so neither of the commands above produces
-<code>ffsp_core</code>. Either run the legacy installer directly:</p>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>python<span class="w"> </span>setup.py<span class="w"> </span>install
+<p>Both commands build the two extensions, <code>shakermaker/core.*.so</code> and
+<code>shakermaker/ffsp/ffsp_core.*.so</code>, the same way (f2py, meson backend, <code>-O3</code>,
+OpenMP for the FK core). Before compiling, <code>setup.py</code> checks the toolchain and
+stops with one line naming what is missing:</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a>setup.py: numpy 1.26.4 found, the build needs numpy &gt;= 2.0 (f2py meson backend); run: pip install -r requirements-dev.txt
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>setup.py: 'meson' not found on PATH (needed to build the Fortran extensions); see docs/web/guides/installation.md
 </span></code></pre></div>
-<p>or, for an in-place/development build, invoke the same <code>f2py</code> command setup.py
-uses, from <code>shakermaker/ffsp/</code>:</p>
+<p>A failed build never removes the modules of a previous successful one.</p>
+<h3 id="5-the-ffsp-extension">5. The FFSP extension<a class="headerlink" href="#5-the-ffsp-extension" title="Permanent link">&para;</a></h3>
+<p><code>ffsp_core</code> is built by the same commands as <code>core</code> (it is no longer a separate
+step). To rebuild it alone, from <code>shakermaker/ffsp/</code>:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="nb">cd</span><span class="w"> </span>shakermaker/ffsp
 </span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>python<span class="w"> </span>-m<span class="w"> </span>numpy.f2py<span class="w"> </span>-c<span class="w"> </span>ffsp.pyf<span class="w"> </span><span class="se">\</span>
 </span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a><span class="w">    </span>ffsp_wrapper.f90<span class="w"> </span>ffsp_comm.f90<span class="w"> </span>spfield_n.f90<span class="w"> </span>dcf_subs_1.f90<span class="w"> </span>slip_rate.f90<span class="w"> </span>ffsp_tool.f<span class="w"> </span><span class="se">\</span>
-</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span>--f90flags<span class="o">=</span><span class="s2">"-O3 -fPIC"</span><span class="w"> </span>--f77flags<span class="o">=</span><span class="s2">"-O3 -std=legacy -fPIC"</span><span class="w"> </span>-m<span class="w"> </span>ffsp_core
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="w">    </span>--backend<span class="w"> </span>meson<span class="w"> </span>--f77flags<span class="o">=</span><span class="s2">"-std=legacy"</span><span class="w"> </span>--f90flags<span class="o">=</span><span class="s2">"-std=legacy"</span><span class="w"> </span>-m<span class="w"> </span>ffsp_core
 </span></code></pre></div>
-<p>You only need this if you use <code>FFSPSource</code>; the rest of ShakerMaker (FK
+<p>With a Python from mise or uv (python-build-standalone), whose <code>python.pc</code>
+has a wrong prefix, prefix the command with
+<code>CPATH=$(python -c "import sysconfig; print(sysconfig.get_paths()['include'])")</code>
+(<code>setup.py</code> does this by itself).</p>
+<p>You only need it if you use <code>FFSPSource</code>; the rest of ShakerMaker (FK
 engine, DRM, SW4 export) does not depend on it.</p>
 <h3 id="6-verify">6. Verify<a class="headerlink" href="#6-verify" title="Permanent link">&para;</a></h3>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>python<span class="w"> </span>-c<span class="w"> </span><span class="s2">"import shakermaker; print('ShakerMaker OK')"</span>
@@ -2728,6 +2865,16 @@ engine, DRM, SW4 export) does not depend on it.</p>
 </span></code></pre></div>
 <p>One MPI rank per CPU core (the FK kernel is single-threaded within a rank, see
 <a href="../running/#the-op-pipeline-run_nearest">the pipeline</a>).</p>
+<h3 id="8-optional-gpu-backend-of-run_inter">8. Optional: GPU backend of <code>run_inter</code><a class="headerlink" href="#8-optional-gpu-backend-of-run_inter" title="Permanent link">&para;</a></h3>
+<p>The frequency-domain Stage 2 of <code>run_inter</code> can run on an NVIDIA GPU through
+<a href="https://cupy.dev">CuPy</a> (<code>run_inter(..., stage2='freq', backend='gpu')</code>, see
+<a href="../run_inter/#stage-2-in-the-frequency-domain">the run_inter guide</a>). Nothing
+else needs it: without CuPy the CPU path runs as before. The CuPy wheel must
+match the CUDA version of the driver on the machine (<code>nvidia-smi</code> prints it):
+<code>pip install cupy-cuda12x</code> for a CUDA 12 driver, <code>pip install cupy-cuda13x</code> for
+CUDA 13 (<code>pip install ".[gpu]"</code> installs the CUDA 12 wheel). CuPy also needs
+the cuFFT library of the same CUDA version (<code>pip install nvidia-cufft</code> for CUDA
+13, <code>nvidia-cufft-cu12</code> for CUDA 12) when no CUDA toolkit is installed.</p>
 <hr />
 <h2 id="windows-intel-oneapi-msvc">Windows (Intel oneAPI + MSVC)<a class="headerlink" href="#windows-intel-oneapi-msvc" title="Permanent link">&para;</a></h2>
 <p>Windows is harder because there is no free, drop-in Fortran compiler that
@@ -2743,8 +2890,9 @@ internal build log; the order matters.</p>
   space-free path and build from there.</li>
 <li><strong>Use CMD, not PowerShell, for build steps.</strong> PowerShell quoting breaks
   the compiler invocations.</li>
-<li><strong>Use NumPy 1.x, to build and to run</strong> (same <code>numpy.distutils</code> reason as
-  Linux — an extension built against NumPy 1.x fails to import under 2.x).</li>
+<li><strong>Use the pinned NumPy 2.2.6 to build and to run</strong> (<code>requirements-dev.txt</code>;
+  the scripts' <code>PYTHON_DEPS</code> has the same pins). The build is f2py's meson
+  backend with <code>ifx</code> and <code>cl.exe</code>, as on Linux.</li>
 <li><strong>Don't install MSYS2/gfortran</strong> alongside Intel, it contaminates PATH.</li>
 </ul>
 </div>
@@ -2776,12 +2924,12 @@ internal build log; the order matters.</p>
 <tr>
 <td>Python</td>
 <td>3.10.x</td>
-<td>matches the <code>.pyd</code> suffix; build needs 3.8–3.11</td>
+<td>matches the <code>.pyd</code> suffix</td>
 </tr>
 <tr>
-<td>NumPy</td>
-<td>1.26.4</td>
-<td>1.x to compile <strong>and</strong> to run (2.x breaks the compiled extension)</td>
+<td>NumPy, meson, ninja</td>
+<td>2.2.6, 1.12.1, 1.13.2</td>
+<td>the pins of <code>requirements-dev.txt</code>; numpy builds <strong>and</strong> runs the extensions</td>
 </tr>
 </tbody>
 </table>
@@ -2800,20 +2948,21 @@ internal build log; the order matters.</p>
 <p>Never re-run <code>VsDevCmd.bat</code>/<code>setvars.bat</code> twice in the same window, PATH
 overflows and CMD dies with <em>"The input line is too long"</em>. Open a fresh
 window instead.</p>
-<h3 id="3-the-ifortbat-shim">3. The <code>ifort.bat</code> shim<a class="headerlink" href="#3-the-ifortbat-shim" title="Permanent link">&para;</a></h3>
-<p><code>f2py</code> searches for <code>ifort.exe</code>, but oneAPI 2025 ships only <code>ifx.exe</code>. Create a
-one-line wrapper (<strong>Administrator CMD</strong>):</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>echo @ifx %* &gt; "C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin\ifort.bat"
+<h3 id="3-python-packages">3. Python packages<a class="headerlink" href="#3-python-packages" title="Permanent link">&para;</a></h3>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-11-1"><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a>pip install -r requirements-dev.txt
 </span></code></pre></div>
+<p>(The old <code>ifort.bat</code> shim is not needed any more: <code>setup.py</code> calls <code>ifx</code>
+directly through meson, <code>FC=ifx</code>.)</p>
 <h3 id="4-build">4. Build<a class="headerlink" href="#4-build" title="Permanent link">&para;</a></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-12-1"><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a>set LIB=%LIB%;C:\Program Files (x86)\Intel\oneAPI\compiler\latest\lib
 </span><span id="__span-12-2"><a id="__codelineno-12-2" name="__codelineno-12-2" href="#__codelineno-12-2"></a>cd C:\shakermaker_compiler\ShakerMaker
-</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>python setup.py install
+</span><span id="__span-12-3"><a id="__codelineno-12-3" name="__codelineno-12-3" href="#__codelineno-12-3"></a>python -m pip install . --no-build-isolation
 </span></code></pre></div>
 <p>The manual <code>LIB</code> line prevents <code>LNK1104: cannot open file 'ifconsol.lib'</code>,
 which appears when <code>setvars.bat</code> doesn't export the Intel library path. The
-build compiles <code>ffsp_core.*.pyd</code>, then <code>core.*.pyd</code>, then installs the Python
-files.</p>
+build compiles <code>core.*.pyd</code> and <code>ffsp_core.*.pyd</code> with f2py's meson backend
+(<code>ifx</code> for Fortran, <code>cl.exe</code> for C), then installs the Python files; use
+<code>python setup.py build_ext --inplace</code> for an in-place build.</p>
 <h3 id="5-make-the-intel-dlls-findable-at-startup-sitecustomizepy">5. Make the Intel DLLs findable at startup (<code>sitecustomize.py</code>)<a class="headerlink" href="#5-make-the-intel-dlls-findable-at-startup-sitecustomizepy" title="Permanent link">&para;</a></h3>
 <p>The compiled <code>core.pyd</code> links Intel oneAPI DLLs (<code>libiomp5md.dll</code>, …). If
 Python starts without oneAPI initialised (e.g. from Jupyter), the import fails
@@ -2830,8 +2979,16 @@ break the parser):</p>
 </span></code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">Recreate it after every reinstall</p>
-<p><code>python setup.py install</code> / <code>pip uninstall</code> deletes <code>sitecustomize.py</code>.
+<p><code>pip uninstall</code> deletes <code>sitecustomize.py</code>.
 Re-run the snippet above each time you rebuild.</p>
+</div>
+<div class="admonition warning">
+<p class="admonition-title">Known limit (2.2.0): keep oneAPI on PATH</p>
+<p><code>import shakermaker</code> adds <code>%ONEAPI_ROOT%\compiler\latest\bin</code> to the DLL search path, but in a
+bare environment (no <code>setvars.bat</code>, the folder not on <code>PATH</code>) <code>import shakermaker.core</code> still
+fails now and then with <em>"DLL load failed"</em>, with <code>sitecustomize.py</code> or without it. Until
+this is understood, keep the oneAPI compiler <code>bin</code> folder on <code>PATH</code> or run <code>setvars.bat</code>
+first.</p>
 </div>
 <h3 id="6-mpi-needs-lockingfalse">6. MPI needs <code>locking=False</code><a class="headerlink" href="#6-mpi-needs-lockingfalse" title="Permanent link">&para;</a></h3>
 <p>On Windows, several MPI ranks opening the same HDF5 database deadlock on file
@@ -2855,6 +3012,9 @@ from starting under MPI.</p>
 <p><code>chcp 65001</code> switches CMD to UTF-8 so ShakerMaker's banner renders. Always
 <code>cd</code> into the model directory first, relative paths resolve from the working
 directory.</p>
+<p>From <strong>Git Bash</strong> (for example <code>tools/dev/accept.sh</code>), Intel MPI's <code>mpiexec</code>
+also needs <code>I_MPI_ROOT</code>, which <code>setvars.bat</code> sets: start Git Bash from a CMD
+where <code>setvars.bat</code> ran, or <code>export I_MPI_ROOT="/c/Program Files (x86)/Intel/oneAPI/mpi/latest"</code>.</p>
 <hr />
 <h2 id="troubleshooting-windows">Troubleshooting (Windows)<a class="headerlink" href="#troubleshooting-windows" title="Permanent link">&para;</a></h2>
 <table>
@@ -2872,9 +3032,19 @@ directory.</p>
 <td>(re)create <code>sitecustomize.py</code></td>
 </tr>
 <tr>
-<td><code>CompilerNotFound: intelvem</code></td>
-<td><code>ifort.bat</code> shim missing</td>
-<td>create it, check <code>where ifort</code></td>
+<td><code>setup.py: 'ifx' not found on PATH</code></td>
+<td>oneAPI not initialised</td>
+<td>run <code>setvars.bat</code> in this CMD (step 2)</td>
+</tr>
+<tr>
+<td><code>setup.py: 'meson' not found on PATH</code></td>
+<td>pins not installed</td>
+<td><code>pip install -r requirements-dev.txt</code></td>
+</tr>
+<tr>
+<td><code>ImportError: shakermaker.core was built with numpy X, the running numpy is Y</code></td>
+<td><code>.pyd</code> from another venv</td>
+<td>rebuild in this venv (step 4)</td>
 </tr>
 <tr>
 <td><code>LNK1104: cannot open 'ifconsol.lib'</code></td>
@@ -2929,7 +3099,7 @@ directory.</p>
 <p>For large production runs, <strong>build natively on Linux</strong>, it is simpler and the
 MPI scaling is cleaner. Windows is convenient for desktop exploration.</p>
 <h2 id="next">Next<a class="headerlink" href="#next" title="Permanent link">&para;</a></h2>
-<p><a href="../first_steps/">Getting started</a> · <a href="../running/">Running a simulation</a></p>
+<p><a href="../first_steps/">Getting started</a> · <a href="../running/">Running a simulation</a> · <a href="../development/">Development on Linux</a></p>
 
 
 
@@ -2988,7 +3158,7 @@ MPI scaling is cleaner. Windows is convenient for desktop exploration.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.indexes", "toc.follow", "content.code.copy", "content.code.annotate", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/mathjax.js"></script>
       

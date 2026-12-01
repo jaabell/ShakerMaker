@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -705,6 +705,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -768,6 +772,34 @@
     
   
     Installation & compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development on Linux
   
 
     
@@ -1301,6 +1333,34 @@
     
   
     Performance on a cluster
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation against SW4
   
 
     
@@ -2471,12 +2531,12 @@ transformation matrix.</p>
 <tr>
 <td>When data is written</td>
 <td>all at once in <code>close()</code></td>
-<td>each station, immediately</td>
+<td>in blocks of stations as they arrive</td>
 </tr>
 <tr>
 <td>Memory</td>
 <td>holds every response until the end</td>
-<td><strong>O(1)</strong> — one station at a time</td>
+<td><strong>bounded</strong> — one block (min(256 MB, 5 % of the free RAM))</td>
 </tr>
 <tr>
 <td>Time grid</td>
@@ -2486,7 +2546,7 @@ transformation matrix.</p>
 <tr>
 <td>Crash safety</td>
 <td>lose everything if it dies</td>
-<td>file flushed after every station</td>
+<td>file flushed after every block</td>
 </tr>
 <tr>
 <td>Use it for</td>
@@ -2500,8 +2560,20 @@ transformation matrix.</p>
 </span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>          <span class="n">writer</span><span class="o">=</span><span class="n">writer</span><span class="p">,</span> <span class="n">writer_mode</span><span class="o">=</span><span class="s2">"progressive"</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Progressive mode pre-allocates the datasets to <code>nt = len(arange(tmin, tmax, dt))</code>
-samples, interpolates each station onto that grid, and flushes — which is why it
-needs the time window in <code>initialize()</code>.</p>
+samples, interpolates each station onto that grid (a station already on it is
+copied), and writes and flushes once per block of stations — which is why it
+needs the time window in <code>initialize()</code>. The QA station of the DRM writer is
+written as soon as it arrives.</p>
+<p><strong>Chunks.</strong> In progressive mode the signal datasets are chunked in whole
+stations of about 64 KB (<code>3·k</code> rows, <code>k = 64 KB / (3·nt·8 B)</code>), instead of one
+station per chunk. Readers see the same rows and values; writing many
+receivers is several times faster and reading one station costs the same.</p>
+<p><strong><code>n_written</code>.</strong> <code>/Data.attrs['n_written']</code> (<code>/DRM_Data.attrs['n_written']</code> for
+the DRM writer, boundary stations only) is the number of stations written so
+far, updated at every block. It is a count, not a row position: if a run
+dies, the rows past it are unwritten zeros only when the stations arrived in
+index order, which the batched MPI Stage 2 does not guarantee (it writes
+blocks as they arrive). A complete file has <code>n_written == nstations</code>.</p>
 <h3 id="writing-a-custom-format">Writing a custom format<a class="headerlink" href="#writing-a-custom-format" title="Permanent link">&para;</a></h3>
 <p>Every writer subclasses <code>StationListWriter</code>, so a new format only has to
 implement this contract:</p>
@@ -2624,7 +2696,7 @@ Full details in the <a href="../sw4_export/">SW4 export guide</a>.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.indexes", "toc.follow", "content.code.copy", "content.code.annotate", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/mathjax.js"></script>
       

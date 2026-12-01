@@ -16,14 +16,14 @@
         <link rel="prev" href="../plotting/">
       
       
-        <link rel="next" href="../../exercises/">
+        <link rel="next" href="../validation/">
       
       
         
       
       
       <link rel="icon" href="../../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -705,6 +705,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -768,6 +772,34 @@
     
   
     Installation & compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development on Linux
   
 
     
@@ -1274,6 +1306,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#bessel-table-and-buffers-sized-to-the-computed-band" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bessel table and buffers sized to the computed band
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sum-over-wavenumber-as-a-matrix-product" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sum over wavenumber as a matrix product
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#compact-greens-function-database" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1311,6 +1365,17 @@
   
     <nav class="md-nav" aria-label="5. Stage 2">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#many-receivers-batched-stage-2-and-block-writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Many receivers: batched Stage 2 and block writes
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#grouped-stage-2-sm_s2_group1" class="md-nav__link">
@@ -1359,13 +1424,41 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="8. run_inter: interpolated Green&#39;s functions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stage-2-in-the-frequency-domain-stage2freq" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stage 2 in the frequency domain (stage2='freq')
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
-  <a href="#9-open-items" class="md-nav__link">
+  <a href="#9-how-shakermaker-chooses-its-resources" class="md-nav__link">
     <span class="md-ellipsis">
       
-        9. Open items
+        9. How ShakerMaker chooses its resources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-open-items" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Open items
       
     </span>
   </a>
@@ -1376,6 +1469,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation against SW4
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2346,6 +2467,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#bessel-table-and-buffers-sized-to-the-computed-band" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Bessel table and buffers sized to the computed band
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#sum-over-wavenumber-as-a-matrix-product" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sum over wavenumber as a matrix product
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#compact-greens-function-database" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2383,6 +2526,17 @@
   
     <nav class="md-nav" aria-label="5. Stage 2">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#many-receivers-batched-stage-2-and-block-writes" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Many receivers: batched Stage 2 and block writes
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#grouped-stage-2-sm_s2_group1" class="md-nav__link">
@@ -2431,13 +2585,41 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="8. run_inter: interpolated Green&#39;s functions">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#stage-2-in-the-frequency-domain-stage2freq" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Stage 2 in the frequency domain (stage2='freq')
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
-  <a href="#9-open-items" class="md-nav__link">
+  <a href="#9-how-shakermaker-chooses-its-resources" class="md-nav__link">
     <span class="md-ellipsis">
       
-        9. Open items
+        9. How ShakerMaker chooses its resources
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#10-open-items" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        10. Open items
       
     </span>
   </a>
@@ -2516,8 +2698,8 @@ tolerances, so a hash table over those cells gives the candidates, tested
 with the same coverage rule, distance and tie rule (lowest slot index). The
 geometry is computed one block of stations at a time with the same NumPy
 expressions, and the representative of a slot is the pair that opened it,
-so the final sorts are gone. The map is the same, dataset by dataset.
-<code>SM_S0_LEGACY=1</code> runs the previous path.</p>
+so the final sorts are gone. The map is the same, dataset by dataset, as the
+previous path (pairs x slots), now removed.</p>
 <p>DRM boxes of 8179 receivers with a 32768-subfault fault (2.7e8 pairs,
 tolerances 40 / 5 / 200 m):</p>
 <table>
@@ -2868,6 +3050,175 @@ stations near the source benefit most.</p>
 <p>The wavenumber sums in <code>subfk</code> live on the heap (an automatic array of
 <code>nx*9*2*nfft</code> complex values would overflow the default stack); the core
 must be rebuilt.</p>
+<h3 id="bessel-table-and-buffers-sized-to-the-computed-band">Bessel table and buffers sized to the computed band<a class="headerlink" href="#bessel-table-and-buffers-sized-to-the-computed-band" title="Permanent link">&para;</a></h3>
+<p>The wavenumbers are <code>dk/2 + (i-1)*dk</code> for every frequency, but <code>subfk</code>
+evaluated <code>J0</code>, <code>J1</code> and <code>J2</code> at <code>k*x</code> inside the frequency loop: the same
+values once per frequency (449 times at <code>nfft</code> 4096, <code>dt</code> 0.0025 and
+<code>freq_cut</code> 31.25 Hz). They are now computed once per (wavenumber, distance)
+into a table before the loop, and every term uses the stored values in the
+same operations and order, so the Green's functions are bit-identical. The
+wavenumber sums are allocated over the computed frequencies (up to
+1.4·<code>freq_cut</code>) instead of <code>2*nfft</code>, and <code>core.subgreen</code> takes an optional
+<code>ntout</code>: only the leading <code>ntout</code> samples of <code>tdata</code> are returned.</p>
+<p>One core call, <code>nfft</code> 4096, <code>dt</code> 0.0025, <code>freq_cut</code> 31.25 Hz, one thread:</p>
+<table>
+<thead>
+<tr>
+<th>Distances per call</th>
+<th>Before</th>
+<th>After</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>1.4-1.9 s</td>
+<td>1.17 s</td>
+</tr>
+<tr>
+<td>16</td>
+<td>2.1 s</td>
+<td>1.36 s</td>
+</tr>
+<tr>
+<td>64</td>
+<td>5.1 s</td>
+<td>1.98 s</td>
+</tr>
+<tr>
+<td>256</td>
+<td>16.3 s</td>
+<td><strong>4.57 s</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The cost per extra distance falls from about 58 ms to 13 ms; the fixed cost
+of a call (the wavenumber kernel, about 1.2 s here) does not change. With
+<code>nfft</code> 32768 and 64 distances the memory a call adds falls from 214 MB to
+162 MB, and to 47 MB when only the 13 200 samples a 30 s record uses are
+returned.</p>
+<p><code>run_inter</code> (tensor scheme) asks the core for the samples it keeps and, by
+default, puts as many distances in one call as fit in half the available
+memory of each rank (<code>calls_max=None</code>; it was 64), so each source-depth level
+pays the fixed cost once. On a DRM box of 331 nodes with 16 sources, 12.5 Hz
+band, 20 levels of about 38 candidate distances, Stages 0+1 on one process
+and one thread:</p>
+<table>
+<thead>
+<tr>
+<th></th>
+<th><code>calls_max</code> 8 (100 calls)</th>
+<th>64 (20 calls)</th>
+<th>one call per level</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Before</td>
+<td>84.0 s</td>
+<td>35.2 s</td>
+<td>35.2 s</td>
+</tr>
+<tr>
+<td>After</td>
+<td>67.3 s</td>
+<td>18.3 s</td>
+<td><strong>18.2 s</strong></td>
+</tr>
+</tbody>
+</table>
+<p>The database is bit-identical in every case. <code>compute_gf</code> (<code>run_nearest</code>)
+gets the Bessel table too; its <code>SM_GF_BATCH_MB</code> estimate still assumes
+<code>2*nfft</code> sums and is now conservative.</p>
+<h3 id="sum-over-wavenumber-as-a-matrix-product">Sum over wavenumber as a matrix product<a class="headerlink" href="#sum-over-wavenumber-as-a-matrix-product" title="Permanent link">&para;</a></h3>
+<p>With the Bessel factors in a table, the sum over wavenumber of every frequency
+is a product of the kernel coefficients (frequency x wavenumber) with the Bessel
+factors (wavenumber x distance). <code>subfk</code> now computes it per chunk of
+<code>mchunk</code> frequencies. The product is a
+plain loop that adds the wavenumbers in increasing order for every element, so
+one distance gives the same result whether it is computed alone or with others,
+and for any number of threads. Stage 1 batching and the distance candidates of
+<code>run_inter</code> rely on that. BLAS <code>sgemm</code> and the <code>matmul</code> intrinsic do not keep
+it, and MKL was only a few percent faster.</p>
+<p>One core call, <code>nfft</code> 32 768, <code>dt</code> 0.0025, <code>freq_cut</code> 31.25 Hz, 465 distances,
+one thread (CPU time): <strong>98-102 s before, 33-34 s after (2.9-3.1x)</strong>. At
+<code>nfft</code> 4096 the same call goes from about 20 s to 5 s. What remains is mostly
+the wavenumber kernel itself (about 19.5 s of the 33 s).</p>
+<p><strong>The results are not bit-identical to the previous core.</strong> The float32 sum
+runs in another order:</p>
+<table>
+<thead>
+<tr>
+<th>Comparison with the previous core</th>
+<th>Difference</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>one call (<code>tdata</code>), worst trace</td>
+<td>0.8-1.6e-6 of its peak</td>
+</tr>
+<tr>
+<td><code>run_inter</code> motions from a database stored in float32 (DRM box, 331 nodes, 12.5 Hz band)</td>
+<td>velocity 1.0e-6, acceleration 8e-7, displacement 4e-6 of each trace's peak</td>
+</tr>
+<tr>
+<td>the same with <code>store='zfp20'</code> (the default)</td>
+<td>about 1e-5 of the peak: the 20-bit compression re-rounds differently (its own error is 1e-4)</td>
+</tr>
+<tr>
+<td>motions of a small DRM box (137 nodes, 10 Hz, float32 database)</td>
+<td>2-5e-7</td>
+</tr>
+</tbody>
+</table>
+<p>Databases made after this change therefore differ by up to about 1e-5 of the
+peak from databases made before it. <strong>A campaign must not mix the two</strong>: build
+every database of a campaign with the same core, or rebuild them all.</p>
+<p><strong>Memory of one core call</strong> (<code>nx</code> distances, <code>nk</code> wavenumbers of the Bessel
+table, <code>T</code> OpenMP threads), what <code>run_inter_tensor.core_memory</code> budgets for
+<code>calls_max</code> and the resource plan:</p>
+<table>
+<thead>
+<tr>
+<th>Part</th>
+<th>Bytes</th>
+<th>Held by</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>spectra over the computed band</td>
+<td><code>nx x 9 x jtop x 8</code></td>
+<td>the call</td>
+</tr>
+<tr>
+<td>returned traces and their float32 copy in Python</td>
+<td><code>2 x nx x 9 x ntout x 4</code></td>
+<td>the call</td>
+</tr>
+<tr>
+<td>Bessel table (J0, J1, J2, J1/z, 2 J2/z)</td>
+<td><code>nx x nk x 5 x 4</code></td>
+<td>the call</td>
+</tr>
+<tr>
+<td>the three combined traces</td>
+<td><code>3 x 2 nfft x 4</code></td>
+<td>the call</td>
+</tr>
+<tr>
+<td>chunk matrices: 22 coefficient rows per frequency x <code>nk</code>, 22 result rows x <code>nx</code></td>
+<td><code>88 x mchunk x (nk + nx)</code>, at most 16 MB (<code>mchunk</code> 1 when one frequency already exceeds it)</td>
+<td><strong>every</strong> OpenMP thread</td>
+</tr>
+</tbody>
+</table>
+<p><code>mchunk</code> is chosen so that the last row stays within 16 MB; it does not change
+the result (every element adds its wavenumbers in the same order) and, between
+4 and 64 MB per thread, the time of a 400-distance call at <code>nfft</code> 4096 changes
+less than its run-to-run spread. The 16 MB per thread are the part that grows
+with the thread count: 32 threads hold 512 MB of chunk matrices whatever <code>nx</code>.</p>
 <h3 id="compact-greens-function-database">Compact Green's function database<a class="headerlink" href="#compact-greens-function-database" title="Permanent link">&para;</a></h3>
 <p>The core returns <code>tdata</code> in float32 and, with <code>smth = 1</code>, only the first
 <code>smth*nfft</code> of its <code>2*nfft</code> samples are non-zero. <code>SM_GF_F32=1</code> stores
@@ -3014,6 +3365,89 @@ km depth, Mw 7.1, 32 768 subfaults, three stations above the rupture (Rrup
 4.0-6.7 km, Rjb &lt; 0.1 km), <code>nfft</code> 32768, <code>dk</code> 0.044, <code>tmax</code> 54.2, 28 932
 Green's functions.</p>
 <p>The crust cache alone is bit-identical and saves ~10 %.</p>
+<h3 id="many-receivers-batched-stage-2-and-block-writes">Many receivers: batched Stage 2 and block writes<a class="headerlink" href="#many-receivers-batched-stage-2-and-block-writes" title="Permanent link">&para;</a></h3>
+<p>With many receivers and few sources the useful work per receiver is small and
+Stage 2 was bound by writing. On a cube of 132 651 receivers every 20 m
+(LOH.1, one point source, 250 samples of 0.01 s, 4 743 Green's functions)
+with 10 ranks, the computation (FK core, STF convolution, database reads)
+added up to about 15 s, but the stage took 339.5 s: rank 0 spent 312 s in
+<code>write_station</code> and the other ranks 321 s waiting to send. Four causes:</p>
+<ul>
+<li>the progressive writer made 11 h5py writes and one file flush per station
+  and built three <code>interp1d</code> objects per station;</li>
+<li>each station sat in its own <code>(3, nt)</code> chunk, so the chunk index grew with
+  the receivers;</li>
+<li>the per-station loop sends in lockstep: the <code>Send</code> of station <code>i</code> waits
+  until rank 0, which also computes its own share, reaches <code>i</code>;</li>
+<li>every receiver read and decompressed its slot again (132 651 reads for
+  4 743 slots).</li>
+</ul>
+<p>What changed, without new settings (sizes come from the available RAM, the
+number of ranks and the record length):</p>
+<ul>
+<li><strong>block writes</strong>: both progressive writers (<code>HDF5StationListWriter</code>,
+  <code>DRMHDF5StationListWriter</code>) buffer stations and write one slice per dataset
+  and one flush per block of min(256 MB, 5 % of the available RAM). They
+  interpolate with <code>np.interp</code> (same end clamping as before) and copy a
+  station that is already on the output grid. <code>/Data.attrs['n_written']</code>
+  (<code>/DRM_Data</code> for DRM) counts the stations written;</li>
+<li><strong>chunks of whole stations of about 64 KB</strong>. In a serial profile of
+  the writer for that cube, writing took 14.9 s with one station per chunk,
+  3.1 s with 64 KB, 4.2 s with 256 KB and 8.6 s with 1 MB; reading one
+  station at random took 0.02 ms with one station per chunk, 0.019 ms with
+  64 KB and 0.72 ms with 1 MB (above HDF5's default 1 MB chunk cache);</li>
+<li><strong>batched messages with a dedicated writer</strong>: with at least 4 ranks and 8
+  stations per rank, rank 0 only receives and writes, and ranks 1..P-1
+  compute blocks of contiguous stations and send one message per block
+  (about 4 MB, at least 4 blocks per rank, up to 4 messages in flight). Rank
+  0 takes the blocks in arrival order, so a slow rank does not hold back the
+  others. Below those thresholds, or with <code>SM_S2_BATCH=0</code>, the per-station
+  loop is used (few stations with many sources keep every rank computing);</li>
+<li><strong>Green's function slots kept in RAM</strong> per rank, up to 30 % of the
+  available RAM split over the ranks, so receivers that share a slot read it
+  once.</li>
+</ul>
+<p><code>psutil</code> gives the available RAM; without it 2 GB is assumed. The motions are
+bit-identical to the previous code for both writers, <code>progressive</code> and
+<code>legacy</code>, with 1, 2, 4, 5 and 10 ranks (on a station on the output grid the
+values are copied; elsewhere <code>np.interp</code> and <code>interp1d</code> agree on every case
+measured, though they could differ by one ulp at an exact grid node).</p>
+<p>Stage 2 of the cube above, 10 ranks:</p>
+<table>
+<thead>
+<tr>
+<th>Step</th>
+<th>Stage 2</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>previous code</td>
+<td>339.5 s</td>
+</tr>
+<tr>
+<td>block writes</td>
+<td>52.3 s</td>
+</tr>
+<tr>
+<td>+ <code>np.interp</code></td>
+<td>37.0 s</td>
+</tr>
+<tr>
+<td>+ batched messages (<code>SM_S2_BATCH=0</code>: 35.9-37.1 s)</td>
+<td>28.6-32.0 s</td>
+</tr>
+<tr>
+<td>+ slot cache and 64 KB chunks</td>
+<td><strong>18.7-19.6 s</strong></td>
+</tr>
+</tbody>
+</table>
+<p>A fault of 400 sources and 60 stations stays on the per-station loop and
+takes the same time as before (3.9 s, now 4.0 s with 10 ranks). The
+existing grouped path (<code>SM_S2_GROUP=1</code>) also writes station by station and
+gains from the new writer (393 s to 55 s on the cube), but in this regime it
+is slower than the batched path because it reduces each chunk to rank 0.</p>
 <h3 id="grouped-stage-2-sm_s2_group1">Grouped Stage 2 (<code>SM_S2_GROUP=1</code>)<a class="headerlink" href="#grouped-stage-2-sm_s2_group1" title="Permanent link">&para;</a></h3>
 <p>For one source, <code>subfocal</code> combines the components of the slot's Green's
 function with coefficients that depend only on the source mechanism and the
@@ -3213,7 +3647,299 @@ an elastic SW4 run with Q = 1000 in ShakerMaker.</p>
 10 Hz band, 64 processes): Stage 1 34 min, Stage 2 38 min. In Stage 2 the
 next cost is reading and rebuilding the decimated traces that are not in the
 per-rank cache.</p>
-<h2 id="9-open-items">9. Open items<a class="headerlink" href="#9-open-items" title="Permanent link">&para;</a></h2>
+<h3 id="stage-2-in-the-frequency-domain-stage2freq">Stage 2 in the frequency domain (<code>stage2='freq'</code>)<a class="headerlink" href="#stage-2-in-the-frequency-domain-stage2freq" title="Permanent link">&para;</a></h3>
+<p>The same sum with every pair added to the receiver spectrum (<a href="../run_inter/#stage-2-in-the-frequency-domain">guide</a>).
+What disappears: the rebuild of the decimated traces (<code>upsample</code>), the
+convolution with the source time function (a product per bin), the Lagrange
+placement and the receiver chunks (one <code>Reduce</code> at the end). What it adds: one
+spectrum per node and source depth, one per source time function and one inverse
+FFT per receiver. Measured on this kind of PC (one process, numba, other jobs
+running on the machine):</p>
+<table>
+<thead>
+<tr>
+<th>Piece</th>
+<th>Cost</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>kernel per pair, complex64, <code>nf</code> 7 168 / 4 480</td>
+<td>148 / 62 µs (complex128: 183 / 130 µs)</td>
+</tr>
+<tr>
+<td>node spectrum, truncated (production size: N 65 536, q 4, float32)</td>
+<td>4.8 ms per node (direct: 0.28 ms)</td>
+</tr>
+<tr>
+<td>node spectrum, truncated (test box of <code>test_stage2_freq.py</code>: N 8 192)</td>
+<td>0.28 ms per node (direct: 0.033 ms)</td>
+</tr>
+<tr>
+<td>test box (331 receivers, 16 sources, 12.5 Hz), Stage 2 after the first call</td>
+<td>time path 0.83 s (1 rank), 0.56 s (4 ranks); frequency path 0.62 s, 0.21 s</td>
+</tr>
+</tbody>
+</table>
+<p>The kernel tabulates phase × STF per pair (complex128 recurrence restarted
+every 256 bins) and then runs a branch-free loop that numba vectorises with
+<code>fastmath</code>, 1.6 to 2.3 times faster than with the phase inside the loop.
+The first call also compiles the kernel (~0.8 s). Memory: <code>n_own × 3 × nf × 8</code>
+bytes per process for the spectra of its own receivers (complex64).</p>
+<p><strong>Receiver ownership.</strong> Each process owns <code>nsta / procs</code> receivers and sums all
+sources for them: no <code>Reduce</code> of the receiver spectra (1.4 GB per process for a
+production box), no second copy on rank 0, and a process that finishes sends its
+receivers to rank 0 at once, so a slow node delays only its own receivers. The price
+is that every process walks every source (STF spectrum, mechanism, stencils and
+arrival times), which on a small box costs more than it saves: on the test box (331
+receivers, 16 sources) Stage 2 after the first call took 0.66-1.16 s with 4 ranks
+and 0.92-1.05 s with 5 (source split, PR84a: 0.36-0.52 s and 0.47-0.69 s; same
+machine, load 10-23). The ranks of a machine compute the node spectra of a source
+depth together, in one shared-memory window, and move from one depth to the next
+together. A checkpoint is <code>n_own × 3 × nf × 8</code> bytes per process (1.8 MB per rank
+for the test box with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).</p>
+<p><strong>Several ruptures per pass</strong> (<code>ruptures=</code>). Per pair the 4 distance nodes are
+combined once for all ruptures, then each rupture adds its own phase × STF and
+mechanism; the database, the node spectra, the stencils and the arrival times are
+shared. Kernel per pair at <code>nf</code> 7 168 (complex64): 242 µs with 1 rupture, 153 µs
+per rupture with 3, 104 with 8 (<code>nf</code> 4 480: 132, 85, 83). Test box (331 receivers, 16 sources), one pass, after
+the first call (load 16-19):</p>
+<table>
+<thead>
+<tr>
+<th>Ruptures</th>
+<th>1 rank: pass / per rupture</th>
+<th>4 ranks: pass / per rupture</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>1</td>
+<td>1.80 s / 1.80 s</td>
+<td>0.64 s / 0.64 s</td>
+</tr>
+<tr>
+<td>3</td>
+<td>2.09 s / 0.70 s</td>
+<td>1.45 s / 0.48 s</td>
+</tr>
+<tr>
+<td>8</td>
+<td>3.23 s / 0.40 s</td>
+<td>3.11 s / 0.39 s</td>
+</tr>
+</tbody>
+</table>
+<p>Memory grows by <code>U</code> only: <code>n_rup × n_own × 3 × nf × 8</code> bytes per process (test box,
+1 rank: 7.1 MB per rupture).</p>
+<p><strong>Arrival times.</strong> <code>core.subtravn</code> computes the first arrivals of all the receivers of
+one source and receiver depth in one call, bit-identical to the call per pair. It saves
+only the call overhead (1.04-1.09 times faster, 34-37 µs per distance): the cost is the
+float32 bisection of <code>findp0</code> for every candidate ray, which a bit-identical result has
+to repeat per distance.</p>
+<p><strong>GPU backend</strong> (<code>backend='gpu'</code>, CuPy, <a href="../run_inter/#stage-2-in-the-frequency-domain">guide</a>).
+The same kernel as a CUDA thread per (receiver, bin), looping over the sources
+of a batch, so the receiver spectra are read and written once per batch and
+the node spectra are served from the L2 cache (about 45 receivers share each
+node). Measured on an RTX 4050 Laptop GPU (6 GB) through the
+module's kernel, 8 179 receivers, one source-depth level of 3 240 nodes on the
+device:</p>
+<table>
+<thead>
+<tr>
+<th>Quantity</th>
+<th><code>nf</code> 7 168</th>
+<th><code>nf</code> 4 480</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>per source (8 179 receivers), 1 / 16 / 256 sources per launch</td>
+<td>95.9 / 79.1 / 76.8 ms</td>
+<td>59.6 / 49.4 / 48.0 ms</td>
+</tr>
+<tr>
+<td>per pair, 256 sources per launch</td>
+<td>9.4 µs</td>
+<td>5.9 µs</td>
+</tr>
+<tr>
+<td>upload of the level's node spectra (1.49 / 0.93 GB)</td>
+<td>274 ms (5.4 GB/s)</td>
+<td>161 ms</td>
+</tr>
+<tr>
+<td>upload of a 256-source batch (132 / 126 MB)</td>
+<td>40 ms</td>
+<td>15 ms</td>
+</tr>
+<tr>
+<td>device memory (<code>U</code>, level, batch)</td>
+<td>2.9 GB</td>
+<td>1.8 GB</td>
+</tr>
+</tbody>
+</table>
+<p>A box of 32 768 sources is therefore about 42 min of kernel time on this card
+(the CPU preparation of the pairs, <code>_subtrav_t0</code> per pair, is the limit until
+it is vectorised). Test box (331 receivers, 16 sources, 12.5 Hz), Stage 2 after the first
+call: 0.68 s on the GPU against 0.84 s on one CPU thread; the first call adds
+about 1.5 s of kernel compilation. GPU and CPU results agree to 1.3e-7 of the
+peak (both complex64), and the GPU result is bit-identical between runs.</p>
+<h2 id="9-how-shakermaker-chooses-its-resources">9. How ShakerMaker chooses its resources<a class="headerlink" href="#9-how-shakermaker-chooses-its-resources" title="Permanent link">&para;</a></h2>
+<p><code>run_inter</code> starts with a resource plan (<code>shakermaker/planner.py</code>). The user
+fixes the physics (<code>dt</code>, band, <code>freq_cut</code>, <code>tmax</code>, sources, box, tolerances);
+the planner detects what the machine or the job offers, applies an optional
+policy and prints one line on rank 0 (here a DRM box of 8 179 receivers and
+4 096 subfaults at 25 Hz, on one Slurm node of 16 processes and 58 GB):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>
+</span></code></pre></div>
+<p><strong>Detection</strong> (once per run, a fraction of a second, the 256 MB copy
+dominates; every value keeps its source):</p>
+<table>
+<thead>
+<tr>
+<th>Value</th>
+<th>How</th>
+<th>If it fails</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>processes per machine, machines</td>
+<td>MPI shared-memory split (<code>Split_type</code>)</td>
+<td>1 and 1</td>
+</tr>
+<tr>
+<td>logical and physical cores</td>
+<td><code>os.sched_getaffinity</code>, <code>/proc/cpuinfo</code></td>
+<td><code>os.cpu_count()</code></td>
+</tr>
+<tr>
+<td>memory of the tightest machine</td>
+<td>smallest of <code>SLURM_MEM_PER_NODE</code> (or <code>SLURM_MEM_PER_CPU</code> x <code>SLURM_CPUS_ON_NODE</code>), the cgroup limit (v2 <code>memory.max</code>, v1 <code>memory.limit_in_bytes</code>), the HTCondor slot (<code>_CONDOR_MACHINE_AD</code>), <code>/proc/meminfo</code> <code>MemAvailable</code> or <code>psutil</code>; the minimum over machines</td>
+<td>2 GB per process</td>
+</tr>
+<tr>
+<td>memory bandwidth</td>
+<td>one 256 MB copy per machine</td>
+<td>20 GB/s</td>
+</tr>
+<tr>
+<td>GPU</td>
+<td><code>CuPy</code> device count and properties, only if the policy allows it and the job has a GPU (<code>SLURM_JOB_GPUS</code>, <code>CUDA_VISIBLE_DEVICES</code>); a Slurm job without GPUs never touches CuPy</td>
+<td>none</td>
+</tr>
+<tr>
+<td>scheduler</td>
+<td><code>SLURM_*</code>, <code>_CONDOR_*</code>, <code>PBS_*</code></td>
+<td><code>none</code></td>
+</tr>
+</tbody>
+</table>
+<p><strong>Policy</strong>, from the highest precedence down: the <code>resources=</code> argument of
+<code>run_inter</code> (a dict), <code>shakermaker.toml</code> in the working directory, then
+<code>~/.config/shakermaker/shakermaker.toml</code> (a <code>[resources]</code> table in both; read
+with <code>tomllib</code> or <code>tomli</code>, skipped with a warning when neither is installed),
+then the environment, then the defaults (everything <code>auto</code>):</p>
+<table>
+<thead>
+<tr>
+<th>Key</th>
+<th>Environment</th>
+<th>Values</th>
+<th>Meaning</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>device</code></td>
+<td><code>SM_DEVICE</code></td>
+<td><code>auto</code>, <code>cpu</code>, <code>gpu</code></td>
+<td>what the planner may use: <code>cpu</code> does not probe the GPU (no CuPy import in the planner); <code>gpu</code> fails if no GPU is usable. The Stage 2 backend is the <code>backend</code> argument of <code>run_inter</code></td>
+</tr>
+<tr>
+<td><code>procs_per_node</code></td>
+<td><code>SM_PROCS_PER_NODE</code></td>
+<td>integer</td>
+<td>processes per machine, for the memory and thread split</td>
+</tr>
+<tr>
+<td><code>threads</code></td>
+<td><code>SM_THREADS</code></td>
+<td>integer</td>
+<td>OpenMP threads of Stage 1 and threads of Stage 2 per process</td>
+</tr>
+<tr>
+<td><code>mem_gb</code></td>
+<td><code>SM_MEM_GB</code></td>
+<td>GB</td>
+<td>memory per machine available to the job</td>
+</tr>
+<tr>
+<td><code>stage2</code></td>
+<td><code>SM_STAGE2</code></td>
+<td><code>auto</code>, <code>time</code>, <code>freq</code></td>
+<td>Stage 2 scheme</td>
+</tr>
+<tr>
+<td><code>precision</code></td>
+<td>-</td>
+<td><code>complex64</code>, <code>complex128</code></td>
+<td>precision of the Stage 2 spectra <code>U</code></td>
+</tr>
+</tbody>
+</table>
+<div class="language-toml highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="c1"># shakermaker.toml</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a><span class="k">[resources]</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">device</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s2">"cpu"</span>
+</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a><span class="n">threads</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="mi">2</span>
+</span></code></pre></div>
+<p><strong>Decisions</strong> (<code>planner.plan</code>), with the memory per process = memory of the
+machine / processes per machine, and half of it as the budget of each stage:</p>
+<ol>
+<li>Stage 1: <code>calls_max</code> = all candidate distances of a level when a call of
+   that many distances (the memory table of "Sum over wavenumber as a matrix
+   product", chunk matrices of every thread included) fits in the budget (one
+   call per level), else as many as fit; OpenMP threads = logical cores / processes per
+   machine (the rule of section 2).</li>
+<li>Stage 2: <code>backend = gpu</code> when a GPU is present, allowed by the policy and
+   the job, and the receiver spectra <code>U</code> (receivers x 3 x <code>nf</code> x 8 B) fit in
+   75 % of its memory; else <code>cpu</code>. <code>scheme</code> = the policy's when it names one;
+   else <code>freq</code> when the GPU is used (its kernel is in frequency) or the spectra
+   of one rupture per process (receivers per process x 3 x <code>nf</code> x 8 B) fit in the
+   budget; else <code>time</code>. <code>complex64</code> unless the policy says otherwise (the GPU
+   needs it).</li>
+<li>Receivers are owned by process, all sources per process; one block when
+   <code>U</code> per process fits in the budget, else blocks of receivers (sources are
+   never repeated). The time-domain path blocks on its output buffers instead:
+   2 x 3 x (<code>nout</code> + 4) x 8 B per receiver (the block buffer and its reduced
+   copy on rank 0). This replaces the fixed 1 GiB rule of <code>stage2_tensor</code>;
+   <code>SM_S2_CHUNK</code> still overrides the block.</li>
+<li>Writer on rank 0; partial files per machine allowed when there is more
+   than one machine.</li>
+<li>Ruptures per pass = min(requested, budget / <code>U</code> per process); 1 on the GPU.</li>
+<li>Checkpoints of the frequency Stage 2 every 5 % of the sources.</li>
+</ol>
+<p><code>run_inter</code> runs what the plan says. Its own <code>stage2=</code>, <code>backend=</code> and
+<code>precision=</code> arguments (default <code>None</code>) are the top of the precedence: an
+explicit <code>stage2='time'</code> keeps the time-domain path whatever the policy says.
+The plan dict goes to the frequency Stage 2 (receivers per process, checkpoint
+fraction, ruptures per pass).</p>
+<p><strong>Dry run.</strong> <code>run_inter(..., dry_run=True)</code> prints the plan and a time
+estimate and returns the plan dict without computing anything (same case):</p>
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>[plan] estimate: stage1 ~ 6.79 h (1792 levels, 1 call(s) of 465 distances each) | stage2 ~ 0.06 h (3.35e+07 pairs, freq on cpu) | bandwidth 21.3 GB/s (factor 0.94)
+</span></code></pre></div>
+<p>The estimate uses the constants measured on one thread of the reference PC
+(1.19 s per core call plus 0.056 s per distance at <code>nfft</code> 4096, <code>dt</code>
+0.0025 s and <code>freq_cut</code> 31.25 Hz, linear in <code>nfft x dt</code> and quadratic in the
+band; 0.33 ms per pair of 28 480 samples in the time-domain sum; 240 us per
+pair of 7 168 bins in frequency on the CPU, 9.3 us on an RTX 4050), scaled
+by the measured bandwidth. It is a lower bound: reading the nodes and
+writing the output are not included, and in the time-domain Stage 2 they are
+most of the time (this box took 13 300 s on 4 nodes in production; the pure
+time-domain sum is 0.17 h on one node, the frequency sum above 0.06 h).</p>
+<h2 id="10-open-items">10. Open items<a class="headerlink" href="#10-open-items" title="Permanent link">&para;</a></h2>
 <ul>
 <li>With the fixed core, the station at Rrup 6.7 km shows a small pulse at
   1.0-1.7 s (5-10 % of the PGV) that neither SW4 nor the old core has. It is
@@ -3287,7 +4013,7 @@ per-rank cache.</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.indexes", "toc.follow", "content.code.copy", "content.code.annotate", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/mathjax.js"></script>
       

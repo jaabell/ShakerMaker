@@ -23,7 +23,7 @@
       
       
       <link rel="icon" href="../../assets/favicon.svg">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.0">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -703,6 +703,10 @@
       
         
       
+        
+      
+        
+      
     
     
     
@@ -765,6 +769,34 @@
     
   
     Installation & compilation
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/development/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Development on Linux
   
 
     
@@ -1157,6 +1189,34 @@
     
   
     Performance on a cluster
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../guides/validation/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Validation against SW4
   
 
     
@@ -1964,6 +2024,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#shakermaker.station.Station.set_response" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        set_response
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#shakermaker.station.Station.get_response" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2607,6 +2678,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#shakermaker.station.Station.set_response" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        set_response
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#shakermaker.station.Station.get_response" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -3206,6 +3288,67 @@ filtering settings.</p>
 <div class="doc doc-object doc-function">
 
 
+<h3 id="shakermaker.station.Station.set_response" class="doc doc-heading">
+            <span class="doc doc-object-name doc-function-name">set_response</span>
+
+
+<a href="#shakermaker.station.Station.set_response" class="headerlink" title="Permanent link">&para;</a></h3>
+<div class="language-python doc-signature highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="nf">set_response</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">e</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">t</span><span class="p">)</span>
+</span></code></pre></div>
+
+    <div class="doc doc-contents ">
+
+        <p>Set the response to (z, e, n) on the time grid t, as computed elsewhere.</p>
+<p>Used to hand over a response computed on another MPI rank: adding it
+again with add_to_response would rebuild the grid from t[1] - t[0],
+which can differ from the original step in the last bits and change
+the number of samples by one.</p>
+
+
+            <details class="mkdocstrings-source">
+              <summary>Source code in <code>shakermaker/station.py</code></summary>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-146">146</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-147">147</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-148">148</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-149">149</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-150">150</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-151">151</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-152">152</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-153">153</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-154">154</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-155">155</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-156">156</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-157">157</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-158">158</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-159">159</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-160">160</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-161">161</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.set_response--source--__codelineno-0-162">162</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.set_response--source--__span-0-146"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-146" name="shakermaker.station.Station.set_response--source--__codelineno-0-146"></a><span class="k">def</span><span class="w"> </span><span class="nf">set_response</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">e</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">t</span><span class="p">):</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-147"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-147" name="shakermaker.station.Station.set_response--source--__codelineno-0-147"></a><span class="w">    </span><span class="sd">"""Set the response to (z, e, n) on the time grid t, as computed elsewhere.</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-148"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-148" name="shakermaker.station.Station.set_response--source--__codelineno-0-148"></a>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-149"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-149" name="shakermaker.station.Station.set_response--source--__codelineno-0-149"></a><span class="sd">    Used to hand over a response computed on another MPI rank: adding it</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-150"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-150" name="shakermaker.station.Station.set_response--source--__codelineno-0-150"></a><span class="sd">    again with add_to_response would rebuild the grid from t[1] - t[0],</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-151"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-151" name="shakermaker.station.Station.set_response--source--__codelineno-0-151"></a><span class="sd">    which can differ from the original step in the last bits and change</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-152"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-152" name="shakermaker.station.Station.set_response--source--__codelineno-0-152"></a><span class="sd">    the number of samples by one.</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-153"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-153" name="shakermaker.station.Station.set_response--source--__codelineno-0-153"></a><span class="sd">    """</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-154"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-154" name="shakermaker.station.Station.set_response--source--__codelineno-0-154"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_z</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">z</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-155"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-155" name="shakermaker.station.Station.set_response--source--__codelineno-0-155"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_e</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-156"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-156" name="shakermaker.station.Station.set_response--source--__codelineno-0-156"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_n</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">n</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-157"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-157" name="shakermaker.station.Station.set_response--source--__codelineno-0-157"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_t</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">t</span><span class="p">,</span> <span class="n">dtype</span><span class="o">=</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-158"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-158" name="shakermaker.station.Station.set_response--source--__codelineno-0-158"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_dt</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span> <span class="o">-</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-159"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-159" name="shakermaker.station.Station.set_response--source--__codelineno-0-159"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_tmin</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span><span class="o">.</span><span class="n">min</span><span class="p">()</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-160"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-160" name="shakermaker.station.Station.set_response--source--__codelineno-0-160"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_tmax</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span><span class="o">.</span><span class="n">max</span><span class="p">()</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-161"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-161" name="shakermaker.station.Station.set_response--source--__codelineno-0-161"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span> <span class="o">=</span> <span class="kc">True</span>
+</span><span id="shakermaker.station.Station.set_response--source--__span-0-162"><a id="shakermaker.station.Station.set_response--source--__codelineno-0-162" name="shakermaker.station.Station.set_response--source--__codelineno-0-162"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_notify</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_t</span><span class="p">)</span>
+</span></code></pre></div></td></tr></table></div>
+            </details>
+    </div>
+
+</div>
+
+<div class="doc doc-object doc-function">
+
+
 <h3 id="shakermaker.station.Station.get_response" class="doc doc-heading">
             <span class="doc doc-object-name doc-function-name">get_response</span>
 
@@ -3226,29 +3369,29 @@ filtering settings.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>shakermaker/station.py</code></summary>
-              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-187">187</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-188">188</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-189">189</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-190">190</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-191">191</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-192">192</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-193">193</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-194">194</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-195">195</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-196">196</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-197">197</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-198">198</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.get_response--source--__span-0-187"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-187" name="shakermaker.station.Station.get_response--source--__codelineno-0-187"></a><span class="k">def</span><span class="w"> </span><span class="nf">get_response</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-188"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-188" name="shakermaker.station.Station.get_response--source--__codelineno-0-188"></a><span class="w">    </span><span class="sd">"""Return the recorded response of the station.</span>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-189"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-189" name="shakermaker.station.Station.get_response--source--__codelineno-0-189"></a>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-190"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-190" name="shakermaker.station.Station.get_response--source--__codelineno-0-190"></a><span class="sd">    :returns: Z (down), E (east), N (north), t (time) response.</span>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-191"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-191" name="shakermaker.station.Station.get_response--source--__codelineno-0-191"></a><span class="sd">    :retval: tuple of numpy arrays (z, e, n, t) with shape (Nt,)</span>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-192"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-192" name="shakermaker.station.Station.get_response--source--__codelineno-0-192"></a>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-193"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-193" name="shakermaker.station.Station.get_response--source--__codelineno-0-193"></a><span class="sd">    Example::</span>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-194"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-194" name="shakermaker.station.Station.get_response--source--__codelineno-0-194"></a>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-195"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-195" name="shakermaker.station.Station.get_response--source--__codelineno-0-195"></a><span class="sd">        z, e, n, t = station.get_response()</span>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-196"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-196" name="shakermaker.station.Station.get_response--source--__codelineno-0-196"></a>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-197"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-197" name="shakermaker.station.Station.get_response--source--__codelineno-0-197"></a><span class="sd">    """</span>
-</span><span id="shakermaker.station.Station.get_response--source--__span-0-198"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-198" name="shakermaker.station.Station.get_response--source--__codelineno-0-198"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_z</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_e</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_n</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-205">205</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-206">206</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-207">207</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-208">208</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-209">209</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-210">210</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-211">211</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-212">212</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-213">213</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-214">214</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-215">215</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_response--source--__codelineno-0-216">216</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.get_response--source--__span-0-205"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-205" name="shakermaker.station.Station.get_response--source--__codelineno-0-205"></a><span class="k">def</span><span class="w"> </span><span class="nf">get_response</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-206"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-206" name="shakermaker.station.Station.get_response--source--__codelineno-0-206"></a><span class="w">    </span><span class="sd">"""Return the recorded response of the station.</span>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-207"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-207" name="shakermaker.station.Station.get_response--source--__codelineno-0-207"></a>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-208"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-208" name="shakermaker.station.Station.get_response--source--__codelineno-0-208"></a><span class="sd">    :returns: Z (down), E (east), N (north), t (time) response.</span>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-209"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-209" name="shakermaker.station.Station.get_response--source--__codelineno-0-209"></a><span class="sd">    :retval: tuple of numpy arrays (z, e, n, t) with shape (Nt,)</span>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-210"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-210" name="shakermaker.station.Station.get_response--source--__codelineno-0-210"></a>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-211"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-211" name="shakermaker.station.Station.get_response--source--__codelineno-0-211"></a><span class="sd">    Example::</span>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-212"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-212" name="shakermaker.station.Station.get_response--source--__codelineno-0-212"></a>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-213"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-213" name="shakermaker.station.Station.get_response--source--__codelineno-0-213"></a><span class="sd">        z, e, n, t = station.get_response()</span>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-214"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-214" name="shakermaker.station.Station.get_response--source--__codelineno-0-214"></a>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-215"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-215" name="shakermaker.station.Station.get_response--source--__codelineno-0-215"></a><span class="sd">    """</span>
+</span><span id="shakermaker.station.Station.get_response--source--__span-0-216"><a id="shakermaker.station.Station.get_response--source--__codelineno-0-216" name="shakermaker.station.Station.get_response--source--__codelineno-0-216"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_z</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_e</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_n</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span>
 </span></code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -3277,31 +3420,31 @@ next add_to_response() call.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>shakermaker/station.py</code></summary>
-              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-222">222</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-223">223</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-224">224</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-225">225</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-226">226</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-227">227</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-228">228</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-229">229</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-230">230</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-231">231</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-232">232</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-233">233</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-234">234</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.clear_response--source--__span-0-222"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-222" name="shakermaker.station.Station.clear_response--source--__codelineno-0-222"></a><span class="k">def</span><span class="w"> </span><span class="nf">clear_response</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-223"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-223" name="shakermaker.station.Station.clear_response--source--__codelineno-0-223"></a><span class="w">    </span><span class="sd">"""Release response arrays from memory after progressive write.</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-224"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-224" name="shakermaker.station.Station.clear_response--source--__codelineno-0-224"></a>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-225"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-225" name="shakermaker.station.Station.clear_response--source--__codelineno-0-225"></a><span class="sd">    Called by run_fast (Stage 2) in progressive writer_mode to keep</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-226"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-226" name="shakermaker.station.Station.clear_response--source--__codelineno-0-226"></a><span class="sd">    RAM usage constant regardless of the number of stations.</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-227"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-227" name="shakermaker.station.Station.clear_response--source--__codelineno-0-227"></a><span class="sd">    After clear_response() the station can be re-initialized by the</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-228"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-228" name="shakermaker.station.Station.clear_response--source--__codelineno-0-228"></a><span class="sd">    next add_to_response() call.</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-229"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-229" name="shakermaker.station.Station.clear_response--source--__codelineno-0-229"></a><span class="sd">    """</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-230"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-230" name="shakermaker.station.Station.clear_response--source--__codelineno-0-230"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_z</span> <span class="o">=</span> <span class="kc">None</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-231"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-231" name="shakermaker.station.Station.clear_response--source--__codelineno-0-231"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_e</span> <span class="o">=</span> <span class="kc">None</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-232"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-232" name="shakermaker.station.Station.clear_response--source--__codelineno-0-232"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_n</span> <span class="o">=</span> <span class="kc">None</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-233"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-233" name="shakermaker.station.Station.clear_response--source--__codelineno-0-233"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_t</span> <span class="o">=</span> <span class="kc">None</span>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-234"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-234" name="shakermaker.station.Station.clear_response--source--__codelineno-0-234"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span> <span class="o">=</span> <span class="kc">False</span>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-240">240</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-241">241</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-242">242</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-243">243</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-244">244</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-245">245</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-246">246</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-247">247</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-248">248</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-249">249</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-250">250</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-251">251</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-252">252</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.clear_response--source--__span-0-240"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-240" name="shakermaker.station.Station.clear_response--source--__codelineno-0-240"></a><span class="k">def</span><span class="w"> </span><span class="nf">clear_response</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-241"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-241" name="shakermaker.station.Station.clear_response--source--__codelineno-0-241"></a><span class="w">    </span><span class="sd">"""Release response arrays from memory after progressive write.</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-242"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-242" name="shakermaker.station.Station.clear_response--source--__codelineno-0-242"></a>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-243"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-243" name="shakermaker.station.Station.clear_response--source--__codelineno-0-243"></a><span class="sd">    Called by run_fast (Stage 2) in progressive writer_mode to keep</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-244"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-244" name="shakermaker.station.Station.clear_response--source--__codelineno-0-244"></a><span class="sd">    RAM usage constant regardless of the number of stations.</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-245"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-245" name="shakermaker.station.Station.clear_response--source--__codelineno-0-245"></a><span class="sd">    After clear_response() the station can be re-initialized by the</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-246"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-246" name="shakermaker.station.Station.clear_response--source--__codelineno-0-246"></a><span class="sd">    next add_to_response() call.</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-247"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-247" name="shakermaker.station.Station.clear_response--source--__codelineno-0-247"></a><span class="sd">    """</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-248"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-248" name="shakermaker.station.Station.clear_response--source--__codelineno-0-248"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_z</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-249"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-249" name="shakermaker.station.Station.clear_response--source--__codelineno-0-249"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_e</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-250"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-250" name="shakermaker.station.Station.clear_response--source--__codelineno-0-250"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_n</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-251"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-251" name="shakermaker.station.Station.clear_response--source--__codelineno-0-251"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_t</span> <span class="o">=</span> <span class="kc">None</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-252"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-252" name="shakermaker.station.Station.clear_response--source--__codelineno-0-252"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span> <span class="o">=</span> <span class="kc">False</span>
 </span></code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -3330,33 +3473,33 @@ Used for debugging and validation workflows.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>shakermaker/station.py</code></summary>
-              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-236">236</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-237">237</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-238">238</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-239">239</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-240">240</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-241">241</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-242">242</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-243">243</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-244">244</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-245">245</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-246">246</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-247">247</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-248">248</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-249">249</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.add_greens_function--source--__span-0-236"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-236" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-236"></a><span class="k">def</span><span class="w"> </span><span class="nf">add_greens_function</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">e</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">tdata</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">subfault_id</span><span class="p">):</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-237"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-237" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-237"></a><span class="w">    </span><span class="sd">"""Store a Green's function for this station (opt-in).</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-238"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-238" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-238"></a>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-239"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-239" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-239"></a><span class="sd">    Only stores if ``save_gf=True`` is present in the station's metadata.</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-240"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-240" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-240"></a><span class="sd">    Used for debugging and validation workflows.</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-241"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-241" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-241"></a>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-242"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-242" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-242"></a><span class="sd">    :param subfault_id: index of the point source / subfault</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-243"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-243" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-243"></a><span class="sd">    :type subfault_id: int</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-244"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-244" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-244"></a><span class="sd">    """</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-245"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-245" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-245"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'save_gf'</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-246"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-246" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-246"></a>        <span class="k">return</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-247"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-247" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-247"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_greens_functions</span><span class="p">[</span><span class="n">subfault_id</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-248"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-248" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-248"></a>        <span class="n">z</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">e</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">n</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">t</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">tdata</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">t0</span>
-</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-249"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-249" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-249"></a>    <span class="p">)</span>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-254">254</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-255">255</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-256">256</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-257">257</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-258">258</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-259">259</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-260">260</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-261">261</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-262">262</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-263">263</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-264">264</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-265">265</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-266">266</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.add_greens_function--source--__codelineno-0-267">267</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.add_greens_function--source--__span-0-254"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-254" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-254"></a><span class="k">def</span><span class="w"> </span><span class="nf">add_greens_function</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">z</span><span class="p">,</span> <span class="n">e</span><span class="p">,</span> <span class="n">n</span><span class="p">,</span> <span class="n">t</span><span class="p">,</span> <span class="n">tdata</span><span class="p">,</span> <span class="n">t0</span><span class="p">,</span> <span class="n">subfault_id</span><span class="p">):</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-255"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-255" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-255"></a><span class="w">    </span><span class="sd">"""Store a Green's function for this station (opt-in).</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-256"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-256" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-256"></a>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-257"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-257" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-257"></a><span class="sd">    Only stores if ``save_gf=True`` is present in the station's metadata.</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-258"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-258" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-258"></a><span class="sd">    Used for debugging and validation workflows.</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-259"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-259" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-259"></a>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-260"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-260" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-260"></a><span class="sd">    :param subfault_id: index of the point source / subfault</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-261"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-261" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-261"></a><span class="sd">    :type subfault_id: int</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-262"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-262" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-262"></a><span class="sd">    """</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-263"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-263" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-263"></a>    <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_metadata</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s1">'save_gf'</span><span class="p">,</span> <span class="kc">False</span><span class="p">):</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-264"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-264" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-264"></a>        <span class="k">return</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-265"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-265" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-265"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_greens_functions</span><span class="p">[</span><span class="n">subfault_id</span><span class="p">]</span> <span class="o">=</span> <span class="p">(</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-266"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-266" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-266"></a>        <span class="n">z</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">e</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">n</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">t</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">tdata</span><span class="o">.</span><span class="n">copy</span><span class="p">(),</span> <span class="n">t0</span>
+</span><span id="shakermaker.station.Station.add_greens_function--source--__span-0-267"><a id="shakermaker.station.Station.add_greens_function--source--__codelineno-0-267" name="shakermaker.station.Station.add_greens_function--source--__codelineno-0-267"></a>    <span class="p">)</span>
 </span></code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -3381,11 +3524,11 @@ Used for debugging and validation workflows.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>shakermaker/station.py</code></summary>
-              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.get_greens_functions--source--__codelineno-0-251">251</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_greens_functions--source--__codelineno-0-252">252</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.get_greens_functions--source--__codelineno-0-253">253</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.get_greens_functions--source--__span-0-251"><a id="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-251" name="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-251"></a><span class="k">def</span><span class="w"> </span><span class="nf">get_greens_functions</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
-</span><span id="shakermaker.station.Station.get_greens_functions--source--__span-0-252"><a id="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-252" name="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-252"></a><span class="w">    </span><span class="sd">"""Return stored Green's functions dict (subfault_id -&gt; tuple)."""</span>
-</span><span id="shakermaker.station.Station.get_greens_functions--source--__span-0-253"><a id="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-253" name="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-253"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_greens_functions</span>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.get_greens_functions--source--__codelineno-0-269">269</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_greens_functions--source--__codelineno-0-270">270</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.get_greens_functions--source--__codelineno-0-271">271</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.get_greens_functions--source--__span-0-269"><a id="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-269" name="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-269"></a><span class="k">def</span><span class="w"> </span><span class="nf">get_greens_functions</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+</span><span id="shakermaker.station.Station.get_greens_functions--source--__span-0-270"><a id="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-270" name="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-270"></a><span class="w">    </span><span class="sd">"""Return stored Green's functions dict (subfault_id -&gt; tuple)."""</span>
+</span><span id="shakermaker.station.Station.get_greens_functions--source--__span-0-271"><a id="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-271" name="shakermaker.station.Station.get_greens_functions--source--__codelineno-0-271"></a>    <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_greens_functions</span>
 </span></code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -3415,25 +3558,7 @@ Used for debugging and validation workflows.</p>
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>shakermaker/station.py</code></summary>
-              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-259">259</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-260">260</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-261">261</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-262">262</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-263">263</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-264">264</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-265">265</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-266">266</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-267">267</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-268">268</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-269">269</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-270">270</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-271">271</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-272">272</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-273">273</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-274">274</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-275">275</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-276">276</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-277">277</a></span>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-277">277</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-278">278</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-279">279</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-280">280</a></span>
@@ -3443,35 +3568,53 @@ Used for debugging and validation workflows.</p>
 <span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-284">284</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-285">285</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-286">286</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-287">287</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.save--source--__span-0-259"><a id="shakermaker.station.Station.save--source--__codelineno-0-259" name="shakermaker.station.Station.save--source--__codelineno-0-259"></a><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">npzfilename</span><span class="p">):</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-260"><a id="shakermaker.station.Station.save--source--__codelineno-0-260" name="shakermaker.station.Station.save--source--__codelineno-0-260"></a><span class="w">    </span><span class="sd">"""Save the state of the station to an .npz file.</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-261"><a id="shakermaker.station.Station.save--source--__codelineno-0-261" name="shakermaker.station.Station.save--source--__codelineno-0-261"></a>
-</span><span id="shakermaker.station.Station.save--source--__span-0-262"><a id="shakermaker.station.Station.save--source--__codelineno-0-262" name="shakermaker.station.Station.save--source--__codelineno-0-262"></a><span class="sd">    :param npzfilename: Filename to save into.</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-263"><a id="shakermaker.station.Station.save--source--__codelineno-0-263" name="shakermaker.station.Station.save--source--__codelineno-0-263"></a><span class="sd">    :type npzfilename: string</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-264"><a id="shakermaker.station.Station.save--source--__codelineno-0-264" name="shakermaker.station.Station.save--source--__codelineno-0-264"></a>
-</span><span id="shakermaker.station.Station.save--source--__span-0-265"><a id="shakermaker.station.Station.save--source--__codelineno-0-265" name="shakermaker.station.Station.save--source--__codelineno-0-265"></a><span class="sd">    Example::</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-266"><a id="shakermaker.station.Station.save--source--__codelineno-0-266" name="shakermaker.station.Station.save--source--__codelineno-0-266"></a>
-</span><span id="shakermaker.station.Station.save--source--__span-0-267"><a id="shakermaker.station.Station.save--source--__codelineno-0-267" name="shakermaker.station.Station.save--source--__codelineno-0-267"></a><span class="sd">        station.save("station_results.npz")</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-268"><a id="shakermaker.station.Station.save--source--__codelineno-0-268" name="shakermaker.station.Station.save--source--__codelineno-0-268"></a>
-</span><span id="shakermaker.station.Station.save--source--__span-0-269"><a id="shakermaker.station.Station.save--source--__codelineno-0-269" name="shakermaker.station.Station.save--source--__codelineno-0-269"></a><span class="sd">    """</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-270"><a id="shakermaker.station.Station.save--source--__codelineno-0-270" name="shakermaker.station.Station.save--source--__codelineno-0-270"></a>    <span class="n">savedict</span> <span class="o">=</span> <span class="p">{}</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-271"><a id="shakermaker.station.Station.save--source--__codelineno-0-271" name="shakermaker.station.Station.save--source--__codelineno-0-271"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_x"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_x</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-272"><a id="shakermaker.station.Station.save--source--__codelineno-0-272" name="shakermaker.station.Station.save--source--__codelineno-0-272"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_metadata"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_metadata</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-273"><a id="shakermaker.station.Station.save--source--__codelineno-0-273" name="shakermaker.station.Station.save--source--__codelineno-0-273"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_observers"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_observers</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-274"><a id="shakermaker.station.Station.save--source--__codelineno-0-274" name="shakermaker.station.Station.save--source--__codelineno-0-274"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_internal"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_internal</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-275"><a id="shakermaker.station.Station.save--source--__codelineno-0-275" name="shakermaker.station.Station.save--source--__codelineno-0-275"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_initialized"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-276"><a id="shakermaker.station.Station.save--source--__codelineno-0-276" name="shakermaker.station.Station.save--source--__codelineno-0-276"></a>
-</span><span id="shakermaker.station.Station.save--source--__span-0-277"><a id="shakermaker.station.Station.save--source--__codelineno-0-277" name="shakermaker.station.Station.save--source--__codelineno-0-277"></a>    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span><span class="p">:</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-278"><a id="shakermaker.station.Station.save--source--__codelineno-0-278" name="shakermaker.station.Station.save--source--__codelineno-0-278"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_z"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_z</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-279"><a id="shakermaker.station.Station.save--source--__codelineno-0-279" name="shakermaker.station.Station.save--source--__codelineno-0-279"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_e"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_e</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-280"><a id="shakermaker.station.Station.save--source--__codelineno-0-280" name="shakermaker.station.Station.save--source--__codelineno-0-280"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_n"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_n</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-281"><a id="shakermaker.station.Station.save--source--__codelineno-0-281" name="shakermaker.station.Station.save--source--__codelineno-0-281"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_t"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-282"><a id="shakermaker.station.Station.save--source--__codelineno-0-282" name="shakermaker.station.Station.save--source--__codelineno-0-282"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_dt"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dt</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-283"><a id="shakermaker.station.Station.save--source--__codelineno-0-283" name="shakermaker.station.Station.save--source--__codelineno-0-283"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_tmin"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tmin</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-284"><a id="shakermaker.station.Station.save--source--__codelineno-0-284" name="shakermaker.station.Station.save--source--__codelineno-0-284"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_tmax"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tmax</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-285"><a id="shakermaker.station.Station.save--source--__codelineno-0-285" name="shakermaker.station.Station.save--source--__codelineno-0-285"></a>
-</span><span id="shakermaker.station.Station.save--source--__span-0-286"><a id="shakermaker.station.Station.save--source--__codelineno-0-286" name="shakermaker.station.Station.save--source--__codelineno-0-286"></a>    <span class="n">np</span><span class="o">.</span><span class="n">savez</span><span class="p">(</span><span class="n">npzfilename</span><span class="p">,</span> <span class="o">**</span><span class="n">savedict</span><span class="p">)</span>
-</span><span id="shakermaker.station.Station.save--source--__span-0-287"><a id="shakermaker.station.Station.save--source--__codelineno-0-287" name="shakermaker.station.Station.save--source--__codelineno-0-287"></a>    <span class="k">return</span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-287">287</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-288">288</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-289">289</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-290">290</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-291">291</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-292">292</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-293">293</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-294">294</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-295">295</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-296">296</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-297">297</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-298">298</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-299">299</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-300">300</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-301">301</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-302">302</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-303">303</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-304">304</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.save--source--__codelineno-0-305">305</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.save--source--__span-0-277"><a id="shakermaker.station.Station.save--source--__codelineno-0-277" name="shakermaker.station.Station.save--source--__codelineno-0-277"></a><span class="k">def</span><span class="w"> </span><span class="nf">save</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">npzfilename</span><span class="p">):</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-278"><a id="shakermaker.station.Station.save--source--__codelineno-0-278" name="shakermaker.station.Station.save--source--__codelineno-0-278"></a><span class="w">    </span><span class="sd">"""Save the state of the station to an .npz file.</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-279"><a id="shakermaker.station.Station.save--source--__codelineno-0-279" name="shakermaker.station.Station.save--source--__codelineno-0-279"></a>
+</span><span id="shakermaker.station.Station.save--source--__span-0-280"><a id="shakermaker.station.Station.save--source--__codelineno-0-280" name="shakermaker.station.Station.save--source--__codelineno-0-280"></a><span class="sd">    :param npzfilename: Filename to save into.</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-281"><a id="shakermaker.station.Station.save--source--__codelineno-0-281" name="shakermaker.station.Station.save--source--__codelineno-0-281"></a><span class="sd">    :type npzfilename: string</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-282"><a id="shakermaker.station.Station.save--source--__codelineno-0-282" name="shakermaker.station.Station.save--source--__codelineno-0-282"></a>
+</span><span id="shakermaker.station.Station.save--source--__span-0-283"><a id="shakermaker.station.Station.save--source--__codelineno-0-283" name="shakermaker.station.Station.save--source--__codelineno-0-283"></a><span class="sd">    Example::</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-284"><a id="shakermaker.station.Station.save--source--__codelineno-0-284" name="shakermaker.station.Station.save--source--__codelineno-0-284"></a>
+</span><span id="shakermaker.station.Station.save--source--__span-0-285"><a id="shakermaker.station.Station.save--source--__codelineno-0-285" name="shakermaker.station.Station.save--source--__codelineno-0-285"></a><span class="sd">        station.save("station_results.npz")</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-286"><a id="shakermaker.station.Station.save--source--__codelineno-0-286" name="shakermaker.station.Station.save--source--__codelineno-0-286"></a>
+</span><span id="shakermaker.station.Station.save--source--__span-0-287"><a id="shakermaker.station.Station.save--source--__codelineno-0-287" name="shakermaker.station.Station.save--source--__codelineno-0-287"></a><span class="sd">    """</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-288"><a id="shakermaker.station.Station.save--source--__codelineno-0-288" name="shakermaker.station.Station.save--source--__codelineno-0-288"></a>    <span class="n">savedict</span> <span class="o">=</span> <span class="p">{}</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-289"><a id="shakermaker.station.Station.save--source--__codelineno-0-289" name="shakermaker.station.Station.save--source--__codelineno-0-289"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_x"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_x</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-290"><a id="shakermaker.station.Station.save--source--__codelineno-0-290" name="shakermaker.station.Station.save--source--__codelineno-0-290"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_metadata"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_metadata</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-291"><a id="shakermaker.station.Station.save--source--__codelineno-0-291" name="shakermaker.station.Station.save--source--__codelineno-0-291"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_observers"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_observers</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-292"><a id="shakermaker.station.Station.save--source--__codelineno-0-292" name="shakermaker.station.Station.save--source--__codelineno-0-292"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_internal"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_internal</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-293"><a id="shakermaker.station.Station.save--source--__codelineno-0-293" name="shakermaker.station.Station.save--source--__codelineno-0-293"></a>    <span class="n">savedict</span><span class="p">[</span><span class="s2">"_initialized"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-294"><a id="shakermaker.station.Station.save--source--__codelineno-0-294" name="shakermaker.station.Station.save--source--__codelineno-0-294"></a>
+</span><span id="shakermaker.station.Station.save--source--__span-0-295"><a id="shakermaker.station.Station.save--source--__codelineno-0-295" name="shakermaker.station.Station.save--source--__codelineno-0-295"></a>    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span><span class="p">:</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-296"><a id="shakermaker.station.Station.save--source--__codelineno-0-296" name="shakermaker.station.Station.save--source--__codelineno-0-296"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_z"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_z</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-297"><a id="shakermaker.station.Station.save--source--__codelineno-0-297" name="shakermaker.station.Station.save--source--__codelineno-0-297"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_e"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_e</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-298"><a id="shakermaker.station.Station.save--source--__codelineno-0-298" name="shakermaker.station.Station.save--source--__codelineno-0-298"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_n"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_n</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-299"><a id="shakermaker.station.Station.save--source--__codelineno-0-299" name="shakermaker.station.Station.save--source--__codelineno-0-299"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_t"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_t</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-300"><a id="shakermaker.station.Station.save--source--__codelineno-0-300" name="shakermaker.station.Station.save--source--__codelineno-0-300"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_dt"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_dt</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-301"><a id="shakermaker.station.Station.save--source--__codelineno-0-301" name="shakermaker.station.Station.save--source--__codelineno-0-301"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_tmin"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tmin</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-302"><a id="shakermaker.station.Station.save--source--__codelineno-0-302" name="shakermaker.station.Station.save--source--__codelineno-0-302"></a>        <span class="n">savedict</span><span class="p">[</span><span class="s2">"_tmax"</span><span class="p">]</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tmax</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-303"><a id="shakermaker.station.Station.save--source--__codelineno-0-303" name="shakermaker.station.Station.save--source--__codelineno-0-303"></a>
+</span><span id="shakermaker.station.Station.save--source--__span-0-304"><a id="shakermaker.station.Station.save--source--__codelineno-0-304" name="shakermaker.station.Station.save--source--__codelineno-0-304"></a>    <span class="n">np</span><span class="o">.</span><span class="n">savez</span><span class="p">(</span><span class="n">npzfilename</span><span class="p">,</span> <span class="o">**</span><span class="n">savedict</span><span class="p">)</span>
+</span><span id="shakermaker.station.Station.save--source--__span-0-305"><a id="shakermaker.station.Station.save--source--__codelineno-0-305" name="shakermaker.station.Station.save--source--__codelineno-0-305"></a>    <span class="k">return</span>
 </span></code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -3502,25 +3645,7 @@ station.load("station_results.npz")
 
             <details class="mkdocstrings-source">
               <summary>Source code in <code>shakermaker/station.py</code></summary>
-              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-289">289</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-290">290</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-291">291</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-292">292</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-293">293</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-294">294</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-295">295</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-296">296</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-297">297</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-298">298</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-299">299</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-300">300</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-301">301</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-302">302</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-303">303</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-304">304</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-305">305</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-306">306</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-307">307</a></span>
+              <div class="language-python highlight"><table class="highlighttable"><tr><td class="linenos"><div class="linenodiv"><pre><span></span><span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-307">307</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-308">308</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-309">309</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-310">310</a></span>
@@ -3533,38 +3658,56 @@ station.load("station_results.npz")
 <span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-317">317</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-318">318</a></span>
 <span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-319">319</a></span>
-<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-320">320</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.load--source--__span-0-289"><a id="shakermaker.station.Station.load--source--__codelineno-0-289" name="shakermaker.station.Station.load--source--__codelineno-0-289"></a><span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">npzfilename</span><span class="p">):</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-290"><a id="shakermaker.station.Station.load--source--__codelineno-0-290" name="shakermaker.station.Station.load--source--__codelineno-0-290"></a><span class="w">    </span><span class="sd">"""Load the state of a station from an .npz file.</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-291"><a id="shakermaker.station.Station.load--source--__codelineno-0-291" name="shakermaker.station.Station.load--source--__codelineno-0-291"></a>
-</span><span id="shakermaker.station.Station.load--source--__span-0-292"><a id="shakermaker.station.Station.load--source--__codelineno-0-292" name="shakermaker.station.Station.load--source--__codelineno-0-292"></a><span class="sd">    :param npzfilename: Filename to load from.</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-293"><a id="shakermaker.station.Station.load--source--__codelineno-0-293" name="shakermaker.station.Station.load--source--__codelineno-0-293"></a><span class="sd">    :type npzfilename: string</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-294"><a id="shakermaker.station.Station.load--source--__codelineno-0-294" name="shakermaker.station.Station.load--source--__codelineno-0-294"></a>
-</span><span id="shakermaker.station.Station.load--source--__span-0-295"><a id="shakermaker.station.Station.load--source--__codelineno-0-295" name="shakermaker.station.Station.load--source--__codelineno-0-295"></a><span class="sd">    Example::</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-296"><a id="shakermaker.station.Station.load--source--__codelineno-0-296" name="shakermaker.station.Station.load--source--__codelineno-0-296"></a>
-</span><span id="shakermaker.station.Station.load--source--__span-0-297"><a id="shakermaker.station.Station.load--source--__codelineno-0-297" name="shakermaker.station.Station.load--source--__codelineno-0-297"></a><span class="sd">        station = Station()</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-298"><a id="shakermaker.station.Station.load--source--__codelineno-0-298" name="shakermaker.station.Station.load--source--__codelineno-0-298"></a><span class="sd">        station.load("station_results.npz")</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-299"><a id="shakermaker.station.Station.load--source--__codelineno-0-299" name="shakermaker.station.Station.load--source--__codelineno-0-299"></a>
-</span><span id="shakermaker.station.Station.load--source--__span-0-300"><a id="shakermaker.station.Station.load--source--__codelineno-0-300" name="shakermaker.station.Station.load--source--__codelineno-0-300"></a><span class="sd">    """</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-301"><a id="shakermaker.station.Station.load--source--__codelineno-0-301" name="shakermaker.station.Station.load--source--__codelineno-0-301"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Loading station data from npzfilename=</span><span class="si">{</span><span class="n">npzfilename</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-302"><a id="shakermaker.station.Station.load--source--__codelineno-0-302" name="shakermaker.station.Station.load--source--__codelineno-0-302"></a>    <span class="n">loaddict</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">npzfilename</span><span class="p">,</span> <span class="n">allow_pickle</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-303"><a id="shakermaker.station.Station.load--source--__codelineno-0-303" name="shakermaker.station.Station.load--source--__codelineno-0-303"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Data=</span><span class="si">{</span><span class="n">loaddict</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-304"><a id="shakermaker.station.Station.load--source--__codelineno-0-304" name="shakermaker.station.Station.load--source--__codelineno-0-304"></a>
-</span><span id="shakermaker.station.Station.load--source--__span-0-305"><a id="shakermaker.station.Station.load--source--__codelineno-0-305" name="shakermaker.station.Station.load--source--__codelineno-0-305"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_x</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_x"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-306"><a id="shakermaker.station.Station.load--source--__codelineno-0-306" name="shakermaker.station.Station.load--source--__codelineno-0-306"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_metadata</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_metadata"</span><span class="p">][()]</span>  <span class="c1"># extract dict from numpy array</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-307"><a id="shakermaker.station.Station.load--source--__codelineno-0-307" name="shakermaker.station.Station.load--source--__codelineno-0-307"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_observers</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_observers"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-308"><a id="shakermaker.station.Station.load--source--__codelineno-0-308" name="shakermaker.station.Station.load--source--__codelineno-0-308"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_internal</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_internal"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-309"><a id="shakermaker.station.Station.load--source--__codelineno-0-309" name="shakermaker.station.Station.load--source--__codelineno-0-309"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_initialized"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-310"><a id="shakermaker.station.Station.load--source--__codelineno-0-310" name="shakermaker.station.Station.load--source--__codelineno-0-310"></a>
-</span><span id="shakermaker.station.Station.load--source--__span-0-311"><a id="shakermaker.station.Station.load--source--__codelineno-0-311" name="shakermaker.station.Station.load--source--__codelineno-0-311"></a>    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span><span class="p">:</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-312"><a id="shakermaker.station.Station.load--source--__codelineno-0-312" name="shakermaker.station.Station.load--source--__codelineno-0-312"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_z</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_z"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-313"><a id="shakermaker.station.Station.load--source--__codelineno-0-313" name="shakermaker.station.Station.load--source--__codelineno-0-313"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_e</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_e"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-314"><a id="shakermaker.station.Station.load--source--__codelineno-0-314" name="shakermaker.station.Station.load--source--__codelineno-0-314"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_n</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_n"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-315"><a id="shakermaker.station.Station.load--source--__codelineno-0-315" name="shakermaker.station.Station.load--source--__codelineno-0-315"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_t</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_t"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-316"><a id="shakermaker.station.Station.load--source--__codelineno-0-316" name="shakermaker.station.Station.load--source--__codelineno-0-316"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_dt</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_dt"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-317"><a id="shakermaker.station.Station.load--source--__codelineno-0-317" name="shakermaker.station.Station.load--source--__codelineno-0-317"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_tmin</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_tmin"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-318"><a id="shakermaker.station.Station.load--source--__codelineno-0-318" name="shakermaker.station.Station.load--source--__codelineno-0-318"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_tmax</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_tmax"</span><span class="p">]</span>
-</span><span id="shakermaker.station.Station.load--source--__span-0-319"><a id="shakermaker.station.Station.load--source--__codelineno-0-319" name="shakermaker.station.Station.load--source--__codelineno-0-319"></a>
-</span><span id="shakermaker.station.Station.load--source--__span-0-320"><a id="shakermaker.station.Station.load--source--__codelineno-0-320" name="shakermaker.station.Station.load--source--__codelineno-0-320"></a>    <span class="k">return</span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-320">320</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-321">321</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-322">322</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-323">323</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-324">324</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-325">325</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-326">326</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-327">327</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-328">328</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-329">329</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-330">330</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-331">331</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-332">332</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-333">333</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-334">334</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-335">335</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-336">336</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-337">337</a></span>
+<span class="normal"><a href="#shakermaker.station.Station.load--source--__codelineno-0-338">338</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.load--source--__span-0-307"><a id="shakermaker.station.Station.load--source--__codelineno-0-307" name="shakermaker.station.Station.load--source--__codelineno-0-307"></a><span class="k">def</span><span class="w"> </span><span class="nf">load</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">npzfilename</span><span class="p">):</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-308"><a id="shakermaker.station.Station.load--source--__codelineno-0-308" name="shakermaker.station.Station.load--source--__codelineno-0-308"></a><span class="w">    </span><span class="sd">"""Load the state of a station from an .npz file.</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-309"><a id="shakermaker.station.Station.load--source--__codelineno-0-309" name="shakermaker.station.Station.load--source--__codelineno-0-309"></a>
+</span><span id="shakermaker.station.Station.load--source--__span-0-310"><a id="shakermaker.station.Station.load--source--__codelineno-0-310" name="shakermaker.station.Station.load--source--__codelineno-0-310"></a><span class="sd">    :param npzfilename: Filename to load from.</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-311"><a id="shakermaker.station.Station.load--source--__codelineno-0-311" name="shakermaker.station.Station.load--source--__codelineno-0-311"></a><span class="sd">    :type npzfilename: string</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-312"><a id="shakermaker.station.Station.load--source--__codelineno-0-312" name="shakermaker.station.Station.load--source--__codelineno-0-312"></a>
+</span><span id="shakermaker.station.Station.load--source--__span-0-313"><a id="shakermaker.station.Station.load--source--__codelineno-0-313" name="shakermaker.station.Station.load--source--__codelineno-0-313"></a><span class="sd">    Example::</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-314"><a id="shakermaker.station.Station.load--source--__codelineno-0-314" name="shakermaker.station.Station.load--source--__codelineno-0-314"></a>
+</span><span id="shakermaker.station.Station.load--source--__span-0-315"><a id="shakermaker.station.Station.load--source--__codelineno-0-315" name="shakermaker.station.Station.load--source--__codelineno-0-315"></a><span class="sd">        station = Station()</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-316"><a id="shakermaker.station.Station.load--source--__codelineno-0-316" name="shakermaker.station.Station.load--source--__codelineno-0-316"></a><span class="sd">        station.load("station_results.npz")</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-317"><a id="shakermaker.station.Station.load--source--__codelineno-0-317" name="shakermaker.station.Station.load--source--__codelineno-0-317"></a>
+</span><span id="shakermaker.station.Station.load--source--__span-0-318"><a id="shakermaker.station.Station.load--source--__codelineno-0-318" name="shakermaker.station.Station.load--source--__codelineno-0-318"></a><span class="sd">    """</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-319"><a id="shakermaker.station.Station.load--source--__codelineno-0-319" name="shakermaker.station.Station.load--source--__codelineno-0-319"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Loading station data from npzfilename=</span><span class="si">{</span><span class="n">npzfilename</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-320"><a id="shakermaker.station.Station.load--source--__codelineno-0-320" name="shakermaker.station.Station.load--source--__codelineno-0-320"></a>    <span class="n">loaddict</span> <span class="o">=</span> <span class="n">np</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">npzfilename</span><span class="p">,</span> <span class="n">allow_pickle</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-321"><a id="shakermaker.station.Station.load--source--__codelineno-0-321" name="shakermaker.station.Station.load--source--__codelineno-0-321"></a>    <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Data=</span><span class="si">{</span><span class="n">loaddict</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-322"><a id="shakermaker.station.Station.load--source--__codelineno-0-322" name="shakermaker.station.Station.load--source--__codelineno-0-322"></a>
+</span><span id="shakermaker.station.Station.load--source--__span-0-323"><a id="shakermaker.station.Station.load--source--__codelineno-0-323" name="shakermaker.station.Station.load--source--__codelineno-0-323"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_x</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_x"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-324"><a id="shakermaker.station.Station.load--source--__codelineno-0-324" name="shakermaker.station.Station.load--source--__codelineno-0-324"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_metadata</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_metadata"</span><span class="p">][()]</span>  <span class="c1"># extract dict from numpy array</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-325"><a id="shakermaker.station.Station.load--source--__codelineno-0-325" name="shakermaker.station.Station.load--source--__codelineno-0-325"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_observers</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_observers"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-326"><a id="shakermaker.station.Station.load--source--__codelineno-0-326" name="shakermaker.station.Station.load--source--__codelineno-0-326"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_internal</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_internal"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-327"><a id="shakermaker.station.Station.load--source--__codelineno-0-327" name="shakermaker.station.Station.load--source--__codelineno-0-327"></a>    <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_initialized"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-328"><a id="shakermaker.station.Station.load--source--__codelineno-0-328" name="shakermaker.station.Station.load--source--__codelineno-0-328"></a>
+</span><span id="shakermaker.station.Station.load--source--__span-0-329"><a id="shakermaker.station.Station.load--source--__codelineno-0-329" name="shakermaker.station.Station.load--source--__codelineno-0-329"></a>    <span class="k">if</span> <span class="bp">self</span><span class="o">.</span><span class="n">_initialized</span><span class="p">:</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-330"><a id="shakermaker.station.Station.load--source--__codelineno-0-330" name="shakermaker.station.Station.load--source--__codelineno-0-330"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_z</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_z"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-331"><a id="shakermaker.station.Station.load--source--__codelineno-0-331" name="shakermaker.station.Station.load--source--__codelineno-0-331"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_e</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_e"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-332"><a id="shakermaker.station.Station.load--source--__codelineno-0-332" name="shakermaker.station.Station.load--source--__codelineno-0-332"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_n</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_n"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-333"><a id="shakermaker.station.Station.load--source--__codelineno-0-333" name="shakermaker.station.Station.load--source--__codelineno-0-333"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_t</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_t"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-334"><a id="shakermaker.station.Station.load--source--__codelineno-0-334" name="shakermaker.station.Station.load--source--__codelineno-0-334"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_dt</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_dt"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-335"><a id="shakermaker.station.Station.load--source--__codelineno-0-335" name="shakermaker.station.Station.load--source--__codelineno-0-335"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_tmin</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_tmin"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-336"><a id="shakermaker.station.Station.load--source--__codelineno-0-336" name="shakermaker.station.Station.load--source--__codelineno-0-336"></a>        <span class="bp">self</span><span class="o">.</span><span class="n">_tmax</span> <span class="o">=</span> <span class="n">loaddict</span><span class="p">[</span><span class="s2">"_tmax"</span><span class="p">]</span>
+</span><span id="shakermaker.station.Station.load--source--__span-0-337"><a id="shakermaker.station.Station.load--source--__codelineno-0-337" name="shakermaker.station.Station.load--source--__codelineno-0-337"></a>
+</span><span id="shakermaker.station.Station.load--source--__span-0-338"><a id="shakermaker.station.Station.load--source--__codelineno-0-338" name="shakermaker.station.Station.load--source--__codelineno-0-338"></a>    <span class="k">return</span>
 </span></code></pre></div></td></tr></table></div>
             </details>
     </div>
@@ -4058,7 +4201,7 @@ stations = StationList([sta1, sta2], {})</p>
 
 
         <p>A class to generate receiver layout useful in DRM.</p>
-<p>.. figure::  ../../docs/source/images/drmbox.png
+<p>.. figure::  ../../docs/web/assets/images/drmbox.png
    :scale: 60%
    :align:   center</p>
 <p>:param pos:  Center point of the DRM box in xyz coordinates. 
@@ -4642,7 +4785,7 @@ model.run_fast_faster_op(...)</p>
       <script id="__config" type="application/json">{"annotate": null, "base": "../..", "features": ["navigation.instant", "navigation.tracking", "navigation.tabs", "navigation.sections", "navigation.expand", "navigation.top", "navigation.indexes", "toc.follow", "content.code.copy", "content.code.annotate", "search.suggest", "search.highlight"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.c21346df.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
         <script src="../../javascripts/mathjax.js"></script>
       
