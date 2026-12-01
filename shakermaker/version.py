@@ -1,1 +1,1 @@
-shakermaker_version = "2.4.0"
+shakermaker_version = "2.5.0"
