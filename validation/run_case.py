@@ -144,7 +144,18 @@ def run_engine(model, crust, engine_config, fixed, db, extra):
     kwargs.setdefault("stage2", "time")          # the variants without stage2 are the time path
     if engine_config["method"] == "run":
         crust.depth_tol = 1e-6
-        model.run(**fixed)
+        if engine_config.get("same_cut"):            # run() with the FK cut of the run_inter variants of the case
+            original = shakermaker.ShakerMaker._call_core
+
+            def cut_core(self, *args, **kw):
+                kw["fcut"] = extra["freq_cut"]
+                return original(self, *args, **kw)
+            shakermaker.ShakerMaker._call_core = cut_core
+        try:
+            model.run(**fixed)
+        finally:
+            if engine_config.get("same_cut"):
+                shakermaker.ShakerMaker._call_core = original
     else:
         model.run_inter(stage="all", h5_database_name=db, **kwargs, **fixed)
 
@@ -206,8 +217,7 @@ def run_one(config, name, engine, comm_rank):
         arrays = {}
         if engine_config["method"] == "run_inter":
             from exact_reference import exact_reference
-            arrays["exact"] = exact_reference(model, db, dt, case["tb"], tmin, nout,
-                                            pair_step=engine_config.get("stage2", "time") == "time")
+            arrays["exact"] = exact_reference(model, db, dt, case["tb"], tmin, nout)
     assert np.all(np.isfinite(zen)), "NaN or inf in the response"
     np.savez_compressed(os.path.join(OUTPUT, f"{name}_{engine}.npz"), t=t, names=np.array(names), zen=zen,
                         components=np.array(["z", "e", "n"]), wall_s=wall, **arrays)

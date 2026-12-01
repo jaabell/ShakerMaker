@@ -160,7 +160,7 @@ def _perf_timeline(key, item):
         _PERF_EXTRA.setdefault(key, []).append(item)
 
 
-def _perf_dump(stage, c, total):
+def _perf_dump(stage, c, total, extra=None):
     """Write this rank's counters for one stage to SM_PERF_JSON (if set)."""
     if not _PERF_JSON_DIR:
         return
@@ -175,6 +175,8 @@ def _perf_dump(stage, c, total):
             import resource
             rec["maxrss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
         rec.update({k: v for k, v in _PERF_EXTRA.items()})
+        if extra:
+            rec.update(extra)
         with open(os.path.join(_PERF_JSON_DIR, f"{stage}_rank{rank:04d}.json"), "w") as f:
             json.dump(rec, f)
     except Exception:
@@ -298,9 +300,8 @@ class _STFCache:
         if len(stf.data) == 1:
             r = (None, stf.data[0])
         else:
-            from scipy.interpolate import interp1d
-            t_r = np.arange(stf.t[0], stf.t[-1] + dt, dt)
-            r = (interp1d(stf.t, stf.data, bounds_error=False, fill_value=0.0)(t_r), None)
+            from shakermaker.sourcetimefunction import resample_stf
+            r = (resample_stf(stf.t, stf.data, dt), None)
         self._c[(id(stf), dt)] = (stf, r)
         return r
 
@@ -3079,7 +3080,7 @@ class ShakerMaker:
                   dh0=None,
                   dz_src_min=0.04,
                   dh_min=0.02,
-                  eps_v=0.01,
+                  eps_v=1e-3,
                   eps_s=0.05,
                   f_err=20.0,
                   store='zfp20',
@@ -3116,7 +3117,8 @@ class ShakerMaker:
                   debugMPI=False,
                   showProgress=True,
                   resources=None,
-                  dry_run=False):
+                  dry_run=False,
+                  on_unresolved='raise'):
         """Pipeline with Green's functions interpolated in distance and source depth.
 
         Same use as run_nearest (``stage`` 0, 1, 2 or 'all', one database per
@@ -3144,7 +3146,17 @@ class ShakerMaker:
 
         ``freq_cut`` (Hz): the FK core stops at 1.4 * freq_cut with a cosine taper
         from freq_cut (frequencies below it are the same operations as without the
-        cut); None = up to Nyquist. Recommended: 1.25 times the band of interest.
+        cut). None (default) = 2.5 * ``f_err``; 0 = up to Nyquist. A value below
+        2 * ``f_err`` prints a warning: the cut leaks into the band (V7 against the uncut
+        run, max over the peak: 1.3e-2 at 1.25 * f_err, 7e-3 at 2, 4e-3 at 2.5, 5e-4 at 5).
+
+        ``on_unresolved`` ('raise' default, or 'warn'): when Stage 1 leaves distance
+        cells that miss ``eps_v`` at ``dh_min`` and the largest value error is above 10 %,
+        run_inter raises ValueError after Stage 1 (the database is written); 'warn' only
+        prints the warning, also as the last line of run_inter. The counts
+        ``unresolved_cells`` and ``unresolved_max_error`` go to the Stage 1 perf JSON.
+        Stage 2 raises ValueError when ``dt``, ``nfft`` or ``tb`` differ from the database
+        or ``tmax`` is longer than the database's.
 
         ``decimate`` (with ``freq_cut``): the database keeps one sample
         every q dt (nothing is left above 1.4 * freq_cut) and Stage 2 rebuilds the dt
@@ -3217,6 +3229,14 @@ class ShakerMaker:
                 raise ValueError("ruptures carry their own writers: pass writer=None")
             if len(ruptures) == 0:
                 raise ValueError("ruptures is empty")
+        if on_unresolved not in ('raise', 'warn'):
+            raise ValueError(f"on_unresolved must be 'raise' or 'warn', not {on_unresolved!r}")
+        if freq_cut is None:
+            freq_cut = 2.5 * f_err
+        elif 0 < freq_cut < 2.0 * f_err and rank == 0:
+            print(f"WARNING run_inter: freq_cut = {freq_cut:g} Hz is below 2 * f_err = {2 * f_err:g} Hz; the cut leaks into "
+                  f"the band (measured on V7 against the uncut run, max of the peak: 1.25x 1.3e-2, 2x 7e-3, 2.5x 4e-3, 5x 5e-4). "
+                  f"Default is 2.5 * f_err.", flush=True)
         if dh0 is None:
             dh0 = 2.0 * dh_min
         fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
@@ -3240,14 +3260,25 @@ class ShakerMaker:
         try:
             t_all = perf_counter()
             from shakermaker import run_inter_tensor as _rt
+            n_unres, worst_unres = 0, 0.0
             if stage in (0, 1, 'all'):
                 t_s = perf_counter()
-                _rt.stage01_tensor(self, h5_database_name, fk, tmax, delta_v_rec=delta_v_rec,
+                stats1 = _rt.stage01_tensor(self, h5_database_name, fk, tmax, delta_v_rec=delta_v_rec,
                                         dz_src0=dz_src0, dh0=dh0, dz_src_min=dz_src_min, dh_min=dh_min,
                                         eps_v=eps_v, eps_s=eps_s, f_err=f_err, order=order, store=store,
                                         calls_max=run_plan["stage1"]["calls_max"], src_levels=src_levels,
                                         decimate=decimate, eps_bands=eps_bands, showProgress=showProgress)
-                _perf_dump('stage01_tensor', {}, perf_counter() - t_s)
+                stats1 = stats1 or {}
+                n_unres, worst_unres = int(stats1.get("unresolved_cells", 0)), float(stats1.get("unresolved_max_error", 0.0))
+                if use_mpi and nprocs > 1:
+                    n_unres, worst_unres = comm.bcast((n_unres, worst_unres), root=0)      # rank 0 has the statistics
+                _perf_dump('stage01_tensor', {}, perf_counter() - t_s,
+                           extra={"unresolved_cells": n_unres, "unresolved_max_error": worst_unres})
+                if n_unres and worst_unres > 0.10 and on_unresolved == 'raise':
+                    raise ValueError(
+                        f"run_inter Stage 1: {n_unres} distance cells miss eps_v = {eps_v:g} at dh_min = {1000 * dh_min:g} m "
+                        f"(largest value error {100 * worst_unres:.1f} %, freq_cut = {freq_cut:g} Hz). Use a smaller dh_min "
+                        f"(near field), a larger eps_v or a lower freq_cut, or on_unresolved='warn' to continue.")
             if stage in (2, 'all') and stage2 == 'freq':
                 from shakermaker.stage2_freq import stage2_freq
                 stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
@@ -3260,6 +3291,9 @@ class ShakerMaker:
                                   receiver_block=run_plan["stage2"]["receiver_block"])
             if rank == 0 and showProgress:
                 print(f"run_inter (tensor) stage={stage}: {perf_counter() - t_all:.1f} s", flush=True)
+            if rank == 0 and n_unres:
+                print(f"WARNING run_inter: {n_unres} distance cells missed eps_v = {eps_v:g} at dh_min = {1000 * dh_min:g} m "
+                      f"(largest value error {100 * worst_unres:.1f} %); see Stage 1.", flush=True)
         finally:
             if own_tol is None:
                 del crust.depth_tol

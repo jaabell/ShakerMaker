@@ -34,10 +34,10 @@ def evaluate(config, name, engine, parameters):
         return dict(status="NOT RUN", note=open(notrun).read().strip() if os.path.exists(notrun) else "no output file")
     metrics = metrics_sw4(config, name, case, engine) if case["kind"] == "sw4" else metrics_interp(name, case, engine)
     thresholds = {**case.get("thresholds", {}), **case.get("thresholds_engine", {}).get(engine, {})}
-    if engine == "run":                     # the reference has no comparison with itself: those thresholds do not apply to it
+    if engine in ("run", "run_cut"):        # the references have no comparison with themselves: those thresholds do not apply
         thresholds = {k: v for k, v in thresholds.items() if k not in ("drm_layer_nrms_max", "exact_max_rel", "run_max_rel")}
     failed = check(metrics, thresholds)
-    status = "FAIL" if failed else ("REF" if case["kind"] == "interp" and engine == "run" else "PASS")   # REF: the reference itself
+    status = "FAIL" if failed else ("REF" if case["kind"] == "interp" and engine in ("run", "run_cut") else "PASS")   # REF: the reference itself
     return dict(metrics, status=status, note="; ".join(failed))
 
 
@@ -68,7 +68,7 @@ def main(argv):
               + (f"  ({r['note']})" if r.get("note") else ""))
     os.makedirs(os.path.dirname(csv_path), exist_ok=True)
     fields = ["case", "engine", "status", "note", "n", "n_excluded", "cc_med", "cc_min", "peak_med", "lag_med", "nrms_med",
-              "drm_nrms", "exact_med", "exact_max", "run_med", "run_max", "wall_s"]
+              "drm_nrms", "exact_med", "exact_max", "run_med", "run_max", "uncut_med", "uncut_max", "wall_s"]
     with open(csv_path, "w", newline="") as f:
         writer = csv.DictWriter(f, fieldnames=fields, extrasaction="ignore")
         writer.writeheader()

@@ -56,7 +56,7 @@ Errors of the result:
 |---|---|---|
 | L1 | Receiver within about 25 m of the depth of a source or subfault, at any horizontal distance | spurious pulse before the P wave, long-period drift, peaks up to 8 times; `run_inter` warns about cells it cannot resolve; keep at least 25 m of separation |
 | L2 | Coarse `dk` with shallow sources | false arrivals (ghost sources) inside the window; use `dk` 0.025 |
-| L3 | Content above `freq_cut` | the core does not compute above 1.4 `freq_cut`, with a taper between the two; set `freq_cut` to 1.25 times the band |
+| L3 | Content above `freq_cut` | the core does not compute above 1.4 `freq_cut`, with a taper between the two; the default is 2.5 times `f_err` (warning below 2 times) |
 | L4 | Very close pairs in the horizontal (near field) | the distance grid cannot resolve the Green's function between nodes of `dh_min`; lower `dh_min` where the warning asks |
 
 Conventions: L5, a source within 1 mm of an interface takes the material below it (from 1 m, each source is in its real

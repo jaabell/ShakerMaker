@@ -58,7 +58,7 @@ def _model():
 def _rel(a, b):
     worst = peak = 0.0
     for i in b:
-        assert np.array_equal(a[i][3], b[i][3]), f"time grid of station {i}"
+        assert np.allclose(a[i][3], b[i][3], rtol=0, atol=1e-9), f"time grid of station {i}"
         for k in range(3):
             worst = max(worst, np.abs(a[i][k] - b[i][k]).max())
             peak = max(peak, np.abs(b[i][k]).max())

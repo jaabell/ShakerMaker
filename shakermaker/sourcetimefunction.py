@@ -4,6 +4,16 @@ import scipy.signal as sig
 from scipy.interpolate import interp1d
 
 
+def resample_stf(t, data, dt):
+    """STF samples on the grid t[0], t[0] + dt, ... (up to t[-1] + dt, zero outside t).
+
+    The one resampling of the three Stage 2 engines: ``run`` (through ``convolve``, with the pair's own step
+    dt = t[1] - t[0]), the time path and the frequency path of ``run_inter`` (through ``_STFCache``, with the nominal dt).
+    """
+    t_r = np.arange(t[0], t[-1] + dt, dt)
+    return interp1d(t, data, bounds_error=False, fill_value=0.0)(t_r)
+
+
 class SourceTimeFunction(metaclass=abc.ABCMeta):
 
     def __init__(self, dt=-1):
@@ -69,9 +79,7 @@ class SourceTimeFunction(metaclass=abc.ABCMeta):
         # Resample the STF to the signal's dt. self.t may have a finer
         # resolution than dt (e.g. Brune generates self.t at self._dt/10 for
         # internal waveform accuracy); this brings it onto the signal grid.
-        t_stf_r = np.arange(self.t[0], self.t[-1] + dt, dt)
-        stf_r   = interp1d(self.t, self.data,
-                            bounds_error=False, fill_value=0.0)(t_stf_r)
+        stf_r = resample_stf(self.t, self.data, dt)
 
         # FFT convolution. Result truncated to the val grid and scaled by dt.
         val_stf = sig.fftconvolve(val, stf_r, mode="full")[0:len(val)] * dt

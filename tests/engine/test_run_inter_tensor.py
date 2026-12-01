@@ -55,14 +55,14 @@ def _pairs(r):
 
 
 def test_loose_tolerance(runs):
-    assert _rel(runs["loose_f32"], runs["ref"]) < 5e-3
+    assert _rel(runs["loose_f32"], runs["ref"]) < 4e-3                # 1.9e-3 measured
     assert _rel_diff(runs["loose_f32"], runs["ref"], _pairs(runs["ref"])) < 3e-2
 
 
 def test_converges_with_tolerance(runs):
     e_loose = _rel(runs["loose_f32"], runs["ref"])
     e_strict = _rel(runs["strict"], runs["ref"])
-    assert e_strict < 1e-3 and e_strict < 0.5 * e_loose
+    assert e_strict < 4e-4 and e_strict < 0.5 * e_loose            # 1.9e-4 measured
 
 
 def test_fewer_calls_than_nodes(runs):
