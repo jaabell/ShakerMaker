@@ -42,7 +42,11 @@ sparse stations where reuse is acceptable.
   `stage2_tensor` (Stage 2).
 - `shakermaker/stage2_freq.py` — `stage2_freq` (Stage 2 in the frequency
   domain, `stage2='freq'`), `_kernel` (numba, one source and one receiver
-  level per call), `fft_size`.
+  level per call), `fft_size`, `subtrav_t0` (arrival times of many distances
+  in one `core.subtravn` call, bit-identical to `_subtrav_t0`),
+  `owned_receivers` (receiver ownership per rank).
+- `shakermaker/core/subtrav.f`, `core.pyf` — `subtravn`, `subtrav` for an
+  array of distances.
 - `shakermaker/station.py` — `lagrange4_taps`, `add_shifted` (placement with a
   fraction of a sample; used by every Stage 2 path, `run_nearest` included).
 - `shakermaker/core/subfk.f`, `subgreen.f`, `core.pyf` — optional `fcutin`
@@ -75,6 +79,7 @@ model.run_inter(
     stage2='time',               # 'time' (stage2_tensor) | 'freq' (stage2_freq, opt-in)
     precision='complex64',       # stage2='freq': 'complex64' | 'complex128'
     node_spectrum='truncated',   # stage2='freq': 'truncated' (exact) | 'direct' (speed tests)
+    resume=False,                # stage2='freq': continue from <output>.ckpt/
 )
 ```
 
@@ -163,7 +168,14 @@ before Stage 2.
   ~4e-7 (velocity) / 1e-6 (acceleration) low-passed at 1.4·`freq_cut`. Compare
   outputs after that low-pass: above it the frequency path has nothing.
   Output time grid: `tmin + k*dt` with the nominal `dt`. Needs `order=3`.
-  Memory: `nsta*3*nf*8` bytes per process (complex64).
+  Memory: `n_own*3*nf*8` bytes per process (complex64), `n_own = nsta/procs`.
+- **`stage2='freq'` with MPI**: receiver ownership (no `Reduce`), node spectra
+  per source depth in one shared-memory window per machine, finished receivers
+  sent to rank 0 and written in arrival order. Checkpoints every 5 % of the
+  sources in `<output>.ckpt/rank<NNNN>.npz`; `resume=True` needs the same number
+  of processes. The plan dict (PR85) can set `stage2.checkpoint_fraction`; a plan
+  that splits a process's receivers in blocks is refused. Needs the rebuilt
+  core (`core.subtravn`).
 
 ## Validation summary
 
@@ -177,7 +189,7 @@ before Stage 2.
   correlation 0.975–0.988, response spectra 0.5–5 s median ratio 0.97–0.99.
 - Cost of that box (dt 0.005 s, 10 Hz, 64 processes): Stage 1 34 min
   (10.7 GB database), Stage 2 38 min (7.7 GB output).
-- `stage2='freq'` (`tests/engine/test_stage2_freq.py`, B21 X5 model): against
+- `stage2='freq'` (`tests/engine/test_stage2_freq.py`: 331 receivers, 16 sources, 12.5 Hz): against
   the exact-placement reference 3.9e-7 (velocity), 1.1e-6 (acceleration); time
   path against it 3.0e-4; complex64 against complex128 3.9e-7; `'direct'` node
   spectrum 1.6e-4. 4 ranks against 1 rank: 3e-16 (complex128).

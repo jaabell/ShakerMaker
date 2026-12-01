@@ -124,7 +124,7 @@ contribution wraps around.
 **Why it is more exact.** The time path places every pair at its first arrival
 with a 4-point Lagrange interpolation, whose amplitude error near the top of
 the band is a few 1e-4 (1.7e-4 in velocity and 9.7e-4 in acceleration on the
-B21 X5 test, 12.5 Hz band at `dt` 0.005 s). In the frequency domain the
+test box of `tests/engine/test_stage2_freq.py`, 12.5 Hz band at `dt` 0.005 s). In the frequency domain the
 placement is an exact phase shift: against an exact reference (the time path
 with an exact FFT shift instead of the Lagrange taps) the frequency path agrees
 to 4e-7 in velocity and 1e-6 in acceleration, low-passed at 1.4 × `freq_cut`.
@@ -147,18 +147,41 @@ times cheaper per node, for speed tests only.
 | `stage2` | `'time'` (default), `'freq'` | which Stage 2 runs; `'freq'` needs `scheme='tensor'` and `order=3` |
 | `precision` | `'complex64'` (default), `'complex128'` | spectra and receiver accumulation; complex64 agrees with complex128 to 4e-7 |
 | `node_spectrum` | `'truncated'` (default), `'direct'` | see above |
+| `resume` | `False` (default) | continue an interrupted `stage2='freq'` from its checkpoints |
 
-**Memory.** Every process keeps the spectra of all receivers,
-`nsta × 3 × nf × 8` bytes in complex64 (16 in complex128), with `nf` the bins up
-to 1.4 × `freq_cut` (about `1.4 freq_cut × N dt`): 1.4 GB for 8 179 receivers
-and 7 168 bins. On top of that, the spectra of the nodes of one source depth
-(`8 × nf × 8` bytes per node). With MPI the sources are split among the ranks
-and the spectra are summed with one `Reduce` at the end.
+**Processes.** Every process owns a share of the receivers (dealt in turn by
+receiver depth, so each gets its part of every depth) and sums **all** the
+sources for them; there is no `Reduce`. The sources are taken by source depth:
+the processes of one machine compute the node spectra of that depth once,
+together, in shared memory, and then all read them. When a process has summed
+every source for a receiver it transforms it back and sends it to rank 0, which
+writes it on arrival, between its own sums. A slow machine only delays its own
+receivers; the processes of one machine move from one source depth to the next
+together.
+
+**Memory.** Every process keeps the spectra of its own receivers,
+`n_own × 3 × nf × 8` bytes in complex64 (16 in complex128), with
+`n_own = nsta / processes` and `nf` the bins up to 1.4 × `freq_cut` (about
+`1.4 freq_cut × N dt`): 88 MB per process for 8 179 receivers, 7 168 bins and
+16 processes. Each machine also holds the spectra of the nodes of one source
+depth once (`8 × nf × 8` bytes per node).
+
+**Checkpoints and resume.** Every 5 % of the sources each process saves its
+spectra to `<output>.ckpt/rank<NNNN>.npz` (`<output>` is the writer's file, or
+the database name when the writer has none), one atomic file per process. If the
+run stops, run the same Stage 2 again with `resume=True` and the same number of
+processes: each process continues after its last checkpoint (it starts from the
+first source if its file is missing or from another run), and the result is
+the same as an uninterrupted run. The folder is removed when Stage 2 ends.
 
 ```python
 model.run_inter(stage=2, h5_database_name=db, scheme="tensor", stage2="freq",
                 writer=writer, **params)
+# after an interruption, the same call with resume=True
 ```
+
+The arrival times use `core.subtravn` (one call per source and receiver
+depth); rebuild the core after updating.
 
 ## Reading the output of Stage 1
 

@@ -3103,6 +3103,7 @@ class ShakerMaker:
                   stage2='time',
                   precision='complex64',
                   node_spectrum='truncated',
+                  resume=False,
                   # General
                   verbose=False,
                   debugMPI=False,
@@ -3161,6 +3162,10 @@ class ShakerMaker:
         placed by an exact phase shift, accumulated in ``precision`` ('complex64' or
         'complex128') from node spectra ``node_spectrum`` 'truncated' (default) or
         'direct' (faster, ~1e-4 of the peak before the first arrival; speed tests only).
+        With 'freq' every process owns a share of the receivers and sums all sources for
+        them, keeps a checkpoint of its spectra in ``<output>.ckpt/`` every 5 % of the
+        sources, and ``resume=True`` continues an interrupted Stage 2 from there.
+
 
         ``resources`` (dict, optional): the resource policy, above ``shakermaker.toml`` and the
         ``SM_*`` variables (shakermaker/planner.py): ``device`` 'auto' | 'cpu' | 'gpu',
@@ -3185,6 +3190,8 @@ class ShakerMaker:
                                           resources=resources, dry_run=dry_run, show=showProgress)
         if dry_run:
             return run_plan
+        if resume and stage2 != 'freq':
+            raise ValueError("resume needs stage2='freq'")
         _NODE_MONITOR.start()
         crust = self._crust
         own_tol = crust.__dict__.get("depth_tol")
@@ -3204,7 +3211,7 @@ class ShakerMaker:
                 from shakermaker.stage2_freq import stage2_freq
                 stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                             writer=writer, writer_mode=writer_mode, precision=precision,
-                            node_spectrum=node_spectrum, showProgress=showProgress)
+                            node_spectrum=node_spectrum, resume=resume, plan=run_plan, showProgress=showProgress)
             elif stage in (2, 'all'):
                 _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                                   writer=writer, writer_mode=writer_mode, showProgress=showProgress,

@@ -95,6 +95,16 @@ python module core ! in
             real :: x
             real intent(out) :: tt0
         end subroutine subtrav
+        subroutine subtravn(ne,vab,hh,srclay,rcvlay,nx,x,tt0) ! in :core:subtrav.f
+            integer :: ne
+            real depend(ne), dimension(ne) :: vab
+            real depend(ne), dimension(ne) :: hh
+            integer :: srclay
+            integer :: rcvlay
+            integer, optional, check(len(x)>=nx), depend(x) :: nx=len(x)
+            real dimension(nx) :: x
+            real dimension(nx), intent(out), depend(nx) :: tt0
+        end subroutine subtravn
     end interface
 end python module core
 
