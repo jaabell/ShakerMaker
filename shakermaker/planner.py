@@ -436,17 +436,31 @@ def estimate_line(p):
 def plan_run_inter(model, fk, tmin, tmax, dh_min, dh0, order=3, delta_v_rec=1e-5, resources=None,
                    dry_run=False, show=True):
     """Policy, detection, plan; rank 0 prints the plan line (and the estimate with dry_run)
-    and every rank returns the same plan dict."""
+    and every rank returns the same plan dict.
+
+    plan() runs on rank 0 alone, not on every rank: resources are detected per-process above,
+    so a plan computed independently on each rank could legitimately differ across heterogeneous
+    nodes, which bcast from a single rank avoids. But that means a bad policy (e.g. device='gpu'
+    with no usable GPU) raises on rank 0 only; every other rank is already waiting in the bcast
+    below and would hang forever if rank 0's exception were left to propagate before reaching it.
+    So rank 0 catches it and the bcast carries the failure (or lack of one) to every rank, which
+    then raises together instead of some ranks hanging.
+    """
     from shakermaker import shakermaker as smod
     policy = read_policy(resources)
     detected = detect_resources(policy["device"])
-    p = None
+    p, error = None, None
     if smod.rank == 0:
-        p = plan(problem_of(model, fk, tmin, tmax, dh_min, dh0, order, delta_v_rec), detected, policy)
-        if show or dry_run:
-            print(plan_line(p), flush=True)
-        if dry_run:
-            print(estimate_line(p), flush=True)
+        try:
+            p = plan(problem_of(model, fk, tmin, tmax, dh_min, dh0, order, delta_v_rec), detected, policy)
+            if show or dry_run:
+                print(plan_line(p), flush=True)
+            if dry_run:
+                print(estimate_line(p), flush=True)
+        except Exception as exc:
+            error = str(exc)
     if smod.use_mpi and smod.nprocs > 1:
-        p = smod.comm.bcast(p, root=0)
+        p, error = smod.comm.bcast((p, error), root=0)
+    if error is not None:
+        raise RuntimeError(f"run_inter planning failed on rank 0: {error}")
     return p
