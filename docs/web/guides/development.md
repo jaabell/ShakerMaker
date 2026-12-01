@@ -38,6 +38,7 @@ With the venv active, from the worktree:
 
 ```bash
 tools/dev/accept.sh        # 4 MPI ranks; tools/dev/accept.sh 8 for another count
+tools/dev/accept.sh --validation        # also the fast validation cases (guides/validation.md)
 ```
 
 It sets `OMP_NUM_THREADS=1`, `HDF5_USE_FILE_LOCKING=FALSE` and

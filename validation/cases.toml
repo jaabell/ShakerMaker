@@ -1,0 +1,536 @@
+# Validation cases V1-V7 (see README.md). Paths are relative to the repository root.
+#
+# kind "sw4":    receivers selected by name from a receivers file, ShakerMaker against a stored SW4 solution
+#                (and against the exact engine where the case lists it)
+# kind "interp": interpolation method of run_inter on a small DRM box, against run and against exact_reference.py
+# tier "fast":   minutes on a PC;  tier "slow": the finite-fault cases, run with --validation-full
+#
+# A case whose reference file is missing prints "SKIP <case>: reference not present".
+
+[compare]
+dt = 0.01                    # s, common time step of the comparison
+max_lag_s = 0.15             # s, search window of the best-lag correlation
+onset_fraction = 0.20        # first arrival: first sample above this fraction of the trace peak (3-component norm, band-passed)
+nodal_fraction = 0.05        # components with less energy than this fraction of the strongest one are not scored
+
+[fk]
+dt = 0.02
+nfft = 2048
+tb = 100
+dk = 0.025                   # avoids the wavenumber ghost sources of a source at 0.5 km
+smth = 1
+sigma = 2
+kc = 15.0
+
+[media.loh1]                 # 1 km at Vs 2 km/s over a half-space at 3.464 km/s
+layers = [[1.0, 4.0, 2.0, 2.6], [0.0, 6.0, 3.464, 2.7]]     # thickness km, vp, vs km/s, density g/cm3
+sigma = 0.06                 # s, Gaussian source time function
+tmax = 12.0
+source_depth_km = { p1 = 2.0, p2 = 0.5, p3 = 1.0 }     # p3: on the interface (V4)
+
+[media.layered]              # 200 m at Vs 0.75, 800 m at 1.57, 14.5 km at 3.14, half-space at 4.0
+layers = [[0.2, 1.32, 0.75, 2.40], [0.8, 2.75, 1.57, 2.50], [14.5, 5.50, 3.14, 2.50], [0.0, 7.00, 4.00, 2.67]]
+sigma = 0.1
+tmax = 15.0
+source_depth_km = { p1 = 6.0, p2 = 0.5, p3 = 0.2 }     # p3: on the first interface (V4)
+
+[sources]
+angles = [30.0, 60.0, 45.0]  # strike, dip, rake: oblique, no component on a nodal plane everywhere
+m0_point = 1.0e16            # N m
+
+[engines.run]                # direct engine, one Green's function per pair: the exact reference
+method = "run"
+
+[engines.run_inter]          # the production configuration of the tensor scheme
+method = "run_inter"
+scheme = "tensor"
+f_err = 2.0
+freq_cut = 2.5
+dh_min = 0.02
+eps_v = 0.01
+eps_s = 0.05
+store = "zfp20"
+decimate = true
+
+# ---------------------------------------------------------------------------------------------- V1
+# Deep point source, receivers at 4 and 8 km: absolute phase and amplitude.
+
+[cases.v1_loh1_deep_source]
+title = "layer over half-space, deep point source, surface ring at 4 and 8 km"
+kind = "sw4"
+tier = "fast"
+why = "absolute phase and amplitude of a deep point source at 4 and 8 km, where any shift in time or moment scale shows"
+medium = "loh1"
+source = "p1"
+data = "examples/17_sw4_reference/data"
+select = "^ring_r[48]_"
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 300
+[cases.v1_loh1_deep_source.thresholds]
+cc_min = 0.99
+peak_min = 0.95
+peak_max = 1.05
+lag_max_samples = 2
+
+[cases.v1_layered_deep_source]
+title = "layered crust, deep point source, surface ring at 4 and 8 km"
+kind = "sw4"
+tier = "fast"
+why = "absolute phase and amplitude of a deep point source at 4 and 8 km, where any shift in time or moment scale shows"
+medium = "layered"
+source = "p1"
+data = "examples/17_sw4_reference/data"
+select = "^ring_r[48]_"
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 600
+[cases.v1_layered_deep_source.thresholds]
+cc_min = 0.99
+peak_min = 0.95
+peak_max = 1.05
+lag_max_samples = 2
+
+# ---------------------------------------------------------------------------------------------- V2
+# Receivers at 1 km from the source epicentre: near field, kc and dh_min.
+
+[cases.v2_loh1_near_ring]
+title = "layer over half-space, deep point source, surface ring at 1 km"
+kind = "sw4"
+tier = "fast"
+why = "near field at 0.5 to 1 km: the wavenumber step and the distance spacing must keep phase and amplitude"
+medium = "loh1"
+source = "p1"
+data = "examples/17_sw4_reference/data"
+select = "^ring_r1_"
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 120
+[cases.v2_loh1_near_ring.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+[cases.v2_layered_near_ring]
+title = "layered crust, deep point source, surface ring at 1 km"
+kind = "sw4"
+tier = "fast"
+why = "near field at 0.5 to 1 km: the wavenumber step and the distance spacing must keep phase and amplitude"
+medium = "layered"
+source = "p1"
+data = "examples/17_sw4_reference/data"
+select = "^ring_r1_"
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 300
+[cases.v2_layered_near_ring.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+# Needs validation/data/r2/: the 0.5 km ring of the trimmed verticals-and-ring references (README, "Data").
+[cases.v2_r2_half_km_ring]
+title = "point source with a surface ring at 0.5 km (trimmed reference)"
+kind = "sw4"
+tier = "fast"
+why = "near field at 0.5 to 1 km: the wavenumber step and the distance spacing must keep phase and amplitude"
+medium = "layered"
+source = "p2"
+tmax = 8.0                   # the reference lasts 8 s
+reference = "validation/data/r2/ring_half_km.npz"
+receivers = "validation/data/r2/ring_half_km_receivers.csv"
+select = "^ring_"
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+[cases.v2_r2_half_km_ring.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+[cases.v2_r2_half_km_ring_loh1]
+title = "layer over half-space, point source at 0.5 km with a surface ring at 0.5 km (trimmed reference)"
+kind = "sw4"
+tier = "fast"
+why = "near field at 0.5 to 1 km: the wavenumber step and the distance spacing must keep phase and amplitude"
+medium = "loh1"
+source = "p2"
+tmax = 8.0
+sigma = 0.1                  # the SW4 deck of the twin uses freq 10 Hz (the medium's 0.06 is the examples' deck)
+reference = "validation/data/r2/ring_half_km_loh1.npz"
+receivers = "validation/data/r2/ring_half_km_loh1_receivers.csv"
+select = "^ring_"
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+[cases.v2_r2_half_km_ring_loh1.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+# ---------------------------------------------------------------------------------------------- V3
+# Shallow point source at 0.5 km: reflected phases, ghost sources of the wavenumber integration.
+
+[cases.v3_loh1_shallow_source]
+title = "layer over half-space, point source at 0.5 km, surface ring and epicentre"
+kind = "sw4"
+tier = "fast"
+why = "a shallow source: reflected phases and the wavenumber ghost sources must not enter the window"
+medium = "loh1"
+source = "p2"
+data = "examples/17_sw4_reference/data"
+select = "^(ring_|epi_z00000)"
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 300
+[cases.v3_loh1_shallow_source.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+[cases.v3_layered_shallow_source]
+title = "layered crust, point source at 0.5 km (under the soft layers), surface ring and epicentre"
+kind = "sw4"
+tier = "fast"
+why = "a shallow source: reflected phases and the wavenumber ghost sources must not enter the window"
+medium = "layered"
+source = "p2"
+data = "examples/17_sw4_reference/data"
+select = "^(ring_|epi_z00000)"
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 600
+[cases.v3_layered_shallow_source.thresholds]
+cc_min = 0.94                # 0.946 measured on rings to 8 km; 0.981 over all receivers (18_sw4_engines): the lag of SW4's effective interface (L10) grows with distance
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+# ---------------------------------------------------------------------------------------------- V4
+# Receivers around the source depth (above and below, and under the source on the epicentral vertical).
+# min_dz_km: receivers closer than this to the source depth are listed but not scored (known limitation L1).
+
+[cases.v4_loh1_vertical_deep]
+title = "layer over half-space, verticals at 1 km and epicentre, source at 2 km"
+kind = "sw4"
+tier = "fast"
+why = "receivers around and under the source depth: the error must stay within 25 m of the source depth and the inverted branch under it must be right"
+medium = "loh1"
+source = "p1"
+data = "examples/17_sw4_reference/data"
+select = "^(prof_r1_|epi_)"
+min_dz_km = 0.025
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 300
+[cases.v4_loh1_vertical_deep.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+[cases.v4_loh1_vertical_shallow]
+title = "layer over half-space, verticals at 1 km and epicentre, source at 0.5 km"
+kind = "sw4"
+tier = "fast"
+why = "receivers around and under the source depth: the error must stay within 25 m of the source depth and the inverted branch under it must be right"
+medium = "loh1"
+source = "p2"
+data = "examples/17_sw4_reference/data"
+select = "^(prof_r1_|epi_)"
+min_dz_km = 0.025
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 300
+[cases.v4_loh1_vertical_shallow.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+[cases.v4_layered_vertical_deep]
+title = "layered crust, verticals at 1 km and epicentre, source at 6 km"
+kind = "sw4"
+tier = "fast"
+why = "receivers around and under the source depth: the error must stay within 25 m of the source depth and the inverted branch under it must be right"
+medium = "layered"
+source = "p1"
+data = "examples/17_sw4_reference/data"
+select = "^(prof_r1_|epi_)"
+min_dz_km = 0.025
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 600
+[cases.v4_layered_vertical_deep.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+[cases.v4_layered_vertical_shallow]
+title = "layered crust, verticals at 1 km and epicentre, source at 0.5 km"
+kind = "sw4"
+tier = "fast"
+why = "receivers around and under the source depth: the error must stay within 25 m of the source depth and the inverted branch under it must be right"
+medium = "layered"
+source = "p2"
+data = "examples/17_sw4_reference/data"
+select = "^(prof_r1_|epi_)"
+min_dz_km = 0.025
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+expected_runtime_s = 600
+[cases.v4_layered_vertical_shallow.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+# Needs validation/data/r2/: verticals with nodes at 0, +-1, +-2, +-5 cells of the source depth, for a
+# half-space-over-layer medium and a layered one, one of them with the source on an interface.
+[cases.v4_r2_source_on_interface]
+title = "point source on an interface, vertical with nodes around the source depth (trimmed reference)"
+kind = "sw4"
+tier = "fast"
+why = "receivers around and under the source depth: the error must stay within 25 m of the source depth and the inverted branch under it must be right"
+medium = "layered"
+source = "p3"
+tmax = 8.0                   # the reference lasts 8 s
+reference = "validation/data/r2/vertical_on_interface.npz"
+receivers = "validation/data/r2/vertical_on_interface_receivers.csv"
+select = "^prof_"
+min_dz_km = 0.025
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+# No peak thresholds for this case. With the source exactly on the first interface of the layered crust (rigidity 1.35 -> 6.2 GPa)
+# the amplitude is not a property of the engine: `run` (one exact FK call per pair) and `run_inter` give the same ShakerMaker/SW4 peak
+# ratio to three digits (median 1.255 and 1.256) and it changes by a step at the source depth, about 0.58 above it and 1.2-1.3 below
+# (G2 job and local `--tier all`), so the SW4 amplitude of a point source sitting on an interface is ambiguous. The phase is not:
+# correlation 0.993 (median) and the first-arrival lag stay enforced. The same geometry in `loh1` (the `_loh1` twin) keeps its peak
+# thresholds and passes at 0.96. The measured values are in docs/web/guides/validation.md.
+[cases.v4_r2_source_on_interface.thresholds]
+cc_min = 0.97
+lag_max_samples = 2
+
+[cases.v4_r2_source_on_interface_loh1]
+title = "layer over half-space, point source on the interface at 1 km, vertical around the source depth (trimmed reference)"
+kind = "sw4"
+tier = "fast"
+why = "receivers around and under the source depth: the error must stay within 25 m of the source depth and the inverted branch under it must be right"
+medium = "loh1"
+source = "p3"
+tmax = 8.0
+sigma = 0.1                  # the SW4 deck of the twin uses freq 10 Hz (the medium's 0.06 is the examples' deck)
+reference = "validation/data/r2/vertical_on_interface_loh1.npz"
+receivers = "validation/data/r2/vertical_on_interface_loh1_receivers.csv"
+select = "^prof_"
+min_dz_km = 0.025
+band = [0.1, 2.0]
+engines = ["run", "run_inter"]
+[cases.v4_r2_source_on_interface_loh1.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+# ---------------------------------------------------------------------------------------------- V5
+# Receivers buried in a DRM box under a finite fault. run is not run here (256 subfaults: hours); the exact
+# reference is the stored result of the one-Green's-function-per-pair engine.
+
+[cases.v5_loh1_drm_box_fault]
+title = "layer over half-space, 24 DRM-box nodes under a 256-subfault fault"
+kind = "sw4"
+tier = "slow"
+why = "receivers buried in a DRM box under a finite fault: the two layers of the box must agree and amplitude and phase hold at depth"
+medium = "loh1"
+source = "f1"
+data = "examples/17_sw4_reference/data"
+select = "^drm_"
+band = [0.1, 2.0]
+engines = ["run_inter"]
+exact = "examples/17_sw4_reference/data/sm/loh1_f1_exact.npz"
+expected_runtime_s = 1800
+[cases.v5_loh1_drm_box_fault.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+drm_layer_nrms_max = 0.05
+[cases.v5_loh1_drm_box_fault.skip]
+run = "256 subfaults: run takes hours; the exact reference is the stored one"
+
+[cases.v5_layered_drm_box_fault]
+title = "layered crust, 24 DRM-box nodes under a 256-subfault fault"
+kind = "sw4"
+tier = "slow"
+why = "receivers buried in a DRM box under a finite fault: the two layers of the box must agree and amplitude and phase hold at depth"
+medium = "layered"
+source = "f1"
+data = "examples/17_sw4_reference/data"
+select = "^drm_"
+band = [0.1, 2.0]
+engines = ["run_inter"]
+exact = "examples/17_sw4_reference/data/sm/layered_f1_exact.npz"
+expected_runtime_s = 3600
+[cases.v5_layered_drm_box_fault.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+drm_layer_nrms_max = 0.05
+[cases.v5_layered_drm_box_fault.skip]
+run = "256 subfaults: run takes hours; the exact reference is the stored one"
+
+# Needs validation/data/r4/ and the FFSP file of a Mw 6.7 rupture (`results_rup_bl_1.h5`, not in the repository), whose path goes in
+# the environment variable SM_R4_RUPTURE (without it the case prints SKIP). The medium is the `layered` crust. The receivers file is
+# relative to the centre of the box, given in `origin_km` (north, east, km, in the frame of the FFSP source). The engine runs a
+# production parameter set scaled to the 5 Hz band: dt 0.005 s, FFT window 163.84 s, tb 2 s, dh_min 0.020 * 20 / 5 km, freq_cut 2.5 * band.
+[cases.v5_r4_box_rupture]
+title = "30 buried receivers of a DRM box at 5 Hz under a finite rupture (trimmed reference)"
+kind = "sw4"
+tier = "slow"
+why = "receivers buried in a DRM box under a finite fault: the two layers of the box must agree and amplitude and phase hold at depth"
+medium = "layered"
+tmax = 71.2                  # s, window of the box comparison
+rupture_env = "SM_R4_RUPTURE"
+origin_km = [6293.26330981, 356.78500779]
+fk = { dt = 0.005, nfft = 32768, tb = 400, dk = 0.1, smth = 1, sigma = 2, kc = 30.0 }
+inter = { f_err = 5.0, freq_cut = 12.5, dh_min = 0.08, eps_v = 0.001, taper = 0.9, pmax = 1 }
+reference = "validation/data/r4/box_rupture.npz"
+receivers = "validation/data/r4/box_rupture_receivers.csv"
+select = "^drm_"
+band = [0.1, 5.0]
+engines = ["run_inter"]
+[cases.v5_r4_box_rupture.thresholds]
+cc_min = 0.60
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+
+# ---------------------------------------------------------------------------------------------- V6
+# Finite fault with real rupture times: sum of subfaults, radiation, patch size.
+
+[cases.v6_loh1_finite_fault]
+title = "layer over half-space, 256-subfault fault, surface ring and epicentre"
+kind = "sw4"
+tier = "slow"
+why = "the sum of subfaults with real rupture times: radiation and patch size must reproduce the finite-fault motion"
+medium = "loh1"
+source = "f1"
+data = "examples/17_sw4_reference/data"
+select = "^(ring_|epi_z00000)"
+band = [0.1, 2.0]
+engines = ["run_inter"]
+expected_runtime_s = 1800
+[cases.v6_loh1_finite_fault.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+[cases.v6_loh1_finite_fault.skip]
+run = "256 subfaults: run takes hours"
+
+[cases.v6_layered_finite_fault]
+title = "layered crust, 256-subfault fault, surface ring and epicentre"
+kind = "sw4"
+tier = "slow"
+why = "the sum of subfaults with real rupture times: radiation and patch size must reproduce the finite-fault motion"
+medium = "layered"
+source = "f1"
+data = "examples/17_sw4_reference/data"
+select = "^(ring_|epi_z00000)"
+band = [0.1, 2.0]
+engines = ["run_inter"]
+expected_runtime_s = 3600
+[cases.v6_layered_finite_fault.thresholds]
+cc_min = 0.97
+peak_min = 0.85
+peak_max = 1.15
+lag_max_samples = 2
+[cases.v6_layered_finite_fault.skip]
+run = "256 subfaults: run takes hours"
+
+# ---------------------------------------------------------------------------------------------- V7
+# Interpolation method of run_inter(scheme='tensor') on a small DRM box (3 x 3 x 2 elements of 5 m, six point
+# sources at three depths with different mechanisms and rupture times, layered crust), band 10 Hz.
+# Error = max |difference| / peak per trace after a brick-wall low-pass at band_hz, median and maximum over the receivers,
+# against run (everything: distance interpolation, decimated base, time placement) and against the exact-shift
+# reference built from the database of the same variant (time placement only).
+
+[cases.v7_interpolation_method]
+title = "run_inter tensor variants on a DRM box: decimate, eps_v, time placement"
+kind = "interp"
+tier = "fast"
+why = "the interpolation of run_inter (distance, decimated base, frequency cut, time placement) must stay within its measured error of the exact engines"
+band_hz = 10.0
+dt = 0.005
+nfft = 1024
+tb = 80
+dk = 0.05
+tmax = 2.0
+engines = ["run", "tensor_dec_eps01", "tensor_nodec_eps01", "tensor_dec_eps001", "tensor_dec_eps01_freq", "tensor_dec_eps001_freq"]
+expected_runtime_s = 600
+
+[cases.v7_interpolation_method.inter]   # arguments common to the run_inter variants (band 10 Hz, freq_cut 1.25 x band)
+f_err = 10.0
+freq_cut = 12.5
+dh_min = 0.01
+dh0 = 0.04
+
+[cases.v7_interpolation_method.thresholds]
+exact_max_rel = 2e-4         # time path: placement by 4-tap Lagrange, ~2e-4 of the peak
+run_max_rel = 3e-2
+
+# The frequency path places every pair exactly: against its own exact reference it must reach ~1e-5.
+[cases.v7_interpolation_method.thresholds_engine.tensor_dec_eps01_freq]
+exact_max_rel = 2e-5
+
+[cases.v7_interpolation_method.thresholds_engine.tensor_dec_eps001_freq]
+exact_max_rel = 2e-5
+
+[engines.tensor_dec_eps01]
+method = "run_inter"
+scheme = "tensor"
+eps_v = 0.01
+eps_s = 0.05
+store = "f32"
+decimate = true
+
+[engines.tensor_nodec_eps01]
+method = "run_inter"
+scheme = "tensor"
+eps_v = 0.01
+eps_s = 0.05
+store = "f32"
+decimate = false
+
+[engines.tensor_dec_eps001]
+method = "run_inter"
+scheme = "tensor"
+eps_v = 0.001
+eps_s = 0.05
+store = "f32"
+decimate = true
+
+[engines.tensor_dec_eps01_freq]
+method = "run_inter"
+needs_parameter = "stage2"   # skipped until run_inter has stage2='freq'
+stage2 = "freq"
+scheme = "tensor"
+eps_v = 0.01
+eps_s = 0.05
+store = "f32"
+decimate = true
+
+[engines.tensor_dec_eps001_freq]
+method = "run_inter"
+needs_parameter = "stage2"
+stage2 = "freq"
+scheme = "tensor"
+eps_v = 0.001
+eps_s = 0.05
+store = "f32"
+decimate = true

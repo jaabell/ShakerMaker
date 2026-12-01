@@ -124,6 +124,7 @@ nav:
       - SW4 export: guides/sw4_export.md
       - Plotting & visualisation: guides/plotting.md
       - Performance on a cluster: guides/performance.md
+      - Validation against SW4: guides/validation.md
   - Exercises:
       - Overview: exercises/index.md
       - "1 · First run & the four arrivals": exercises/01_first_run.md

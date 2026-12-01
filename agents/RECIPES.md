@@ -291,6 +291,19 @@ mpiexec -n 64 python drm_campaign.py
 Watch Stage 1 for `WARNING: n distance cells miss eps_v ...`: a largest
 error of tens of percent means the near field needs a smaller `dh_min`.
 
+## Recipe 12 — Validate an engine change against SW4 and the exact engine
+
+**When**: after any change to the FK core, Stage 1 or Stage 2 of `run_inter`. See `14_validation_suite.md`.
+
+```bash
+mpirun -n 4 python validation/run_case.py --tier fast     # V1-V4 and V7, minutes
+python validation/report.py --tier fast                   # PASS / FAIL table, exit code 1 on failure
+tools/dev/accept.sh --validation                          # the same after the acceptance run
+```
+
+The slow cases (V5 buried box, V6 finite fault) are `--tier all` / `--validation-full`. Cases whose trimmed reference is not
+in `validation/data/` print `SKIP <case>: reference not present`.
+
 ## How to generate a combination not listed here
 
 1. Pick your row from each dimension in the compatibility matrix.
