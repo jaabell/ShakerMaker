@@ -38,8 +38,8 @@ tolerances, so a hash table over those cells gives the candidates, tested
 with the same coverage rule, distance and tie rule (lowest slot index). The
 geometry is computed one block of stations at a time with the same NumPy
 expressions, and the representative of a slot is the pair that opened it,
-so the final sorts are gone. The map is the same, dataset by dataset.
-`SM_S0_LEGACY=1` runs the previous path.
+so the final sorts are gone. The map is the same, dataset by dataset, as the
+previous path (pairs x slots), now removed.
 
 DRM boxes of 8179 receivers with a 32768-subfault fault (2.7e8 pairs,
 tolerances 40 / 5 / 200 m):

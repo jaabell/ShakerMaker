@@ -6,10 +6,9 @@
 # case:   loh1_p1 | loh1_p2 | loh1_f1 | layered_p1 | layered_p2 | layered_f1   (see make_sw4_inputs.py)
 # engine: run           direct engine, one Green's function per pair, depth_tol 1 mm (the exact reference)
 #         exact         run_nearest without reuse (all tolerances 1 cm), one wavenumber step per pair of depths
-#                       (SM_GF_XMAX=common), depth_tol 1 mm: the exact reference of tests/engine, batched, used for
+#                       (xmax_common=True), depth_tol 1 mm: the exact reference of tests/engine, batched, used for
 #                       the 256-subfault cases where run() takes hours
 #         nearest       run_nearest with the production tolerances (40 m, 5 m, 200 m) and the default depth_tol
-#         inter_grid    run_inter, scheme='grid', 40 m distance grid, cubic interpolation in reduced time
 #         inter_tensor  run_inter, scheme='tensor', the production configuration (error band 2 Hz, freq_cut, zfp20,
 #                       decimated)
 #
@@ -102,13 +101,11 @@ if engine == "run":
     crust.depth_tol = 1e-6
     model.run(**common)
 elif engine == "exact":
-    os.environ["SM_GF_XMAX"] = "common"
     crust.depth_tol = 1e-6
-    model.run_nearest(stage="all", h5_database_name=db, delta_h=1e-5, delta_v_rec=1e-5, delta_v_src=1e-5, **common)
+    model.run_nearest(stage="all", h5_database_name=db, delta_h=1e-5, delta_v_rec=1e-5, delta_v_src=1e-5,
+                      xmax_common=True, **common)
 elif engine == "nearest":
     model.run_nearest(stage="all", h5_database_name=db, delta_h=0.04, delta_v_rec=0.005, delta_v_src=0.2, **common)
-elif engine == "inter_grid":
-    model.run_inter(stage="all", h5_database_name=db, scheme="grid", dh_grid=0.04, order=3, **common)
 elif engine == "inter_tensor":
     model.run_inter(stage="all", h5_database_name=db, scheme="tensor", f_err=2.0, freq_cut=2.5, dh_min=0.02,
                     eps_v=0.01, eps_s=0.05, store="zfp20", decimate=True, **common)

@@ -70,30 +70,32 @@ shakermaker/
   North, down); positions (`xyz`) → (North, East, depth). Full table, the
   reason, and the OpenSees matrix `T` in `12_coordinates_and_conventions.md`.
 
-## The four "run tiers" (pick one before doing anything else)
+## Run engines (pick one before doing anything else)
 
-1. **Legacy / direct** — `ShakerMaker.run(...)`: every (source, receiver)
-   pair is computed independently, no reuse. Simple, correct, but O(pairs)
-   in FK evaluations. Good for debugging, small models, validation against
-   the OP pipeline. See `06_engine_run_modes.md`.
-2. **OP pipeline (staged)** — `gen_pairs` (Stage 0) → `compute_gf`
-   (Stage 1) → `run_fast` (Stage 2), or the convenience wrapper
-   `run_nearest(stage=...)`. Deduplicates geometrically-equivalent
-   (source, receiver) pairs so each unique Green's Function is computed
-   once and reused — this is what makes large DRM/SurfaceGrid campaigns
-   (hundreds to millions of receivers) tractable. See `06_engine_run_modes.md`.
-3. **Interpolated Green's functions** — `run_inter(scheme='tensor')`:
+Two engines stay:
+
+1. **`run()`** — `ShakerMaker.run(...)`: every (source, receiver) pair is
+   computed independently, no reuse. Simple, correct, but O(pairs) in FK
+   evaluations. Use it for a few stations, debugging and validation. See
+   `06_engine_run_modes.md`.
+2. **`run_inter(scheme='tensor')`** — interpolated Green's functions:
    receiver and source depths exact, horizontal distance interpolated with
    4-point Lagrange weights in reduced time. **Use it for DRM boxes** and any
-   dense receiver set whose neighbour differences matter: reuse by slot
-   (tier 2) leaves a staircase across a DRM box that becomes spurious
-   high-frequency input. See `13_run_inter.md`.
-4. **Raw kernel** — `shakermaker.core.subgreen(...)` directly, bypassing
-   the whole object model. Only for exploring the FK kernel itself
-   (`examples/05_engine_direct/core_subgreen.py`,
-   `examples/legacy_examples/example5-exploregreen.py`). Not documented
-   further here — see `references/api.md` in the `shakemaker-skill` (or
-   read `core.pyf`) if you need this.
+   dense receiver set whose neighbour differences matter. See
+   `13_run_inter.md`.
+
+**Deprecated:** the slot-reuse pipeline — `gen_pairs` (Stage 0) →
+`compute_gf` (Stage 1) → `run_fast` (Stage 2), or the wrapper
+`run_nearest(stage=...)` — is scheduled for removal and emits a
+`DeprecationWarning`. It deduplicates geometrically equivalent
+(source, receiver) pairs; that reuse by slot leaves a staircase across a DRM
+box that becomes spurious high-frequency input (B15, B18, P11 explain why).
+See `06_engine_run_modes.md`.
+
+Outside the engines, `shakermaker.core.subgreen(...)` can be called directly,
+bypassing the whole object model, only to explore the FK kernel itself
+(`examples/05_engine_direct/core_subgreen.py`). Not documented further here —
+see `references/api.md` in the `shakemaker-skill` (or read `core.pyf`).
 
 **Always call `check_parameters(...)` before any real run** — it's a cheap,
 pure-arithmetic pre-check (no FK evaluation) that tells you whether your
@@ -110,9 +112,8 @@ it never blocks execution, it only prints a report.
   `run_nearest` auto-relaunch themselves in a 64 MB-stack thread on Windows
   so the Fortran FK core doesn't segfault on large `nfft`. Don't bypass this.
   See `11_mpi_and_hpc.md`.
-- **Numba is optional but strongly recommended**: `gen_pairs` (Stage 0) uses
-  a Numba `@njit`-compiled greedy algorithm if available (100-500× faster),
-  with an automatic pure-Python fallback if not installed.
+- **Numba is required by `gen_pairs`**: Stage 0 groups the pairs with a hash
+  table on rank 0 alone (cost linear in the number of pairs, ~4 bytes per pair).
 - **HDF5 double-file convention**: the OP pipeline writes `<root>_map.h5` +
   `<root>_gf.h5` — always pass the **root** name (no `.h5` suffix needed,
   it's stripped/added consistently) to `gen_pairs`/`compute_gf`/`run_fast`/

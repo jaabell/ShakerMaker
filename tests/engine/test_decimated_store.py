@@ -14,7 +14,7 @@ import pytest
 
 from shakermaker.crustmodel import CrustModel
 from shakermaker.run_inter_tensor import decimation, upsample
-from tests.engine.test_run_inter import FK, ENV, _Capture, _model
+from tests.engine.run_inter_common import FK, ENV, _Capture, _model
 
 FCUT, BAND = 8.0, 6.4
 # nfft long enough for the stored samples plus the filter half-length (as in

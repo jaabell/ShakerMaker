@@ -8,10 +8,9 @@ Three-stage pipeline with O(1) Green's Function lookup via pair_to_slot:
       (station, source) pairs and builds the flat mapping
           pair_to_slot[i_station * nsources + i_psource] = k
 
-      Algorithm: MPI-parallel geometry + Numba-compiled JAA greedy.
-      All ranks compute geometry in parallel; rank 0 runs the greedy
-      slot-finding (compiled with Numba @njit for 100-500x speedup
-      vs plain Python) and writes the HDF5 mapping file.
+      Algorithm: rank 0 builds the map alone, finding the slots through a
+      hash table (Numba), linear in the number of pairs, and writes the
+      HDF5 mapping file.
 
   Stage 1  compute_gf
       Computes the FK kernel (tdata) for each unique slot k. Slots that share
@@ -42,9 +41,6 @@ Debug / validation (no database):
 STKO geometry export:
   export_drm_geometry()
 
-Legacy HDF5 migration (JAA / PXP databases with tdata_dict):
-  build_pair_to_slot_from_legacy_h5()
-
 HDF5 database -- two files (separated to keep mapping light):
   {name}_map.h5
     /pairs_to_compute  (n_slots, 2)   int32   representative [i_sta, i_src]
@@ -70,6 +66,7 @@ HDF5 database -- two files (separated to keep mapping light):
 
 import copy
 import os
+import warnings
 import re
 import sys
 import threading
@@ -484,6 +481,14 @@ def _close_with_timeout(f, timeout=30.0, label=""):
               f"and continuing.", flush=True)
     elif 'exc' in result:
         raise result['exc']
+
+
+
+def _warn_deprecated(name):
+    warnings.warn(
+        f"ShakerMaker.{name} is scheduled for removal; use run_inter(scheme='tensor') "
+        "for dense receiver sets and DRM boxes, run() for a few stations",
+        DeprecationWarning, stacklevel=3)
 
 
 class ShakerMaker:
@@ -984,19 +989,11 @@ class ShakerMaker:
         opens a new one. The decisions are sequential: each depends on the
         slots opened by the pairs before it.
 
-        By default (Numba installed) rank 0 builds the map alone with
-        :meth:`_gen_pairs_fast`: the candidate slots are looked up in a hash
-        table, so the cost is linear in the number of pairs instead of
-        pairs x slots; the geometry is computed one block of stations at a
-        time; memory is about 4 bytes per pair. The other ranks wait at a
-        ``Barrier``. ``SM_S0_LEGACY=1`` (or no Numba) runs the previous
-        implementation (geometry on every rank, ``Gatherv`` to rank 0 and a
-        search over every slot for every pair), which writes the same map.
-
-        Complexity:
-          - default : O(n_pairs), one process.
-          - legacy  : O(n_pairs x n_slots) on rank 0, plus 32 bytes per
-                      pair gathered on rank 0.
+        Rank 0 builds the map alone with :meth:`_gen_pairs_fast` (needs Numba):
+        the candidate slots are looked up in a hash table, so the cost is
+        linear in the number of pairs, O(n_pairs), in one process; the
+        geometry is computed one block of stations at a time; memory is about
+        4 bytes per pair. The other ranks wait at a ``Barrier``.
 
         Writes to ``h5_database_name``:
 
@@ -1022,326 +1019,14 @@ class ShakerMaker:
         :param showProgress: Print per-rank timing lines.
         :type showProgress: bool
         """
-        # Default: the same map, built by rank 0 alone (see _gen_pairs_fast).
-        # SM_S0_LEGACY=1, or no Numba, keeps the previous implementation below.
-        try:
-            import numba  # noqa: F401
-            _fast = os.environ.get("SM_S0_LEGACY", "0") != "1"
-        except ImportError:
-            _fast = False
-        if _fast:
-            if rank == 0:
-                self._gen_pairs_fast(h5_database_name, delta_h, delta_v_rec,
-                                     delta_v_src, showProgress)
-            if use_mpi and nprocs > 1:
-                comm.Barrier()
-            return
-
-        # ------------------------------------------------------------------
-        # JAA greedy compiled to native C with Numba.
-        # Defined inside the method so it is always available even if Numba
-        # was imported after the module was loaded.  The @njit decorator
-        # compiles on first call; subsequent calls use the cached binary.
-        #
-        # This is EXACTLY the same algorithm as JAA:
-        #   for each pair in canonical order:
-        #     if no existing slot covers it -> create new slot (anchor = pair)
-        #     else -> assign to nearest covering slot (L1 distance)
-        #
-        # The inner loop over existing slots is a plain C for-loop in
-        # compiled code, giving 100--500x speedup over the Python version
-        # while producing bit-for-bit identical slot arrays and pair_to_slot.
-        # ------------------------------------------------------------------
-        try:
-            from numba import njit as _njit
-
-            # nogil: a compiled call that holds the GIL for the whole grouping
-            # stops every other thread of rank 0, including the node monitor.
-            @_njit(nogil=True)
-            def _greedy_jaa(dh_arr, zsrc_arr, zrec_arr,
-                             delta_h, delta_v_src, delta_v_rec):
-                N         = len(dh_arr)
-                slot_dh   = np.empty(N, dtype=np.float64)
-                slot_zsrc = np.empty(N, dtype=np.float64)
-                slot_zrec = np.empty(N, dtype=np.float64)
-                p2s       = np.full(N, -1, dtype=np.int32)
-                n_slots   = 0
-
-                for i in range(N):
-                    if n_slots == 0:
-                        slot_dh[0]   = dh_arr[i]
-                        slot_zsrc[0] = zsrc_arr[i]
-                        slot_zrec[0] = zrec_arr[i]
-                        p2s[i]       = 0
-                        n_slots      = 1
-                    else:
-                        # Find covering slot closest in L1 norm
-                        found     = -1
-                        best_dist = 1e18
-                        for k in range(n_slots):
-                            d_dh  = dh_arr[i]   - slot_dh[k]
-                            d_zs  = zsrc_arr[i] - slot_zsrc[k]
-                            d_zr  = zrec_arr[i] - slot_zrec[k]
-                            if d_dh  < 0.0: d_dh  = -d_dh
-                            if d_zs  < 0.0: d_zs  = -d_zs
-                            if d_zr  < 0.0: d_zr  = -d_zr
-                            if (d_dh <= delta_h and
-                                    d_zs <= delta_v_src and
-                                    d_zr <= delta_v_rec):
-                                dist = d_dh + d_zs + d_zr
-                                if dist < best_dist:
-                                    best_dist = dist
-                                    found     = k
-                        if found == -1:
-                            slot_dh[n_slots]   = dh_arr[i]
-                            slot_zsrc[n_slots] = zsrc_arr[i]
-                            slot_zrec[n_slots] = zrec_arr[i]
-                            p2s[i]             = n_slots
-                            n_slots           += 1
-                        else:
-                            p2s[i] = found
-
-                return (slot_dh[:n_slots], slot_zsrc[:n_slots],
-                        slot_zrec[:n_slots], p2s)
-
-            _use_numba = True
-
-        except ImportError:
-            _use_numba = False
-
+        _warn_deprecated('gen_pairs')
+        # Rank 0 builds the map alone (see _gen_pairs_fast); the others wait.
         if rank == 0:
-            if _use_numba:
-                print("  Numba available -- greedy will run compiled (fast path)")
-            else:
-                print("  Numba NOT available -- greedy runs in Python (slow path).")
-                print("  Install numba for 100-500x speedup: pip install numba")
-
-        # ------------------------------------------------------------------
-        # Pure-Python fallback (identical algorithm, no Numba dependency).
-        # Used automatically when Numba is not installed.
-        # ------------------------------------------------------------------
-        def _greedy_jaa_python(dh_arr, zsrc_arr, zrec_arr,
-                                delta_h, delta_v_src, delta_v_rec):
-            N = len(dh_arr)
-            slot_dh   = np.empty(N, dtype=np.float64)
-            slot_zsrc = np.empty(N, dtype=np.float64)
-            slot_zrec = np.empty(N, dtype=np.float64)
-            p2s       = np.full(N, -1, dtype=np.int32)
-            n_slots   = 0
-            for i in range(N):
-                if n_slots == 0:
-                    slot_dh[0]   = dh_arr[i]
-                    slot_zsrc[0] = zsrc_arr[i]
-                    slot_zrec[0] = zrec_arr[i]
-                    p2s[i]       = 0
-                    n_slots      = 1
-                else:
-                    not_covered = (
-                        (np.abs(dh_arr[i]   - slot_dh[:n_slots])   > delta_h)    |
-                        (np.abs(zsrc_arr[i] - slot_zsrc[:n_slots]) > delta_v_src) |
-                        (np.abs(zrec_arr[i] - slot_zrec[:n_slots]) > delta_v_rec)
-                    )
-                    if np.all(not_covered):
-                        slot_dh[n_slots]   = dh_arr[i]
-                        slot_zsrc[n_slots] = zsrc_arr[i]
-                        slot_zrec[n_slots] = zrec_arr[i]
-                        p2s[i]             = n_slots
-                        n_slots           += 1
-                    else:
-                        covered = np.where(~not_covered)[0]
-                        dist = (np.abs(dh_arr[i]   - slot_dh[covered]) +
-                                np.abs(zsrc_arr[i] - slot_zsrc[covered]) +
-                                np.abs(zrec_arr[i] - slot_zrec[covered]))
-                        p2s[i] = covered[np.argmin(dist)]
-            return (slot_dh[:n_slots], slot_zsrc[:n_slots],
-                    slot_zrec[:n_slots], p2s)
-
-        nsources  = self._source.nsources
-        nstations = self._receivers.nstations
-        N         = nstations * nsources          # total pairs
-
-        title = (f"ShakerMaker Gen GF database pairs begin. "
-                 f"{delta_h=} {delta_v_rec=} {delta_v_src=}")
-        if rank == 0:
-            print(f"\n\n{title}")
-            print("-" * len(title))
-            print(f"  Stations    : {nstations}")
-            print(f"  Sources     : {nsources}")
-            print(f"  Total pairs : {N}")
-            print(f"  Max slots   : {npairs_max}  (kept for API compat)")
-            print(f"  MPI ranks   : {nprocs}  (geometry parallel, greedy Numba-compiled)")
-
-        t0_global = perf_counter()
-
-        # ------------------------------------------------------------------
-        # Step 1: every rank computes geometry for its contiguous station
-        # slice using fully vectorised NumPy -- no Python loop over pairs.
-        # ------------------------------------------------------------------
-        base, rem = divmod(nstations, nprocs)
-        r_start   = rank * base + min(rank, rem)
-        r_end     = r_start + base + (1 if rank < rem else 0)
-        my_nsta   = r_end - r_start
-
-        # Pre-fetch coordinates once -- avoids repeated Python attribute access
-        # reshape(-1, 3) guarantees 2-D shape even when my_nsta == 0
-        # (happens when nprocs > nstations, e.g. 48 ranks for 1 station)
-        my_sta = np.array(
-            [self._receivers.get_station_by_id(i).x
-             for i in range(r_start, r_end)],
-            dtype=np.float64).reshape(-1, 3)         # (my_nsta, 3)
-        src_coords = np.array(
-            [self._source.get_source_by_id(j).x
-             for j in range(nsources)],
-            dtype=np.float64).reshape(-1, 3)         # (nsources, 3)
-
-        # Tile to full (my_nsta * nsources, 3) -- broadcasting, no loop
-        sta_rep  = np.repeat(my_sta,    nsources, axis=0)  # (my_n*nsrc, 3)
-        src_tile = np.tile(src_coords, (my_nsta,  1))      # (my_n*nsrc, 3)
-
-        d_xy   = sta_rep[:, :2] - src_tile[:, :2]
-        dh_loc = np.sqrt(np.einsum('ij,ij->i', d_xy, d_xy))  # horizontal dist
-        zs_loc = src_tile[:, 2]                               # z_src per pair
-        zr_loc = sta_rep[:, 2]                                # z_rec per pair
-        dv_loc = np.abs(zr_loc - zs_loc)                      # vertical dist
-
-        t1_geom = perf_counter()
-        if showProgress:
-            print(f"  [Rank {rank}] geometry ({my_nsta * nsources:,} pairs): "
-                  f"{t1_geom - t0_global:.3f}s")
-
-        # ------------------------------------------------------------------
-        # Step 2: gather all geometry on rank 0 via Gatherv.
-        # Each rank sends 4 float64 per pair: dh, dv, z_src, z_rec.
-        # ------------------------------------------------------------------
-        local_geom = np.ascontiguousarray(
-            np.column_stack([dh_loc, dv_loc, zs_loc, zr_loc]))  # (my_n*nsrc, 4)
-        my_size    = my_nsta * nsources
-
-        if use_mpi and nprocs > 1:
-            all_sizes = np.array(comm.allgather(my_size), dtype=np.int64)
-            counts    = (all_sizes * 4).tolist()
-            displ     = [0] + list(np.cumsum(counts[:-1]))
-            if rank == 0:
-                recv_geom = np.empty(N * 4, dtype=np.float64)
-            else:
-                recv_geom = None
-            comm.Gatherv(local_geom.ravel(),
-                         [recv_geom, counts, displ, MPI.DOUBLE],
-                         root=0)
-        else:
-            recv_geom = local_geom.ravel()
-
-        # ------------------------------------------------------------------
-        # Steps 3--4 run exclusively on rank 0.
-        # ------------------------------------------------------------------
-        if rank == 0:
-            t2_gather = perf_counter()
-            if showProgress:
-                print(f"  [Rank 0] gather complete: {t2_gather - t1_geom:.3f}s")
-
-            all_geom = recv_geom.reshape(N, 4)  # columns: dh, dv, zsrc, zrec
-            dh_all   = np.ascontiguousarray(all_geom[:, 0])
-            dv_all   = all_geom[:, 1]
-            zs_all   = np.ascontiguousarray(all_geom[:, 2])
-            zr_all   = np.ascontiguousarray(all_geom[:, 3])
-
-            # ----------------------------------------------------------
-            # Step 3: run JAA greedy in canonical pair order.
-            #
-            # If Numba is available the function is compiled to native C
-            # on first call (warm-up is done below).  The algorithm is
-            # identical to JAA: same slot decisions, same pair_to_slot.
-            # ----------------------------------------------------------
-            if _use_numba:
-                # Warm-up: compile with a tiny slice so the JIT cost is
-                # not measured inside the timed section.
-                if showProgress:
-                    print(f"  [Rank 0] warming up Numba JIT...")
-                _greedy_jaa(dh_all[:1], zs_all[:1], zr_all[:1],
-                            delta_h, delta_v_src, delta_v_rec)
-                t3_warmup = perf_counter()
-                if showProgress:
-                    print(f"  [Rank 0] Numba JIT ready: {t3_warmup - t2_gather:.3f}s")
-
-                t_greedy_start = perf_counter()
-                slot_dh, slot_zsrc, slot_zrec, pair_to_slot_full = _greedy_jaa(
-                    dh_all, zs_all, zr_all,
-                    delta_h, delta_v_src, delta_v_rec)
-            else:
-                t_greedy_start = perf_counter()
-                slot_dh, slot_zsrc, slot_zrec, pair_to_slot_full = _greedy_jaa_python(
-                    dh_all, zs_all, zr_all,
-                    delta_h, delta_v_src, delta_v_rec)
-
-            slot_dv   = np.abs(slot_zrec - slot_zsrc)
-            n_slots   = len(slot_dh)
-            pair_to_slot_full = pair_to_slot_full.astype(np.int32)
-
-            t4_greedy = perf_counter()
-            if showProgress:
-                print(f"  [Rank 0] JAA greedy ({N:,} pairs -> {n_slots} slots): "
-                      f"{t4_greedy - t_greedy_start:.3f}s")
-
-            # ----------------------------------------------------------
-            # Step 4: build pairs_to_compute.
-            # For each slot k, pick the first pair (in canonical order)
-            # that was assigned to it -- this is the representative
-            # [i_station, i_source] used in Stage 1.
-            # ----------------------------------------------------------
-            order        = np.argsort(pair_to_slot_full, kind='stable')
-            _, first_occ = np.unique(pair_to_slot_full[order],
-                                     return_index=True)
-            repr_flat    = order[first_occ]           # canonical flat index
-
-            sta_of_repr      = (repr_flat // nsources).astype(np.int32)
-            src_of_repr      = (repr_flat  % nsources).astype(np.int32)
-            pairs_to_compute = np.column_stack(
-                [sta_of_repr, src_of_repr]).astype(np.int32)
-
-            dh_of_pairs   = dh_all[repr_flat]
-            dv_of_pairs   = dv_all[repr_flat]
-            zsrc_of_pairs = zs_all[repr_flat]
-            zrec_of_pairs = zr_all[repr_flat]
-
-            # Sanity checks
-            assert np.all(pair_to_slot_full >= 0), \
-                "[Stage 0] BUG: pair_to_slot contains negative index"
-            assert np.all(pair_to_slot_full < n_slots), \
-                "[Stage 0] BUG: pair_to_slot index out of range"
-            assert len(np.unique(pair_to_slot_full)) == n_slots, \
-                "[Stage 0] BUG: some slots have zero pairs assigned"
-
-            elapsed   = perf_counter() - t0_global
-            reduction = (1.0 - n_slots / N) * 100.0
-            print(f"\nNeed only {n_slots} pairs of {N} "
-                  f"({n_slots / N * 100:.1f}% of total, "
-                  f"{reduction:.1f}% reduction)")
-            print(f"Stage 0 done. Time: {elapsed:.1f}s")
-
-            # ----------------------------------------------------------
-            # Step 5: write HDF5 database
-            # ----------------------------------------------------------
-            # Write mapping to _map.h5 (lightweight, always loadable without GF).
-            # The GF data (_gf.h5) is written separately by compute_gf (Stage 1).
-            map_file = h5_database_name.replace('.h5', '') + '_map.h5'
-            with h5py.File(map_file, 'w', locking=False) as hf:
-                hf.create_dataset("pairs_to_compute", data=pairs_to_compute)
-                hf.create_dataset("dh_of_pairs",      data=dh_of_pairs)
-                hf.create_dataset("dv_of_pairs",      data=dv_of_pairs)
-                hf.create_dataset("zrec_of_pairs",    data=zrec_of_pairs)
-                hf.create_dataset("zsrc_of_pairs",    data=zsrc_of_pairs)
-                hf.create_dataset("pair_to_slot",     data=pair_to_slot_full)
-                hf.create_dataset("delta_h",          data=delta_h)
-                hf.create_dataset("delta_v_rec",      data=delta_v_rec)
-                hf.create_dataset("delta_v_src",      data=delta_v_src)
-                hf.create_dataset("nstations",        data=int(nstations))
-                hf.create_dataset("nsources",         data=int(nsources))
-
-            print(f"Mapping database written to: {map_file}")
-
-        # All ranks wait here before Stage 1 starts
+            self._gen_pairs_fast(h5_database_name, delta_h, delta_v_rec,
+                                 delta_v_src, showProgress)
         if use_mpi and nprocs > 1:
             comm.Barrier()
+
 
     def _gen_pairs_fast(self, h5_database_name, delta_h, delta_v_rec,
                         delta_v_src, showProgress):
@@ -1525,7 +1210,9 @@ class ShakerMaker:
                       kc=15.0,
                       verbose=False,
                       debugMPI=False,
-                      showProgress=True):
+                      showProgress=True,
+                      xmax_common=False,
+                      freq_cut=None):
         """Stage 1 of the OP pipeline.
 
         Computes the FK kernel (tdata) for every unique slot k produced by
@@ -1568,7 +1255,16 @@ class ShakerMaker:
         :type debugMPI: bool
         :param showProgress: Print ETA on rank 0.
         :type showProgress: bool
+        :param xmax_common: Integrate every slot of one (z_src, z_rec) with the
+            wavenumber step of the largest distance of that pair of depths
+            (dk*pi/xmax), instead of the step of its own call; every slot of a
+            pair of depths is then batched.
+        :type xmax_common: bool
+        :param freq_cut: Frequency (Hz) above which the FK core stops (1.4 * freq_cut,
+            cosine taper from freq_cut); None or 0 = up to Nyquist.
+        :type freq_cut: double or None
         """
+        _warn_deprecated('compute_gf')
         # Windows change: relaunch in a 64 MB stack thread so the
         # Fortran FK core has enough stack for large nfft values.
         if sys.platform == 'win32' and not getattr(threading.current_thread(), '_sm_large_stack', False):
@@ -1686,7 +1382,7 @@ class ShakerMaker:
                 tdata, z, e, n, t0 = self._call_core(
                     dt, nfft, tb, nx, sigma, smth,
                     wc1, wc2, pmin, pmax, dk, kc,
-                    taper, aux_crust, psource, station, verbose, xmax=xmax)
+                    taper, aux_crust, psource, station, verbose, xmax=xmax, fcut=freq_cut)
                 dtc = perf_counter() - t1
                 c['core'] += dtc
                 if _gf_f32:
@@ -1715,13 +1411,13 @@ class ShakerMaker:
             _per_dist = 9 * 2 * nfft * 12
             _gmax = max(1, min(int(os.environ.get("SM_GF_BATCH_MAX", "64")),
                                int(float(os.environ.get("SM_GF_BATCH_MB", "512")) * 2**20 // _per_dist)))
-            # SM_GF_XMAX=common: every slot of one (z_src, z_rec) is integrated with
+            # xmax_common: every slot of one (z_src, z_rec) is integrated with
             # the wavenumber step of the largest distance of that pair of depths
             # (dk*pi/xmax), instead of the step of its own call. With one
             # k grid per pair of depths, a call with many distances returns exactly
             # what separate calls return at any distance, so all the slots of a
             # pair of depths are batched, not only those within hs.
-            _xmax_common = os.environ.get("SM_GF_XMAX", "call") == "common"
+            _xmax_common = bool(xmax_common)
             _xkey = {}
             groups = []
             group_xmax = []
@@ -1779,7 +1475,7 @@ class ShakerMaker:
                 tdata, t0 = self._call_core_multi(
                     dt, nfft, tb, sigma, smth, wc1, wc2, pmin, pmax, dk, kc, taper,
                     aux_crust, psource, station, np.array(xs, dtype=np.float64),
-                    xmax=group_xmax[g])
+                    xmax=group_xmax[g], fcut=freq_cut)
                 dtc = perf_counter() - t1
                 c['core'] += dtc
                 out = []
@@ -1947,17 +1643,17 @@ class ShakerMaker:
                     c['send'] += perf_counter() - t1
                     comm.Recv(task, source=0, tag=TAG_TASK)
 
-        # SM_GF_XMAX=common in the static route too: the largest distance of each
+        # xmax_common in the static route too: the largest distance of each
         # (z_src, z_rec) sets its wavenumber step.
         _xkey_s = {}
-        if not _dyn and os.environ.get("SM_GF_XMAX", "call") == "common":
+        if not _dyn and xmax_common:
             for i_station, i_psource in pairs_to_compute:
                 st_ = self._receivers.get_station_by_id(int(i_station))
                 ps_ = self._source.get_source_by_id(int(i_psource))
                 key_ = (float(ps_.x[2]), float(st_.x[2]))
                 x_ = float(np.sqrt((ps_.x[0] - st_.x[0])**2 + (ps_.x[1] - st_.x[1])**2))
                 _xkey_s[key_] = max(_xkey_s.get(key_, 0.0), x_)
-        # One process with SM_GF_XMAX=common: every slot of a (z_src, z_rec) in
+        # One process with xmax_common: every slot of a (z_src, z_rec) in
         # batched calls (one k grid per pair of depths, so a call with many
         # distances returns exactly what a call per slot returns), written at its
         # own index; the per-slot loop below is then skipped.
@@ -1996,7 +1692,7 @@ class ShakerMaker:
                     tdata, t0v = self._call_core_multi(
                         dt, nfft, tb, sigma, smth, wc1, wc2, pmin, pmax, dk, kc, taper,
                         aux_crust, psource, station, np.array(xs, dtype=np.float64),
-                        xmax=_xkey_s[key_])
+                        xmax=_xkey_s[key_], fcut=freq_cut)
                     c['core'] += perf_counter() - t1
                     t_w0 = perf_counter()
                     for ix, ip in enumerate(blk):
@@ -2037,7 +1733,7 @@ class ShakerMaker:
                         dt, nfft, tb, nx, sigma, smth,
                         wc1, wc2, pmin, pmax, dk, kc,
                         taper, aux_crust, psource, station, verbose,
-                        xmax=_xkey_s.get((float(z_src), float(z_rec)), 0.0))
+                        xmax=_xkey_s.get((float(z_src), float(z_rec)), 0.0), fcut=freq_cut)
                     c['core'] += perf_counter() - t1
                     if verbose:
                         print("calling core END")
@@ -2176,9 +1872,7 @@ class ShakerMaker:
         Owner of station i: owner = i % nprocs. Rank 0 always knows which rank
         to receive from at each step — no deadlock possible.
 
-        Requires ``/pair_to_slot`` in the HDF5 file. Use
-        :meth:`build_pair_to_slot_from_legacy_h5` to add it to legacy
-        JAA / PXP databases without recomputing any Green's Functions.
+        Requires ``/pair_to_slot`` in the HDF5 file (written by Stage 0).
 
         :param h5_database_name: HDF5 file path (full path, including .h5).
         :type h5_database_name: str
@@ -2193,6 +1887,7 @@ class ShakerMaker:
         :type tmax: double
         (remaining parameters identical to :meth:`run`)
         """
+        _warn_deprecated('run_fast')
         # Windows change: relaunch in a 64 MB stack thread so the
         # Fortran FK core has enough stack for large nfft values.
         if sys.platform == 'win32' and not getattr(threading.current_thread(), '_sm_large_stack', False):
@@ -3165,7 +2860,9 @@ class ShakerMaker:
                            # General
                            verbose=False,
                            debugMPI=False,
-                           showProgress=True):
+                           showProgress=True,
+                           xmax_common=False,
+                           freq_cut=None):
         """Orchestrator for the full OP pipeline.
 
         Runs Stage 0, 1, and/or 2 according to the ``stage`` parameter.
@@ -3225,9 +2922,14 @@ class ShakerMaker:
         :type verbose: bool
         :param debugMPI: Write per-rank debug files.
         :type debugMPI: bool
+        :param xmax_common: Passed to :meth:`compute_gf` (Stage 1).
+        :type xmax_common: bool
+        :param freq_cut: Passed to :meth:`compute_gf` (Stage 1).
+        :type freq_cut: double or None
         :param showProgress: Print ETA.
         :type showProgress: bool
         """
+        _warn_deprecated('run_nearest')
         assert h5_database_name is not None, \
             "run_nearest: h5_database_name is required"
         assert stage in (0, 1, 2, '0_1', 'all'), \
@@ -3278,7 +2980,8 @@ class ShakerMaker:
                 sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
                 pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc,
                 verbose=verbose, debugMPI=debugMPI,
-                showProgress=showProgress)
+                showProgress=showProgress,
+                xmax_common=xmax_common, freq_cut=freq_cut)
             if rank == 0:
                 print(f"Stage 1 complete -> {h5_database_name}")
                 total = perf_counter() - perf_time_begin
@@ -3311,7 +3014,8 @@ class ShakerMaker:
                 sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
                 pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc,
                 verbose=verbose, debugMPI=debugMPI,
-                showProgress=showProgress)
+                showProgress=showProgress,
+                xmax_common=xmax_common, freq_cut=freq_cut)
             if stage == 1:
                 if rank == 0:
                     print(f"Stage 1 complete -> {h5_database_name}")
@@ -3349,20 +3053,14 @@ class ShakerMaker:
                 print(f"  Total time: {total/3600:.2f} hrs")
             print("=" * 70 + "\n")
 
-    # =========================================================================
-    # Legacy migration  --  build_pair_to_slot_from_legacy_h5
-    # =========================================================================
-
     def run_inter(self,
                   stage='all',
                   h5_database_name=None,
                   # Stage 0 (inter)
                   delta_v_rec=1e-5,
-                  delta_v_src=1e-5,
-                  dh_grid=0.04,
                   order=3,
-                  # Etapa 2: tensor grid, iterative (scheme='tensor')
-                  scheme='grid',
+                  # Tensor grid, iterative
+                  scheme='tensor',
                   src_levels='exact',
                   freq_cut=None,
                   dz_src0=0.32,
@@ -3399,25 +3097,19 @@ class ShakerMaker:
                   verbose=False,
                   debugMPI=False,
                   showProgress=True):
-        """Pipeline with Green's functions interpolated in distance instead of reused.
+        """Pipeline with Green's functions interpolated in distance and source depth.
 
         Same use as run_nearest (``stage`` 0, 1, 2 or 'all', one database per
-        station set), different Stage 0 and Stage 2 (shakermaker/run_inter.py):
+        station set), different Stage 0, Stage 1 and Stage 2
+        (shakermaker/run_inter_tensor.py). ``scheme`` accepts only 'tensor'; any
+        other value raises ValueError.
 
-        - receiver depth exact (``delta_v_rec``, km, default 1 cm);
-        - source depth grouped by source only (``delta_v_src``, km): every source
-          uses one depth level for all receivers, so the two layers of a DRM box
-          see the same source;
-        - for every pair of depths, Green's functions on a regular grid of
-          horizontal distances (multiples of ``dh_grid``, km), all with the
-          wavenumber step of the largest distance of that pair of depths;
-        - every pair mixes the grid nodes around its distance in reduced time:
-          ``order`` 3 = 4-point Lagrange (cubic), 1 = linear; it is placed at its
-          own first arrival, fraction of a sample included.
+        Receiver depth is exact (``delta_v_rec``, km, default 1 cm) and every pair
+        mixes the grid nodes around its distance in reduced time: ``order`` 3 =
+        4-point Lagrange (cubic), 1 = linear; it is placed at its own first arrival,
+        fraction of a sample included.
 
-        Stage 1 is compute_gf on the grid nodes. run_nearest is unchanged.
-
-        ``scheme='tensor'`` (shakermaker/run_inter_tensor.py): the source depth is
+                The source depth is
         interpolated too, on a tensor grid of source-depth levels x distances per
         receiver depth, refined iteratively (start ``dz_src0`` x ``dh0``; a cell is
         accepted when its midpoint is predicted within ``eps_v`` in value and, in
@@ -3433,10 +3125,8 @@ class ShakerMaker:
         ``freq_cut`` (Hz): the FK core stops at 1.4 * freq_cut with a cosine taper
         from freq_cut (frequencies below it are the same operations as without the
         cut); None = up to Nyquist. Recommended: 1.25 times the band of interest.
-        The default ``delta_v_src`` is exact (1e-5 km): 200 m is only usable below
-        ~3 Hz.
 
-        ``decimate`` (tensor scheme, with ``freq_cut``): the database keeps one sample
+        ``decimate`` (with ``freq_cut``): the database keeps one sample
         every q dt (nothing is left above 1.4 * freq_cut) and Stage 2 rebuilds the dt
         samples; the output dt does not change. ``store`` default 'zfp20'.
         ``dh0`` (km): initial node spacing of the bisection; None (default) = 2 * ``dh_min``.
@@ -3454,292 +3144,39 @@ class ShakerMaker:
         default, 0.01, moves the top 10 m of a box onto the free surface). The
         crust's own value is restored at the end, so run_nearest is unchanged.
         """
-        from shakermaker import run_inter as _ri
+        if scheme != 'tensor':
+            raise ValueError(f"run_inter: scheme={scheme!r} is not available; only scheme='tensor' remains")
         if h5_database_name is None:
             raise ValueError("run_inter needs h5_database_name")
         _NODE_MONITOR.start()
-        core_kw = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
-                       pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc, verbose=verbose, debugMPI=debugMPI,
-                       showProgress=showProgress)
         crust = self._crust
         own_tol = crust.__dict__.get("depth_tol")
         crust.depth_tol = depth_tol
         try:
             t_all = perf_counter()
-            if scheme == 'tensor':
-                from shakermaker import run_inter_tensor as _rt
-                if dh0 is None:
-                    dh0 = 2.0 * dh_min
-                fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
-                          pmin=pmin, pmax=pmax, dk=dk, kc=kc, freq_cut=float(freq_cut or 0.0))
-                if stage in (0, 1, 'all'):
-                    t_s = perf_counter()
-                    st = _rt.stage01_tensor(self, h5_database_name, fk, tmax, delta_v_rec=delta_v_rec,
-                                            dz_src0=dz_src0, dh0=dh0, dz_src_min=dz_src_min, dh_min=dh_min,
-                                            eps_v=eps_v, eps_s=eps_s, f_err=f_err, order=order, store=store,
-                                            src_levels=src_levels, decimate=decimate, eps_bands=eps_bands,
-                                        showProgress=showProgress)
-                    _perf_dump('stage01_tensor', {}, perf_counter() - t_s)
-                if stage in (2, 'all'):
-                    _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
-                                      writer=writer, writer_mode=writer_mode, showProgress=showProgress)
-                if rank == 0 and showProgress:
-                    print(f"run_inter (tensor) stage={stage}: {perf_counter() - t_all:.1f} s", flush=True)
-                return
-            if stage in (0, 'all'):
+            from shakermaker import run_inter_tensor as _rt
+            if dh0 is None:
+                dh0 = 2.0 * dh_min
+            fk = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
+                      pmin=pmin, pmax=pmax, dk=dk, kc=kc, freq_cut=float(freq_cut or 0.0))
+            if stage in (0, 1, 'all'):
                 t_s = perf_counter()
-                _ri.stage0_inter(self, h5_database_name, delta_v_rec=delta_v_rec, delta_v_src=delta_v_src,
-                                 dh_grid=dh_grid, order=order, showProgress=showProgress)
-                _perf_dump('stage0_inter', {}, perf_counter() - t_s)
-            if stage in (1, 'all'):
-                old_fc = os.environ.get("SM_FREQ_CUT")
-                if freq_cut:
-                    os.environ["SM_FREQ_CUT"] = str(float(freq_cut))
-                try:
-                    _ri.stage1_inter(self, h5_database_name, **core_kw)
-                finally:
-                    if old_fc is None:
-                        os.environ.pop("SM_FREQ_CUT", None)
-                    else:
-                        os.environ["SM_FREQ_CUT"] = old_fc
+                _rt.stage01_tensor(self, h5_database_name, fk, tmax, delta_v_rec=delta_v_rec,
+                                        dz_src0=dz_src0, dh0=dh0, dz_src_min=dz_src_min, dh_min=dh_min,
+                                        eps_v=eps_v, eps_s=eps_s, f_err=f_err, order=order, store=store,
+                                        src_levels=src_levels, decimate=decimate, eps_bands=eps_bands,
+                                        showProgress=showProgress)
+                _perf_dump('stage01_tensor', {}, perf_counter() - t_s)
             if stage in (2, 'all'):
-                _ri.stage2_inter(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
-                                 writer=writer, writer_mode=writer_mode, showProgress=showProgress)
+                _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
+                                  writer=writer, writer_mode=writer_mode, showProgress=showProgress)
             if rank == 0 and showProgress:
-                print(f"run_inter stage={stage}: {perf_counter() - t_all:.1f} s", flush=True)
+                print(f"run_inter (tensor) stage={stage}: {perf_counter() - t_all:.1f} s", flush=True)
         finally:
             if own_tol is None:
                 del crust.depth_tol
             else:
                 crust.depth_tol = own_tol
-
-    def build_pair_to_slot_from_legacy_h5(self,
-                                          h5_database_name,
-                                          delta_h=None,
-                                          delta_v_rec=None,
-                                          delta_v_src=None,
-                                          showProgress=True):
-        """Migrate a legacy JAA / PXP Green's Function database to OP format.
-
-        Reads ``h5_database_name`` (which must already contain
-        ``/dh_of_pairs``, ``/zrec_of_pairs``, ``/zsrc_of_pairs``, and
-        ``/tdata_dict``) and writes three new datasets:
-
-        - ``/pair_to_slot``  (nstations * nsources,)  int32
-        - ``/nstations``     scalar
-        - ``/nsources``      scalar
-
-        After this call the database is fully compatible with :meth:`run_fast`
-        and :meth:`run_nearest` (stage=2), reusing all previously
-        computed Green's Functions without any recomputation.
-
-        **Algorithm** (MPI + KDTree):
-
-        1. Rank 0 reads slot geometry arrays and tolerances from the HDF5 file
-           and broadcasts them to all ranks via ``comm.bcast``.
-        2. Each rank builds an identical :class:`scipy.spatial.cKDTree` from
-           the slot coordinates normalised by the respective tolerances.
-        3. Each rank owns a contiguous station slice ``[i_start, i_end)`` and
-           assembles the full ``(my_nstations * nsources, 3)`` query matrix
-           in a single vectorised operation (no Python loop over sources).
-        4. A single ``tree.query(queries, workers=-1)`` call answers all
-           queries in parallel using all available threads.
-        5. Rank 0 collects partial arrays from all ranks via ``comm.Gatherv``
-           and writes the assembled ``pair_to_slot`` plus ``nstations`` /
-           ``nsources`` to the HDF5 file.
-
-        If ``delta_h``, ``delta_v_rec``, or ``delta_v_src`` are ``None``,
-        the values stored in the HDF5 file are used (the original tolerances
-        from the JAA/PXP run).
-
-        :param h5_database_name: HDF5 file path (full path, including .h5).
-        :type h5_database_name: str
-        :param delta_h: Horizontal distance tolerance (km). Uses stored value
-            if None.
-        :type delta_h: double or None
-        :param delta_v_rec: Receiver depth tolerance (km). Uses stored value
-            if None.
-        :type delta_v_rec: double or None
-        :param delta_v_src: Source depth tolerance (km). Uses stored value
-            if None.
-        :type delta_v_src: double or None
-        :param showProgress: Print progress messages.
-        :type showProgress: bool
-        """
-        from scipy.spatial import cKDTree
-
-        nsources  = self._source.nsources
-        nstations = self._receivers.nstations
-
-        # ------------------------------------------------------------------
-        # Step 1: rank 0 reads slot geometry + tolerances, broadcasts to all
-        # ------------------------------------------------------------------
-        if rank == 0:
-            # Support both legacy (single file) and new split-file layout.
-            # If a _map.h5 sibling exists use it; otherwise fall back to the
-            # original file (JAA / old PXP databases).
-            _base = h5_database_name.replace('.h5', '')
-            _map_candidate = _base + '_map.h5'
-            import os as _os
-            _read_file = _map_candidate if _os.path.exists(_map_candidate) else h5_database_name
-            with h5py.File(_read_file, 'r', locking=False) as hf:
-                dh_of_pairs   = hf["/dh_of_pairs"][:]
-                zrec_of_pairs = hf["/zrec_of_pairs"][:]
-                zsrc_of_pairs = hf["/zsrc_of_pairs"][:]
-                dh_tol = float(hf["/delta_h"][()])     if delta_h    is None else delta_h
-                vr_tol = float(hf["/delta_v_rec"][()]) if delta_v_rec is None else delta_v_rec
-                vs_tol = float(hf["/delta_v_src"][()]) if delta_v_src is None else delta_v_src
-        else:
-            dh_of_pairs = zrec_of_pairs = zsrc_of_pairs = None
-            dh_tol = vr_tol = vs_tol = None
-
-        if use_mpi and nprocs > 1:
-            dh_of_pairs   = comm.bcast(dh_of_pairs,   root=0)
-            zrec_of_pairs = comm.bcast(zrec_of_pairs, root=0)
-            zsrc_of_pairs = comm.bcast(zsrc_of_pairs, root=0)
-            dh_tol  = comm.bcast(dh_tol,  root=0)
-            vr_tol  = comm.bcast(vr_tol,  root=0)
-            vs_tol  = comm.bcast(vs_tol,  root=0)
-
-        n_slots      = len(dh_of_pairs)
-        npairs_total = nstations * nsources
-
-        if rank == 0:
-            title = (f"ShakerMaker build_pair_to_slot_from_legacy_h5 -- "
-                     f"{h5_database_name}")
-            print(f"\n\n{title}")
-            print("-" * len(title))
-            print(f"  Stations    : {nstations}")
-            print(f"  Sources     : {nsources}")
-            print(f"  Slots in DB : {n_slots}")
-            print(f"  delta_h     : {dh_tol}")
-            print(f"  delta_v_rec : {vr_tol}")
-            print(f"  delta_v_src : {vs_tol}")
-            print(f"  MPI ranks   : {nprocs}")
-            print(f"  Strategy    : MPI station partitioning + KDTree O(log n) lookup")
-            print(f"  NOTE: tdata format (nt,9) C-order is identical. "
-                  f"Only adding pair_to_slot mapping.")
-
-        # ------------------------------------------------------------------
-        # Step 2: build KDTree (identical on every rank)
-        # Normalise so each tolerance dimension spans unit radius.
-        # sqrt(3) is the L2 cutoff enclosing the unit L-inf tolerance cube.
-        # ------------------------------------------------------------------
-        slots_norm = np.column_stack([
-            dh_of_pairs   / dh_tol,
-            zsrc_of_pairs / vs_tol,
-            zrec_of_pairs / vr_tol,
-        ])
-        tree     = cKDTree(slots_norm)
-        max_dist = np.sqrt(3.0)
-
-        # ------------------------------------------------------------------
-        # Step 3: partition stations across ranks (contiguous slices)
-        # ------------------------------------------------------------------
-        base, rem    = divmod(nstations, nprocs)
-        i_start      = rank * base + min(rank, rem)
-        i_end        = i_start + base + (1 if rank < rem else 0)
-        my_nstations = i_end - i_start
-
-        # Pre-fetch coordinates once to avoid repeated Python attribute lookups
-        my_sta_coords = np.array(
-            [self._receivers.get_station_by_id(i).x for i in range(i_start, i_end)],
-            dtype=np.float64)                            # (my_nstations, 3)
-        src_coords = np.array(
-            [self._source.get_source_by_id(j).x for j in range(nsources)],
-            dtype=np.float64)                            # (nsources, 3)
-
-        # ------------------------------------------------------------------
-        # Step 4: build full query matrix and run a single vectorised KDTree
-        # query with workers=-1 (uses all available threads internally)
-        # ------------------------------------------------------------------
-        sta_rep  = np.repeat(my_sta_coords, nsources, axis=0)  # (my_n*nsrc, 3)
-        src_tile = np.tile(src_coords, (my_nstations, 1))      # (my_n*nsrc, 3)
-
-        d_xy   = sta_rep[:, :2] - src_tile[:, :2]
-        dh_q   = np.sqrt(np.einsum('ij,ij->i', d_xy, d_xy))   # horizontal dist
-        zsrc_q = src_tile[:, 2]
-        zrec_q = sta_rep[:, 2]
-
-        queries_norm = np.column_stack([
-            dh_q   / dh_tol,
-            zsrc_q / vs_tol,
-            zrec_q / vr_tol,
-        ])
-
-        t0_q = perf_counter()
-        dists, slots = tree.query(queries_norm, workers=-1)
-        t1_q = perf_counter()
-
-        if showProgress:
-            print(f"  [Rank {rank}] KDTree query "
-                  f"({len(queries_norm):,} points): {t1_q - t0_q:.2f}s")
-
-        # Assign slot 0 to any out-of-tolerance pairs and warn
-        out_of_bounds = dists > max_dist
-        n_oob = int(np.sum(out_of_bounds))
-        if n_oob > 0:
-            slots[out_of_bounds] = 0
-            print(f"  [Rank {rank}] WARNING: {n_oob} pairs outside tolerance "
-                  f"-- assigned slot 0. Verify model / tolerance consistency.")
-
-        my_partial = slots.astype(np.int32)   # (my_nstations * nsources,)
-
-        # ------------------------------------------------------------------
-        # Step 5: gather all partial arrays to rank 0 via Gatherv
-        # ------------------------------------------------------------------
-        if use_mpi and nprocs > 1:
-            my_size  = np.array([len(my_partial)], dtype=np.int32)
-            all_sizes = np.empty(nprocs, dtype=np.int32) if rank == 0 else None
-            comm.Gather(my_size, all_sizes, root=0)
-
-            if rank == 0:
-                displacements     = np.concatenate([[0], np.cumsum(all_sizes[:-1])])
-                pair_to_slot_full = np.empty(npairs_total, dtype=np.int32)
-                comm.Gatherv(
-                    my_partial,
-                    [pair_to_slot_full, all_sizes, displacements, MPI.INT],
-                    root=0)
-            else:
-                comm.Gatherv(my_partial, None, root=0)
-                pair_to_slot_full = None
-        else:
-            pair_to_slot_full = my_partial
-
-        # ------------------------------------------------------------------
-        # Step 6: rank 0 validates and writes to HDF5
-        # ------------------------------------------------------------------
-        if rank == 0:
-            n_unassigned = int(np.sum(pair_to_slot_full < 0))
-            if n_unassigned > 0:
-                raise RuntimeError(
-                    f"[build_pair_to_slot] {n_unassigned} pairs unassigned. "
-                    "The current model may not match the original database. "
-                    "Check sources, stations, and tolerances.")
-
-            elapsed = t1_q - t0_q
-            print(f"\nMapping complete. Time: {elapsed:.1f}s")
-            print(f"  Unique slots used : "
-                  f"{len(np.unique(pair_to_slot_full))} / {n_slots}")
-            if n_oob > 0:
-                print(f"  WARNING: {n_oob} pairs had no match. "
-                      "Verify model consistency.")
-
-            _write_file = _map_candidate if _os.path.exists(_map_candidate) else h5_database_name
-            with h5py.File(_write_file, 'r+', locking=False) as hf:
-                for key in ('pair_to_slot', 'nstations', 'nsources'):
-                    if key in hf:
-                        del hf[key]
-                hf.create_dataset("pair_to_slot", data=pair_to_slot_full)
-                hf.create_dataset("nstations",    data=nstations)
-                hf.create_dataset("nsources",     data=nsources)
-
-            print(f"pair_to_slot, nstations, nsources written to: "
-                  f"{_write_file}")
-            print("Database is now compatible with run_fast (Stage 2).")
-
-        if use_mpi and nprocs > 1:
-            comm.Barrier()
 
     # =========================================================================
     # STKO export  --  export_drm_geometry
@@ -4062,9 +3499,8 @@ class ShakerMaker:
         # (a common k grid for every distance of one (zs, zr)); 0 keeps the
         # step of this call alone.
         # fcut (Hz): frequencies above 1.4*fcut are not computed, cosine taper from
-        # fcut; None reads SM_FREQ_CUT, 0 = up to Nyquist.
-        if fcut is None:
-            fcut = float(os.environ.get("SM_FREQ_CUT", "0") or 0)
+        # fcut; None or 0 = up to Nyquist.
+        fcut = float(fcut or 0.0)
         tdata, z, e, n, t0 = core.subgreen(mb, src, rcv, stype, updn, d, a, b, rho, qa, qb, dt, nfft, tb, nx, sigma,
                                            smth, wc1, wc2, pmin, pmax, dk, kc, taper, x, pf, df, lf, sx, sy, rx, ry,
                                            float(xmax), float(fcut))
@@ -4091,7 +3527,7 @@ class ShakerMaker:
             crust.qa, crust.qb, dt, nfft, tb, len(xs), sigma, smth, wc1, wc2, pmin,
             pmax, dk, kc, taper, xs, psource.angles[0], psource.angles[1],
             psource.angles[2], psource.x[0], psource.x[1], station.x[0], station.x[1],
-            float(xmax), float(os.environ.get("SM_FREQ_CUT", "0") or 0) if fcut is None else float(fcut))
+            float(xmax), float(fcut or 0.0))
         return tdata, t0
 
     def _check_slot_t0(self, hfile, hfile_gf, crust_for, dt, tb):

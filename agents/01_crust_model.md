@@ -166,14 +166,14 @@ from shakermaker.cm_library.LOH import SCEC_LOH_1
 crust = SCEC_LOH_1()
 ```
 
-### From CRUST 1.0 (real pattern used in `examples/14_SFSI/example_documented.ipynb`)
+### From CRUST 1.0 (real pattern used in `examples/14_real_site_end_to_end/example_documented.ipynb`)
 
 ```python
 from shakermaker.crust1 import Crust1
 from shakermaker.crustmodel import CrustModel
 
 c1 = Crust1()
-p = c1.profile_at(lat=40.85, lon=-124.13)   # near Samoa Beach, Humboldt Co., CA
+p = c1.profile_at(lat=40.85, lon=-124.13)   # coastal site, northern California
 
 crust = CrustModel(5)
 # water and ice are SKIPPED on purpose (see Gotchas) -- only sediments + crust + mantle
@@ -190,7 +190,7 @@ snippet (with the water/ice layers already commented out and the
 zero-thickness ones already excluded) and paste it:
 
 ```python
-c1.print_shakermaker((40.85, -124.13, "Samoa Beach"), Qa=1000., Qb=1000.)
+c1.print_shakermaker((40.85, -124.13, "coastal_site"), Qa=1000., Qb=1000.)
 # prints a ready-to-copy `crust = CrustModel(N); crust.add_layer(...)` block
 ```
 
@@ -209,7 +209,7 @@ c1.print_shakermaker((40.85, -124.13, "Samoa Beach"), Qa=1000., Qb=1000.)
   `CrustModel` by hand from `profile_at(...)` instead of using
   `print_shakermaker`, you must manually exclude layers `k=0` (water) and
   `k=1` (ice) from the dict `profile_at` returns. The same pattern appears
-  independently in `examples/14_SFSI/example_documented.ipynb` (water/ice
+  independently in `examples/14_real_site_end_to_end/example_documented.ipynb` (water/ice
   layers commented out by hand with the note "ShakerMaker FK fails with
   Vs=0").
 - **`get_layer(z)` is not "which layer contains z"**, it's "is there a
@@ -243,6 +243,6 @@ c1.print_shakermaker((40.85, -124.13, "Samoa Beach"), Qa=1000., Qb=1000.)
 
 - `examples/01_crustmodel/crustmodel_build.py`, `examples/01_crustmodel/crust1_sites.py`,
   `examples/01_crustmodel/notebooks/crustmodel.ipynb` — runnable examples.
-- `examples/14_SFSI/example_documented.ipynb` — a full real-site case using CRUST 1.0.
+- `examples/14_real_site_end_to_end/example_documented.ipynb` — a full real-site case using CRUST 1.0.
 - `examples/EXAMPLES_REFERENCE.md` (folder `examples/`, section "01. Crust Models") —
   file-by-file review of every example in this folder.

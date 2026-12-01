@@ -23,8 +23,6 @@ loudly, it **hangs** a job silently for hours until someone kills it.
   (cross-node filesystem hardening).
 - `shakermaker/shakermaker.py:2455-2468` — `enable_mpi`, `mpi_is_master_process`,
   `mpi_rank`, `mpi_nprocs`.
-- `examples/14_SFSI/DRM/run.sh`, `examples/14_SFSI/Surface/run.sh` — real SLURM launch
-  scripts used in production.
 - Commit `1093948` — "fix(engine): retry opening `_map.h5`/`_gf.h5` across a cross-node
   visibility lag" (this is `_wait_and_open_h5`).
 
@@ -59,9 +57,9 @@ exposes them as `model.mpi_rank`/`model.mpi_nprocs`/`model.mpi_is_master_process
 | Call | MPI behavior |
 |---|---|
 | `run()` (legacy) | Pair-by-pair; parallelizes across (source, receiver) pairs. Full detail in `06_engine_run_modes.md`. |
-| `gen_pairs()` (Stage 0) | Geometry computation (distances) is vectorised and distributed across ranks (`Gatherv` to rank 0); the greedy slot-finding itself runs **only on rank 0**, Numba-JIT-compiled if `numba` is installed (100-500x vs. plain Python — same algorithm, bit-for-bit identical slots either way). All ranks synchronise on a final `Barrier`. |
-| `compute_gf()` (Stage 1) | Dynamic master-worker: rank 0 hands the next slot to whichever worker finishes first (longest slots first), workers send zlib-compressed slots, and rank 0 also computes in its main thread while a receiver thread does MPI and the HDF5 writes (`write_direct_chunk`). Needs the `threadsafe` core wrappers and `MPI_THREAD_MULTIPLE`. `SM_GF_STATIC=1` restores the round-robin loop; `SM_GF_RANK0_COMPUTE=0` keeps rank 0 as a pure receiver; `SM_GF_COSTFILE` orders slots by a previous run's `<gf_file>.slotcost.npy`. |
-| `run_fast()` (Stage 2) | With fewer stations than ranks, every station's sources are split over all ranks; each rank sums its share on the station's output grid and an MPI `Reduce` adds the parts on rank 0, which writes the station. Otherwise (e.g. a DRM box) station `i` belongs to rank `i % nprocs`. `SM_S2_SPLIT=1`/`0` forces either mode. Split crust models are cached per exact depth pair. |
+| `gen_pairs()` (Stage 0) | **Rank 0 alone** builds the map (Numba): slots found through a hash table (linear in the number of pairs), geometry computed per block of stations (~4 bytes per pair), representative = the pair that opened the slot; the grouping is compiled with `nogil=True` so the node monitor keeps sampling. The other ranks wait at a `Barrier`. One node and one process are enough. |
+| `compute_gf()` (Stage 1) | Dynamic master-worker: rank 0 hands the next slot to whichever worker finishes first (longest slots first), workers send zlib-compressed slots, and rank 0 also computes in its main thread while a receiver thread does MPI and the HDF5 writes (`write_direct_chunk`). Needs the `threadsafe` core wrappers and `MPI_THREAD_MULTIPLE`. `SM_GF_STATIC=1` restores the round-robin loop; `SM_GF_RANK0_COMPUTE=0` keeps rank 0 as a pure receiver; `SM_GF_COSTFILE` orders slots by a previous run's `<gf_file>.slotcost.npy`. Slots that share the source and receiver depths and lie within `hs` (the finite thickness of the split crust) are computed in one multi-distance core call, bit-identical to one call each; `SM_GF_BATCH=0` disables it, `SM_GF_BATCH_MB`/`SM_GF_BATCH_MAX` cap the distances per call. `SM_GF_F32=1` writes the compact database (float32, non-zero samples only, attribute `nt_full`). |
+| `run_fast()` (Stage 2) | With fewer stations than ranks, every station's sources are split over all ranks; each rank sums its share on the station's output grid and an MPI `Reduce` adds the parts on rank 0, which writes the station. Otherwise (e.g. a DRM box) station `i` belongs to rank `i % nprocs`. `SM_S2_SPLIT=1`/`0` forces either mode. Split crust models are cached per exact depth pair. Reads both database layouts. `SM_S2_CONV=fast` convolves with each STF resampled once (per exact pair time step), the three components in one FFT, cropped to the kept samples (1e-7 of the default). `SM_S2_GROUP=1` (grouped Stage 2) convolves the slot components once per (source, slot, pair time step) and applies each receiver's mechanism-azimuth coefficients and shift (Numba kernel, `SM_S2_FUSED`), only on the kept samples; receivers go in chunks (`SM_S2_CHUNK` / `SM_S2_CHUNK_MB`), each rank owns slots balanced by pair count (`SM_S2_ORDER=slot`, or `source`) and one Reduce per chunk sums them. Float64 combination: differs from the per-pair path by its single-precision round-off (~1e-5). DRM box of 8179 receivers: 3.1 vs 27.5 node-hours. |
 
 Launch any of them the same way: `mpiexec -n N python script.py` (or `mpirun` — see the
 SLURM example below). No special flag is needed to "enable" MPI; it activates
@@ -96,9 +94,8 @@ With dozens to hundreds of MPI ranks opening the *same two* `.h5` files concurre
 (`<root>_map.h5`, `<root>_gf.h5`), HDF5's default file-locking behavior over a network
 filesystem routinely causes spurious lock-acquisition failures that have nothing to do
 with real data races (ShakerMaker's own read/write ordering — rank 0 writes, others read
-after a `Barrier` — already prevents real concurrent-write corruption). Both real SLURM
-scripts in this repo (`examples/14_SFSI/DRM/run.sh`, `Surface/run.sh`) set this
-unconditionally before `mpirun`.
+after a `Barrier` — already prevents real concurrent-write corruption). The SLURM launcher below
+sets this unconditionally before `mpirun`.
 
 ## Known hang #1 (fixed): Stage 2 (`run_fast`) hangs after computation finishes
 
@@ -169,7 +166,7 @@ just wrote — you don't call it directly from user code.
 
 ## Minimal working example — SLURM launcher
 
-Adapted from `examples/14_SFSI/DRM/run.sh` (a real, previously-run production script).
+Adapted from a real, previously-run production script.
 **The venv path and the `mpirun` binary path are specific to that one cluster — do not
 copy them verbatim onto a different machine; only the structure is the reusable part.**
 
@@ -211,26 +208,18 @@ ranks than you can actually use wastes allocation and adds failure surface for f
   method directly to "skip the overhead") — doing so risks a silent segfault with large
   `nfft`, not a clean error. This mechanism is a no-op on Linux/macOS (`_win_run` just
   calls the function directly if `sys.platform != 'win32'`).
-- **Numba is optional, not required.** `gen_pairs` (Stage 0) tries
-  `from numba import njit`; if unavailable, it falls back to a pure-Python
-  implementation of the exact same greedy algorithm (correct, just 100-500x slower). No
-  code change needed either way — just `pip install numba` for the speedup on large
-  campaigns. A missing Numba install is never a correctness problem, only a speed one.
+- **Numba is required by `gen_pairs`** (Stage 0): `pip install numba`. Without it the
+  call raises `ImportError`.
 - **Plotting inside an MPI script is safe.** `ZENTPlot`, `StationPlot`, and `SourcePlot`
   (see `10_plotting.md`) all check MPI internally and only draw on rank 0 — you can call
   them unconditionally at the end of an MPI-launched script without wrapping them in an
   `if rank == 0:` guard yourself (though doing so anyway doesn't hurt).
-- **`build_pair_to_slot_from_legacy_h5`** (see `06_engine_run_modes.md`) is itself
-  MPI+KDTree parallel (each rank builds an identical `cKDTree`, queries its station
-  slice, results are `Gatherv`'d to rank 0) — same launch pattern (`mpiexec -n N`)
-  applies when migrating a large legacy database.
 
 ## Combines with
 
 - `06_engine_run_modes.md` — the stage semantics this file assumes (Stage 0/1/2, `run()`
   vs `run_nearest`).
-- `08_drm_workflow.md` and `RECIPES.md` — real DRM/HPC campaigns (e.g.
-  `examples/14_SFSI/DRM/drm.py`) combine `PointCloudDRMReceiver` + the OP pipeline +
+- `08_drm_workflow.md` and `RECIPES.md` — real DRM/HPC campaigns combine `PointCloudDRMReceiver` + the OP pipeline +
   this MPI/SLURM pattern together.
 - `07_writers_persistence.md` — `writer_mode='progressive'` (the default almost
   everywhere) keeps peak per-rank RAM O(1) during Stage 2, which matters more the more
@@ -244,10 +233,3 @@ throw-away worktree + venv with `tools/dev/linux_env.sh <worktree> <venv>` and r
 `mpirun --oversubscribe -n 4`, and `examples/run_all_smoke.py --pytest --mpi 4`).
 Local `mpirun` needs `--oversubscribe` when ranks exceed physical cores. See
 `docs/web/guides/development.md`.
-
-## See also
-
-- `examples/14_SFSI/DRM/run.sh`, `examples/14_SFSI/Surface/run.sh` — real launch scripts.
-- `examples/EXAMPLES_REFERENCE.md` §14_SFSI — documents that neither HPC script in that
-  folder ships an output artifact in-repo but both are confirmed to have run to
-  completion on a cluster.

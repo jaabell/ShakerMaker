@@ -20,7 +20,7 @@ it's grounded in; re-verify against that when in doubt.
 - **New to this repo / first time configuring anything** → read
   [`00_orientation.md`](00_orientation.md) first. It covers the package
   layout, the coordinate/units convention (the #1 source of silent bugs),
-  the three run tiers, and a step-by-step "how to use this folder."
+  the run engines, and a step-by-step "how to use this folder."
 - **Want a working script for a specific combination of features right
   now** → go straight to [`RECIPES.md`](RECIPES.md) — a compatibility
   matrix plus ~10 worked, minimal, complete templates (single station,
@@ -32,7 +32,7 @@ it's grounded in; re-verify against that when in doubt.
 
 | File | Covers |
 |---|---|
-| [`00_orientation.md`](00_orientation.md) | Package map, units/coordinates, run tiers, general gotchas — read first |
+| [`00_orientation.md`](00_orientation.md) | Package map, units/coordinates, run engines, general gotchas — read first |
 | [`01_crust_model.md`](01_crust_model.md) | `CrustModel`, `cm_library` presets (LOH.1/LOH.3, AbellThesis, SOCal_LF), `Crust1` (CRUST 1.0 lookup) |
 | [`02_sources_and_stf.md`](02_sources_and_stf.md) | `PointSource`, `FaultSource`, the 5 source-time functions (`Dirac`, `Discrete`, `Brune`, `Gaussian`, `SRF2`) |
 | [`03_ffsp_source.md`](03_ffsp_source.md) | `FFSPSource` — stochastic finite-fault: constructor, realizations, persistence, the 9 plot methods, the manual FFSP→`FaultSource` bridge |

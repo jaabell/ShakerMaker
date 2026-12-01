@@ -290,8 +290,7 @@ z, e, n, t = s.get_response()
   `DRMHDF5StationListWriter`, you must replicate that convention or the
   last station won't be routed to `/DRM_QA_Data`.
 - **`DRMHDF5StationListWriter` with a receiver that isn't a real DRM box**
-  (see `examples/14_SFSI/Surface/surface_SSFI.py`, reviewed in this
-  session): using `SurfaceGrid(mode='plane')` (a single plane, not a closed
+  (a pattern used by a removed example): using `SurfaceGrid(mode='plane')` (a single plane, not a closed
   box) together with `DRMHDF5StationListWriter` is a valid pattern that
   appears in the repo, but it **does not represent a real physical DRM
   boundary** — it's sometimes used only to get the `.h5drm` container

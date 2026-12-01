@@ -4,9 +4,8 @@
 # at 3.14 km/s) under six point sources at three depths, with different mechanisms and rupture times.
 #
 #   exact    run_nearest with 1 cm tolerances (one Green's function per pair) and one wavenumber step per pair of
-#            depths (SM_GF_XMAX=common), depth_tol 1 mm: the reference
+#            depths (xmax_common=True), depth_tol 1 mm: the reference
 #   nearest  run_nearest with the production tolerances (40 m, 5 m, 200 m): one Green's function per slot, copied
-#   grid     run_inter(scheme='grid'), 10 m distance grid, cubic interpolation in reduced time
 #   tensor   run_inter(scheme='tensor'), adaptive distance grid, tolerances 1 % / 5 %
 #
 # Two errors per engine, relative to the peak of the reference: the traces, and the difference between every node
@@ -14,7 +13,7 @@
 # close to the reference; nearest is printed (its neighbour difference is wrong by tens of percent, the defect the
 # interpolation fixes) but not checked.
 #
-#   python smoke_engines.py     # PASS: grid < 0.5 % / 3 %, tensor < 1 % / 5 % (traces / neighbour differences)
+#   python smoke_engines.py     # PASS: tensor < 1 % / 5 % (traces / neighbour differences)
 
 import os
 import tempfile
@@ -74,18 +73,13 @@ def run(engine, folder):
     model = make_model()
     db = os.path.join(folder, engine)
     w = Capture("unused")
-    os.environ.pop("SM_GF_XMAX", None)
     if engine == "exact":
-        os.environ["SM_GF_XMAX"] = "common"
         model._crust.depth_tol = 1e-6
         model.run_nearest(stage="all", h5_database_name=db, delta_h=1e-5, delta_v_rec=1e-5, delta_v_src=1e-5,
-                          writer=w, **window, **fk)
-        os.environ.pop("SM_GF_XMAX")
+                          xmax_common=True, writer=w, **window, **fk)
     elif engine == "nearest":
         model.run_nearest(stage="all", h5_database_name=db, delta_h=0.04, delta_v_rec=0.005, delta_v_src=0.2,
                           writer=w, **window, **fk)
-    elif engine == "grid":
-        model.run_inter(stage="all", h5_database_name=db, scheme="grid", dh_grid=0.010, order=3, writer=w, **window, **fk)
     else:
         model.run_inter(stage="all", h5_database_name=db, scheme="tensor", eps_v=0.01, eps_s=0.05, store="f32",
                         writer=w, **window, **fk)
@@ -94,7 +88,7 @@ def run(engine, folder):
 
 
 with tempfile.TemporaryDirectory() as folder:
-    out = {e: run(e, folder) for e in ("exact", "nearest", "grid", "tensor")}
+    out = {e: run(e, folder) for e in ("exact", "nearest", "tensor")}
 
 ref, xyz = out["exact"]
 nodes = len(ref)
@@ -103,12 +97,11 @@ neighbour = dist.argmin(axis=1)
 peak = np.abs(ref).max()
 dref = ref - ref[neighbour]
 errors = {}
-for engine in ("nearest", "grid", "tensor"):
+for engine in ("nearest", "tensor"):
     u = out[engine][0]
     du = u - u[neighbour]
     errors[engine] = (np.abs(u - ref).max() / peak, np.median(np.abs(du - dref).max(axis=(1, 2)) / np.abs(dref).max(axis=(1, 2))))
     print(f"{engine:8s} traces {100 * errors[engine][0]:7.3f} %   neighbour difference (median) {100 * errors[engine][1]:7.2f} %")
 
-assert errors["grid"][0] < 5e-3 and errors["grid"][1] < 3e-2, "run_inter grid drifted from the exact reference"
 assert errors["tensor"][0] < 1e-2 and errors["tensor"][1] < 5e-2, "run_inter tensor drifted from the exact reference"
 print("PASS")

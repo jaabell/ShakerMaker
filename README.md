@@ -1,4 +1,4 @@
-![ShakerMaker](docs/source/images/logo.png)
+![ShakerMaker](docs/web/assets/images/logo.png)
 
 ---
 Author   = Jose A. Abell, Jorge Crempien D., and Matias Recabarren
@@ -41,7 +41,7 @@ The FK method computes the complete seismic wavefield for a point source embedde
 | **Source** | Earthquake source: a `PointSource` (single point with strike/dip/rake) or an `FaultSource` (collection of point sources forming an extended fault), optionally driven by a `SourceTimeFunction` |
 | **Receiver** | Recording location: `Station` (single point), `StationList` (collection), `DRMBox` (3D box for DRM), `SurfaceGrid` (regular grid), or `PointCloudDRMReceiver` (arbitrary points) |
 
-These three are combined into a `ShakerMaker` instance and dispatched via `.run()` (sequential) or `.gen_pairs()` → `.compute_gf()` → `.run_fast()` (three-stage, MPI-parallel). Results are stored in each `Station` object and optionally written to disk.
+These three are combined into a `ShakerMaker` instance and dispatched via one of two engines: `.run()` (a few stations) or `.run_inter(scheme='tensor')` (interpolated Green's functions, MPI-parallel, for DRM boxes and dense receiver sets). The slot-reuse pipeline `.run_nearest()` (`gen_pairs` → `compute_gf` → `run_fast`) is deprecated. Results are stored in each `Station` object and optionally written to disk.
 
 ---
 
@@ -144,9 +144,9 @@ Each STF is convolved with the computed Green's function via `fftconvolve` to pr
 
 | SRF2 | Dirac |
 |---|---|
-| ![SRF2](docs/source/images/SRF2.png) | ![Brune](docs/source/images/stf_dirac.png) |
+| ![SRF2](docs/web/assets/images/SRF2.png) | ![Brune](docs/web/assets/images/stf_dirac.png) |
 | Brune | Gaussian |
-| ![Brune](docs/source/images/stf_brune.png) | ![Gaussian](docs/source/images/stf_gaussian.png) |
+| ![Brune](docs/web/assets/images/stf_brune.png) | ![Gaussian](docs/web/assets/images/stf_gaussian.png) |
 
 ### Station and StationList
 
@@ -168,7 +168,7 @@ stations = StationList([s])
 | `SurfaceGrid(origin, shape, spacing)` | Regular 2D grid on the free surface |
 | `PointCloudDRMReceiver(points)` | Arbitrary set of DRM receiver points |
 
-![DRM box geometry](docs/source/images/drmbox.png)
+![DRM box geometry](docs/web/assets/images/drmbox.png)
 
 ### FFSPSource
 
@@ -208,7 +208,7 @@ Key parameters:
 - `smth` — smoothing flag
 - `writer` — `StationListWriter` instance for direct HDF5 output
 
-The three-stage pipeline (`gen_pairs()` → `compute_gf()` → `run_fast()`) separates pair generation from computation, enabling MPI-parallel execution.
+The deprecated slot-reuse pipeline (`gen_pairs()` → `compute_gf()` → `run_fast()`) is scheduled for removal; use `run_inter(scheme='tensor')` for dense receiver sets and DRM boxes, `run()` for a few stations.
 
 ### Output Writers (`slw_extensions`)
 
@@ -238,14 +238,13 @@ concept. Each script is a small, self-contained input → result; most end in
 | `03_stf/` | Source time functions | `stf_gallery.py` (Dirac, Discrete, Brune, Gaussian, SRF2) |
 | `04_receivers/` | Receiver layouts | `single_station.py`, `drmbox.py`, `surface_grid.py`, `pointcloud_drm.py` |
 | `05_engine_direct/` | Classic FK pipeline | `run_simple.py`, `check_parameters.py`, `core_subgreen.py` |
-| `06_nearest_method/` | Green's-function reuse | `nearest_all.py`, `stage_by_stage.py`, `legacy_migration.py` |
+| `06_nearest_method/` | Green's-function reuse | `nearest_all.py`, `stage_by_stage.py` |
 | `07_writers/` | Persisting results | `hdf5_writer.py`, `drm_writer.py`, `save_load_station.py`, `explore_h5_output.py` |
 | `08_drm/` | Domain Reduction Method | `drm_vs_direct.py`, `export_drm_geometry.py` |
 | `09_sw4_export/` | SW4 finite-difference export | `export_sw4.py`, `export_sw4_topo.py`, `package_h5_roundtrip.py`, `build_h5drm_from_sw4.py` |
 | `10_ffsp/` | Stochastic finite faults | `ffsp_run.py`, `ffsp_io.py` |
 | `11_plotting/` | Plotting helpers | `plotting_tools.py` |
 | `12_validation/` | SCEC LOH.1 benchmark | `LOH1.py`, `LOH1_check.py` |
-| `legacy_examples/` | José Abell's original upstream examples (kept unmodified for regression) |
 
 Every folder ships a `notebooks/` subdirectory whose `.ipynb` files re-run the
 same recipes interactively and save `.png` previews next to them.
@@ -262,7 +261,7 @@ python run_all_smoke.py --full   # also run the slow 12_validation cases
 
 A two-layer crustal model with a strike-slip point source at 4 km depth
 and a single receiver, plotted with `ZENTPlot`
-(see `examples/legacy_examples/example0_readme_example.py`):
+(see `examples/02_sources/` and `examples/04_receivers/`):
 
 ```python
 from shakermaker.shakermaker import ShakerMaker

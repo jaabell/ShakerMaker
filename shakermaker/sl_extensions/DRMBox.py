@@ -58,7 +58,7 @@ class Plane:
 class DRMBox(StationList):
     """A class to generate receiver layout useful in DRM.
 
-    .. figure::  ../../docs/source/images/drmbox.png
+    .. figure::  ../../docs/web/assets/images/drmbox.png
        :scale: 60%
        :align:   center
 

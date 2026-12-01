@@ -38,3 +38,15 @@ examples/16_run_inter/*.png
 
 # Per-machine overrides of the Windows build template
 shakermaker_windows_compilation_files/SCRIPTS/shakermaker.local.cfg
+
+# Work files the FFSP kernel drops in the current folder (the scripts run in _output/)
+examples/10_ffsp/calsvf.dat
+examples/10_ffsp/calsvf_tim.dat
+examples/10_ffsp/logsvf.dat
+examples/10_ffsp/notebooks/calsvf.dat
+examples/10_ffsp/notebooks/calsvf_tim.dat
+examples/10_ffsp/notebooks/logsvf.dat
+
+# Files the real-site notebook writes next to itself
+examples/14_real_site_end_to_end/*.npz
+examples/14_real_site_end_to_end/*.h5

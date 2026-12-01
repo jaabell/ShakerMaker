@@ -91,11 +91,9 @@ def run(kind, db):
     else:
         tol = {"exact": (1e-5, 1e-5, 1e-5), "reuse": (0.040, 0.005, 0.200)}[kind]
         model._crust.depth_tol = 1e-6
-        if kind == "exact":
-            os.environ["SM_GF_XMAX"] = "common"        # one wavenumber step per pair of depths
+        # xmax_common: one wavenumber step per pair of depths
         model.run_nearest(stage="all", h5_database_name=db, delta_h=tol[0], delta_v_rec=tol[1],
-                          delta_v_src=tol[2], **kw)
-        os.environ.pop("SM_GF_XMAX", None)
+                          delta_v_src=tol[2], xmax_common=(kind == "exact"), **kw)
     if sm.rank != 0:
         return None, None
     n = min(v.shape[1] for v in w.v.values())

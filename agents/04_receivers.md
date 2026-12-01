@@ -98,7 +98,7 @@ reference station that reproduces the free-field solution at that point, to
 validate the DRM mesh against a direct calculation (see `08_drm_workflow.md`).
 
 **Practical sizing rule** (seen in
-`examples/legacy_examples/example2_drm.py`, not enforced by the code):
+`examples/08_drm/`, not enforced by the code):
 
 ```python
 dx = vs / fmax / 15   # vs = site's minimum Vs (km/s), fmax = usable max frequency (Hz)
@@ -274,8 +274,6 @@ drm = PointCloudDRMReceiver(
   `surface_grid.py`, `pointcloud_drm.py`,
   `notebooks/receivers_geometry.ipynb`.
 - `examples/08_drm/` — real `DRMBox` usage in a full MPI DRM workflow.
-- `examples/legacy_examples/example2_drm.py` — origin of the
-  `dx=vs/fmax/15` rule.
 - `examples/EXAMPLES_REFERENCE.md` (sections 04, 08, 14) — observed
   behavior of these scripts, already verified in an earlier review this
   session.

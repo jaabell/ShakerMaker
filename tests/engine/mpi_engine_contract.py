@@ -29,9 +29,10 @@ It checks properties that only show up under MPI:
    gives bit-identical Stage 2 motions.
 10. SM_S2_CONV=fast gives the same motions as the default convolution to
    1e-6 (single-precision FFT round-off), with both Stage 2 variants.
-11. Stage 0 (default: hash-table grouping on rank 0 alone, the other ranks
-   waiting) writes the same map as the legacy greedy (SM_S0_LEGACY=1), on the
-   fault and on a DRM box with receivers every 5 m.
+11. Stage 0 (hash-table grouping on rank 0 alone, the other ranks waiting)
+   writes a consistent map (every pair has a slot, each representative pair
+   maps to its own slot, fewer slots than pairs), on the fault and on a DRM
+   box with receivers every 5 m.
 12. Grouped Stage 2 (SM_S2_GROUP=1, several chunks) gives the per-station
    path's motions to its single-precision round-off (1e-5), on the fault (few
    stations) and on the DRM box, with the same time grid.
@@ -78,7 +79,7 @@ STAGE0 = dict(delta_h=0.0025, delta_v_rec=0.0025, delta_v_src=0.2)
 TMIN, TMAX = 0.0, 8.0
 SLOW_CLOSE = float(os.environ.get("SM_TEST_SLOW_CLOSE", "35"))
 ENV_KEYS = ("SM_GF_STATIC", "SM_GF_RANK0_COMPUTE", "SM_S2_SPLIT", "SM_GF_BATCH", "SM_GF_F32",
-            "SM_S2_CONV", "SM_S0_LEGACY", "SM_S2_GROUP", "SM_S2_ORDER", "SM_S2_CHUNK",
+            "SM_S2_CONV", "SM_S2_GROUP", "SM_S2_ORDER", "SM_S2_CHUNK",
             "SM_S2_FUSED", "SM_S2_BATCH")
 
 WORK = os.path.abspath(os.environ.get("SM_TEST_WORKDIR", "_engine_contract_work"))
@@ -478,17 +479,14 @@ def main():
     box = DRMBox([6.0, 8.0, 0.0], [6, 6, 4], [0.005, 0.005, 0.005], metadata={"name": "s0"})
     for tag, m in (("fault", ShakerMaker(SCEC_LOH_1(), fault_sources(), stations_with_roundoff_depths())),
                    ("drm", ShakerMaker(SCEC_LOH_1(), fault_sources(), box))):
-        maps = {}
-        for mode, env in (("legacy", {"SM_S0_LEGACY": 1}), ("default", {})):
-            with_env(**env)
-            run_stage(m, 0, p(f"s0_{tag}_{mode}.h5"), **STAGE0)
-            if rank == 0:
-                maps[mode] = read(p(f"s0_{tag}_{mode}_map.h5"), [""], s0_names)
+        run_stage(m, 0, p(f"s0_{tag}.h5"), **STAGE0)
         if rank == 0:
-            same = (len(maps["default"]) == len(s0_names) and
-                    all(np.array_equal(maps["default"][k], maps["legacy"][k]) for k in maps["legacy"]))
-            check(same, f"stage 0 default map identical to SM_S0_LEGACY=1 ({tag}, "
-                        f"{len(maps['legacy']['/dh_of_pairs'])} slots)")
+            d = read(p(f"s0_{tag}_map.h5"), [""], s0_names)
+            p2s, rep, nsrc = d["/pair_to_slot"], d["/pairs_to_compute"], int(d["/nsources"])
+            n_slots = len(rep)
+            ok_map = (p2s.min() >= 0 and p2s.max() == n_slots - 1 and n_slots < len(p2s) and
+                      np.array_equal(p2s[rep[:, 0] * nsrc + rep[:, 1]], np.arange(n_slots)))
+            check(ok_map, f"stage 0 map consistent ({tag}, {n_slots} slots)")
     with_env()
 
     comm.Barrier()

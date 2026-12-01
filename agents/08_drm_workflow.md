@@ -38,7 +38,7 @@ part of the DRM boundary itself.
 ## Sizing a `DRMBox` (or any DRM-oriented grid)
 
 The spacing rule seen throughout the repo (e.g.
-`examples/legacy_examples/example2_drm.py`): pick element size from the
+`examples/08_drm/`): pick element size from the
 highest frequency you need to resolve and the slowest shear-wave velocity
 in the model —
 
@@ -160,7 +160,7 @@ station). See `04_receivers.md` for the full parameter reference.
   commit `2a83ca6` (upstream PR #48); `/DRM_Data` was never affected.
 - **`SurfaceGrid` + `DRMHDF5StationListWriter` is not always a "real" DRM
   boundary.** A single-plane `SurfaceGrid` (`mode='plane'`) paired with the
-  DRM writer (seen in `examples/14_SFSI/Surface/surface_SSFI.py`) does not
+  DRM writer (seen in a removed example) does not
   represent a genuine closed DRM boundary (which needs a box, not a plane)
   — it's sometimes used purely to get the `.h5drm` container format for
   compatibility with a downstream reader tool (`ShakerMakerResults`), not
@@ -201,5 +201,4 @@ station). See `04_receivers.md` for the full parameter reference.
   `drm_vs_direct.py` (sanity check), `export_drm_geometry.py`,
   `notebooks/drm.ipynb`.
 - `examples/04_receivers/` — isolated construction of each receiver type.
-- `examples/14_SFSI/DRM/drm.py` — real HPC/SLURM production script driving
-  a `PointCloudDRMReceiver` from an exported FEM mesh.
+- `examples/16_run_inter/` — the DRM reference example (`run_inter`).

@@ -40,8 +40,6 @@ sparse stations where reuse is acceptable.
   selection; returns unresolved cells), `decimation` / `upsample` (decimated
   database), `stencil4` (vectorised weights), `_kernel2` (Stage 2 kernel),
   `stage2_tensor` (Stage 2).
-- `shakermaker/run_inter.py` — the experimental `'grid'` scheme
-  (`stage0_inter`, `stage1_inter`, `stage2_inter`).
 - `shakermaker/station.py` — `lagrange4_taps`, `add_shifted` (placement with a
   fraction of a sample; used by every Stage 2 path, `run_nearest` included).
 - `shakermaker/core/subfk.f`, `subgreen.f`, `core.pyf` — optional `fcutin`
@@ -56,7 +54,7 @@ sparse stations where reuse is acceptable.
 model.run_inter(
     stage='all',                 # 'all' | 0/1 (database) | 2 (convolution)
     h5_database_name=...,        # base name: writes <name>_gf.h5 and <name>_map.h5
-    scheme='tensor',             # the validated scheme ('grid' is experimental)
+    scheme='tensor',             # the only scheme; others raise ValueError
     f_err=20.0,                  # Hz, band where the interpolation error is measured
     freq_cut=25.0,               # Hz, core stops at 1.4*freq_cut (recommended 1.25*band)
     dh_min=0.020,                # km, candidate spacing (0.020*20/band)

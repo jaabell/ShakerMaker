@@ -92,7 +92,6 @@ source–receiver distance and reuses it everywhere.
 |---|---|
 | `nearest_all.py` | `run_nearest(..., stage='all')` on a small surface grid |
 | `stage_by_stage.py` | the same run split into `gen_pairs → compute_gf → run_fast` |
-| `legacy_migration.py` | upgrading a legacy GF database to the new format (SKIPs if no legacy DB is present) |
 
 Notebook: `notebooks/nearest_explained.ipynb` (calc-vs-reuse comparison).
 
@@ -181,16 +180,6 @@ same model (4-layer crust, 100 FFSP sources, 2 stations).
 Resources in `data/` (`model_summary.h5`, `shakermaker2sw4.in`, `sf0000{1,2}.txt`)
 are copied from a real SW4 run. Needs `obspy`. See the
 [exercise](../exercises/13_shakermaker_sw4.md) for the full walk-through.
-
----
-
-## Legacy examples
-
-[`examples/legacy_examples/`](https://github.com/jaabell/ShakerMaker/tree/master/examples/legacy_examples)
-holds José Abell's original upstream examples (`example0_readme_example.py`,
-`example1_simple.py`, `example2_drm.py`, `example3-save-station.py`,
-`example4-load-station.py`, `example5-exploregreen.py`). They are kept
-**unmodified** as a regression reference and are skipped by `run_all_smoke.py`.
 
 ---
 
