@@ -32,9 +32,27 @@ from time import perf_counter
 import h5py
 import numpy as np
 
-from shakermaker.run_inter_tensor import COMPS, stencil, stencil4
+from shakermaker.run_inter_tensor import COMPS, stencil, stencil4, _require_hdf5plugin
 
 _KERNEL = [None]
+
+
+_NUMBA_AVAILABLE = [None]
+
+
+def numba_available():
+    """Cheap, cached check: stage2='freq' on the CPU needs numba's compiled kernel
+    (there is no NumPy fallback for it, unlike the matrix-product fallbacks used by
+    the Stage 2 time-domain path). Callers that auto-select 'freq' should fall back
+    to 'time' instead when this is False; a caller that was asked for 'freq'
+    explicitly should raise instead of silently switching schemes."""
+    if _NUMBA_AVAILABLE[0] is None:
+        try:
+            import numba  # noqa: F401
+            _NUMBA_AVAILABLE[0] = True
+        except ImportError:
+            _NUMBA_AVAILABLE[0] = False
+    return _NUMBA_AVAILABLE[0]
 
 
 def _kernel():
@@ -47,7 +65,13 @@ def _kernel():
     every 256 bins, stored in the precision of U), so the main loop has no branch and
     vectorises (fastmath: 1.6 to 2.3 times faster than with the phase inside it)."""
     if _KERNEL[0] is None:
-        from numba import njit
+        try:
+            from numba import njit
+        except ImportError as exc:
+            raise ImportError(
+                "stage2='freq' on the CPU needs the optional 'numba' package "
+                "(pip install numba); use stage2='time' to avoid this dependency."
+            ) from exc
 
         @njit(nogil=True, cache=False, fastmath=True)
         def kernel(U, G, S, mm, kf, W, R, tau, dw):
@@ -102,10 +126,6 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     from scipy import fft as sfft
     from shakermaker import shakermaker as smod
     from shakermaker.stationlistwriter import StationListWriter
-    try:
-        import hdf5plugin  # noqa: F401  (filters for zstd / zfp databases)
-    except ImportError:
-        pass
     if precision not in ('complex64', 'complex128'):
         raise ValueError(f"precision must be 'complex64' or 'complex128', not {precision!r}")
     if node_spectrum not in ('truncated', 'direct'):
@@ -118,6 +138,10 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     t_begin = perf_counter()
     c = {k: 0.0 for k in ("read", "spectra", "core", "add", "send", "final", "wstation")}
     hm = h5py.File(h5_database_name.replace('.h5', '') + '_map.h5', 'r', locking=False)
+    # checked eagerly, on every rank, before opening the filtered dataset below -- same
+    # reasoning as run_inter_tensor._require_hdf5plugin (an ImportError only on rank 0,
+    # discovered lazily while reading tdata, would leave every other rank hanging).
+    _require_hdf5plugin(hm["tensor"].attrs.get("store", "zstd"))
     hg = h5py.File(h5_database_name.replace('.h5', '') + '_gf.h5', 'r', locking=False)
     gt = hm["tensor"]; order = int(gt.attrs["order"]); nkeep = int(gt.attrs["nkeep"])
     if order != 3:
