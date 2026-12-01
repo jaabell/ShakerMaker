@@ -3104,6 +3104,7 @@ class ShakerMaker:
                   precision='complex64',
                   node_spectrum='truncated',
                   resume=False,
+                  backend='cpu',
                   # General
                   verbose=False,
                   debugMPI=False,
@@ -3166,6 +3167,8 @@ class ShakerMaker:
         them, keeps a checkpoint of its spectra in ``<output>.ckpt/`` every 5 % of the
         sources, and ``resume=True`` continues an interrupted Stage 2 from there.
 
+        ``backend`` 'cpu' (default, numba) or 'gpu' (CuPy, complex64; the same sum on the
+        device, RuntimeError with the reason when no device is usable).
 
         ``resources`` (dict, optional): the resource policy, above ``shakermaker.toml`` and the
         ``SM_*`` variables (shakermaker/planner.py): ``device`` 'auto' | 'cpu' | 'gpu',
@@ -3211,7 +3214,8 @@ class ShakerMaker:
                 from shakermaker.stage2_freq import stage2_freq
                 stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                             writer=writer, writer_mode=writer_mode, precision=precision,
-                            node_spectrum=node_spectrum, resume=resume, plan=run_plan, showProgress=showProgress)
+                            node_spectrum=node_spectrum, resume=resume, backend=backend, plan=run_plan,
+                            showProgress=showProgress)
             elif stage in (2, 'all'):
                 _rt.stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                                   writer=writer, writer_mode=writer_mode, showProgress=showProgress,

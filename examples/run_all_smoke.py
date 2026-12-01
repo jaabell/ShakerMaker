@@ -108,8 +108,9 @@ def main():
             module = os.path.splitext(name)[0].replace(os.sep, ".")
             code, out = run(launcher + ["-n", str(nmpi), sys.executable, "-m", module],
                             REPO_ROOT, env, timeout)
-            ok = code == 0 and "_PASS" in out
-            report(f"{name} (mpirun -n {nmpi})", "PASS" if ok else "FAIL", out)
+            # a contract that cannot run here (no GPU) exits 0 with a _SKIP token
+            status = "PASS" if code == 0 and "_PASS" in out else "SKIP" if code == 0 and "_SKIP" in out else "FAIL"
+            report(f"{name} (mpirun -n {nmpi})", status, out)
 
     print(f"\n{counts['PASS']} passed, {counts['SKIP']} skipped, {counts['FAIL']} failed")
     sys.exit(1 if counts["FAIL"] else 0)

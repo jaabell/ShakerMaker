@@ -148,6 +148,7 @@ times cheaper per node, for speed tests only.
 | `precision` | `'complex64'` (default), `'complex128'` | spectra and receiver accumulation; complex64 agrees with complex128 to 4e-7 |
 | `node_spectrum` | `'truncated'` (default), `'direct'` | see above |
 | `resume` | `False` (default) | continue an interrupted `stage2='freq'` from its checkpoints |
+| `backend` | `'cpu'` (default), `'gpu'` | where the sum runs; `'gpu'` needs CuPy and `precision='complex64'` |
 
 **Processes.** Every process owns a share of the receivers (dealt in turn by
 receiver depth, so each gets its part of every depth) and sums **all** the
@@ -182,6 +183,23 @@ model.run_inter(stage=2, h5_database_name=db, scheme="tensor", stage2="freq",
 
 The arrival times use `core.subtravn` (one call per source and receiver
 depth); rebuild the core after updating.
+
+**GPU.** `backend='gpu'` runs the same sum on an NVIDIA GPU through CuPy
+([installation](installation.md#8-optional-gpu-backend-of-run_inter)). The
+spectra of the process's own receivers live on the device, the node spectra of
+one source depth (computed per machine as above) are uploaded once per depth,
+the per-pair arrays of up to 256 sources go up in one transfer and one kernel
+launch (a thread per receiver and frequency bin), the checkpoints are taken
+from the device, and the inverse FFT of the finished receivers runs on the
+device before they are written or sent to rank 0 as on the CPU. The result
+equals the CPU path to 1.3e-7 of the peak (both complex64;
+`precision='complex128'` is not available on the GPU). Device memory: the own
+receiver spectra (`n_own × 3 × nf × 8` bytes, 1.4 GB for 8 179 receivers and
+7 168 bins on one process) plus the node spectra of one source depth
+(`8 × nf × 8` bytes per node) and about 0.9 GB of work area. When CuPy is
+missing, no device is visible or the device has not enough free memory,
+`run_inter` raises `RuntimeError` with the reason; with MPI every process uses
+the device it sees (processes of one machine share it).
 
 ## Reading the output of Stage 1
 

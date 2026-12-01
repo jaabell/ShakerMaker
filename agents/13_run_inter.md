@@ -80,6 +80,7 @@ model.run_inter(
     precision='complex64',       # stage2='freq': 'complex64' | 'complex128'
     node_spectrum='truncated',   # stage2='freq': 'truncated' (exact) | 'direct' (speed tests)
     resume=False,                # stage2='freq': continue from <output>.ckpt/
+    backend='cpu',               # stage2='freq': 'cpu' (numba) | 'gpu' (CuPy, complex64, optional)
 )
 ```
 
@@ -119,6 +120,70 @@ Run with MPI (`mpirun -n N python script.py`): rank 0 coordinates Stage 1 and
 writes the database, the other ranks compute core calls; Stage 2 splits the
 sources over all ranks. On a cluster, copy the database to node-local disk
 before Stage 2.
+
+## Running Stage 2 on a GPU (`stage2='freq', backend='gpu'`)
+
+What a fresh agent needs, in order. Nothing of this is required for the CPU
+paths; without CuPy everything else runs as before.
+
+1. **Driver and wheel.** `nvidia-smi` prints the CUDA version of the driver.
+   Install the CuPy wheel of that major version into the venv that runs
+   ShakerMaker: `pip install cupy-cuda13x` (a CUDA 13 driver, e.g. a laptop RTX 4050
+   or Blackwell nodes) or `pip install cupy-cuda12x` (CUDA 12). CuPy 14 needs
+   `numpy >= 2` (the project venvs have 2.2); with numpy 1.x pin
+   `cupy-cuda13x==13.6.0`. No CUDA toolkit is needed on the machine.
+2. **Runtime libraries without a toolkit.** CuPy loads `libnvrtc`,
+   `libcudart` and `libcufft` from the `nvidia-*` wheels (`nvidia-cuda-nvrtc`,
+   `nvidia-cuda-runtime`, `nvidia-cufft`, `nvidia-nvjitlink` for CUDA 13; the
+   `-cu12` names for CUDA 12). The CUDA 13 packages named `*-cu13` on PyPI are
+   1 kB placeholders that do not build: use the unsuffixed names. If the wheels
+   are not in the venv's `site-packages/nvidia/cu13/lib`, point `CUDA_PATH` at
+   a folder that holds `lib/libnvrtc.so.13` and `lib/libcufft.so.12` (on this
+   PC: `CUDA_PATH=~/wt/gpu_libs13/nvidia/cu13` with
+   `PYTHONPATH=~/wt/gpu_libs13`).
+3. **Check** before any run (compiles a kernel and runs cuFFT):
+
+   ```bash
+   python -c "import cupy; print(cupy.cuda.runtime.getDeviceCount(), cupy.cuda.Device().compute_capability); \
+   cupy.fft.irfft(cupy.zeros((2, 5), cupy.complex128), n=8); print('cupy ok')"
+   ```
+
+4. **Run.** The same `run_inter` call with two keywords; `precision` must stay
+   `'complex64'` (the kernel is single precision):
+
+   ```python
+   model.run_inter(stage=2, h5_database_name=db, scheme='tensor', stage2='freq', backend='gpu',
+                   writer=DRMHDF5StationListWriter("box.h5drm"), **params)
+   ```
+
+   With MPI (`mpirun -n N`) every rank owns `nsta/N` receivers and keeps their
+   spectra on the device it sees; ranks of one machine share its GPU, and the
+   device memory must hold every rank's share (its receivers' spectra, one
+   level of node spectra and its batches; each rank checks before computing,
+   and eight ranks on an 8 GB card did not fit). The ranks prepare the pairs on
+   the CPU (the bottleneck) and accumulate the receiver sums on the device.
+   On machines with several GPUs the launcher maps ranks to devices
+   (`CUDA_VISIBLE_DEVICES` per rank). `backend` is this explicit argument
+   (default `'cpu'`); the planner does not change it.
+5. **What you should see.** Rank 0 prints one line per Stage 2:
+   `[Stage 2 freq] 331 stations x 16 sources, N 8192, nf 898 (complex64, truncated, gpu, NVIDIA GeForce RTX 4050 Laptop GPU, kernel 0.0 s, 94 MB), 1 ranks: 0.7 s (...)`.
+   `kernel` is the device time of the sum (CUDA events), the MB figure the
+   CuPy pool in use. Expect the same output as `backend='cpu'` to ~1e-7 of the
+   peak (complex64 round-off), bit-identical between GPU runs and between
+   rank counts, and `RuntimeError` with the reason (no cupy / no device /
+   `x GB needed on the device, y GB free`) instead of a silent CPU fallback.
+6. **Checkpoints and resume** work the same as on the CPU (`resume=True`,
+   same rank count): the device spectra are saved every 5 % of the sources.
+7. **Tests** (skip without a device): `pytest tests/engine/test_stage2_freq_gpu.py`,
+   `mpirun -n 2 python -m tests.engine.mpi_stage2_freq_gpu` (prints
+   `MPI_STAGE2_FREQ_GPU_SKIP` without CuPy).
+
+Device memory: `n_own x 3 x nf x 8` B for the own spectra, the node spectra of
+one source depth (`rows x 8 x nf x 8` B, 1.5 GB for a production level at
+`nf` 7 168), 256 sources of pair arrays (~130 MB for 8 179 receivers) and 0.75
+GB of inverse-FFT work area; a 6 GB card holds the production box on one rank.
+Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
+(`docs/web/guides/performance.md`, GPU backend).
 
 ## Reading Stage 1 output
 
@@ -176,6 +241,17 @@ before Stage 2.
   of processes. The plan dict (PR85) can set `stage2.checkpoint_fraction`; a plan
   that splits a process's receivers in blocks is refused. Needs the rebuilt
   core (`core.subtravn`).
+- **`backend='gpu'`** (`stage2_freq`, CuPy `RawKernel`): `cupy` is imported
+  inside `stage2_freq` only when asked, never at module import; the function
+  raises `RuntimeError` (no cupy, no device, not enough free device memory)
+  instead of falling back, on every rank alike when one rank fails: the caller
+  chooses the backend. The own
+  receiver spectra, the node spectra of a level (uploaded once per level), the
+  checkpoints and the final inverse FFT are on the device; the writer path
+  (`Isend` to rank 0, arrival order) is the CPU one. Equals the CPU path to
+  1.3e-7 (test box of `test_stage2_freq.py`); `tests/engine/test_stage2_freq_gpu.py` and
+  `mpi_stage2_freq_gpu.py` skip without a device. The CuPy wheel must match the
+  CUDA driver (`cupy-cuda13x` for a CUDA 13 driver) and needs `libcufft` of that version.
 
 ## Validation summary
 

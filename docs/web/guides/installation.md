@@ -151,6 +151,18 @@ mpirun -np 4 python examples/06_nearest_method/nearest_all.py
 One MPI rank per CPU core (the FK kernel is single-threaded within a rank, see
 [the pipeline](running.md#the-op-pipeline-run_nearest)).
 
+### 8. Optional: GPU backend of `run_inter`
+
+The frequency-domain Stage 2 of `run_inter` can run on an NVIDIA GPU through
+[CuPy](https://cupy.dev) (`run_inter(..., stage2='freq', backend='gpu')`, see
+[the run_inter guide](run_inter.md#stage-2-in-the-frequency-domain)). Nothing
+else needs it: without CuPy the CPU path runs as before. The CuPy wheel must
+match the CUDA version of the driver on the machine (`nvidia-smi` prints it):
+`pip install cupy-cuda12x` for a CUDA 12 driver, `pip install cupy-cuda13x` for
+CUDA 13 (`pip install ".[gpu]"` installs the CUDA 12 wheel). CuPy also needs
+the cuFFT library of the same CUDA version (`pip install nvidia-cufft` for CUDA
+13, `nvidia-cufft-cu12` for CUDA 12) when no CUDA toolkit is installed.
+
 ---
 
 ## Windows (Intel oneAPI + MSVC)

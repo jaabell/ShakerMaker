@@ -558,6 +558,29 @@ only the call overhead (1.04-1.09 times faster, 34-37 µs per distance): the cos
 float32 bisection of `findp0` for every candidate ray, which a bit-identical result has
 to repeat per distance.
 
+**GPU backend** (`backend='gpu'`, CuPy, [guide](run_inter.md#stage-2-in-the-frequency-domain)).
+The same kernel as a CUDA thread per (receiver, bin), looping over the sources
+of a batch, so the receiver spectra are read and written once per batch and
+the node spectra are served from the L2 cache (about 45 receivers share each
+node). Measured on an RTX 4050 Laptop GPU (6 GB) through the
+module's kernel, 8 179 receivers, one source-depth level of 3 240 nodes on the
+device:
+
+| Quantity | `nf` 7 168 | `nf` 4 480 |
+|---|---|---|
+| per source (8 179 receivers), 1 / 16 / 256 sources per launch | 95.9 / 79.1 / 76.8 ms | 59.6 / 49.4 / 48.0 ms |
+| per pair, 256 sources per launch | 9.4 µs | 5.9 µs |
+| upload of the level's node spectra (1.49 / 0.93 GB) | 274 ms (5.4 GB/s) | 161 ms |
+| upload of a 256-source batch (132 / 126 MB) | 40 ms | 15 ms |
+| device memory (`U`, level, batch) | 2.9 GB | 1.8 GB |
+
+A box of 32 768 sources is therefore about 42 min of kernel time on this card
+(the CPU preparation of the pairs, `_subtrav_t0` per pair, is the limit until
+it is vectorised). Test box (331 receivers, 16 sources, 12.5 Hz), Stage 2 after the first
+call: 0.68 s on the GPU against 0.84 s on one CPU thread; the first call adds
+about 1.5 s of kernel compilation. GPU and CPU results agree to 1.3e-7 of the
+peak (both complex64), and the GPU result is bit-identical between runs.
+
 ## 9. How ShakerMaker chooses its resources
 
 `run_inter` starts with a resource plan (`shakermaker/planner.py`). The user
@@ -590,7 +613,7 @@ then the environment, then the defaults (everything `auto`):
 
 | Key | Environment | Values | Meaning |
 |---|---|---|---|
-| `device` | `SM_DEVICE` | `auto`, `cpu`, `gpu` | `cpu` never imports CuPy; `gpu` fails if no GPU is usable |
+| `device` | `SM_DEVICE` | `auto`, `cpu`, `gpu` | what the planner may use: `cpu` does not probe the GPU (no CuPy import in the planner); `gpu` fails if no GPU is usable. The Stage 2 backend is the `backend` argument of `run_inter` |
 | `procs_per_node` | `SM_PROCS_PER_NODE` | integer | processes per machine, for the memory and thread split |
 | `threads` | `SM_THREADS` | integer | OpenMP threads of Stage 1 and threads of Stage 2 per process |
 | `mem_gb` | `SM_MEM_GB` | GB | memory per machine available to the job |

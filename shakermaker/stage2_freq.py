@@ -32,6 +32,16 @@ to rank 0, which writes it on arrival, between its own sums: a slow machine only
 its own receivers. Every 5 % of the sources (plan: stage2.checkpoint_fraction) each rank
 saves its spectra to <output>.ckpt/rank<NNNN>.npz; resume=True continues from there and
 the folder is removed when the run ends.
+
+backend='gpu' (optional, CuPy): the same sum on the device. The spectra of the owned
+receivers live on the GPU, the node spectra of a source-depth level are uploaded once per
+level, the per-pair arrays of up to GPU_BATCH sources go up in one transfer and one
+kernel launch (a thread per receiver and bin, loop over the sources of the batch,
+double-precision phase reduction), the checkpoints are taken from the device, and the
+inverse FFT of the finished receivers runs on the device before they are written or sent
+to rank 0 as on the CPU. complex64 only. cupy is imported inside stage2_freq, never at
+module import; a missing cupy, no visible device or not enough free device memory raise
+RuntimeError with the reason.
 """
 
 import copy
@@ -197,6 +207,83 @@ def resume_level(states, ckpt_dir):
     return levels[0]
 
 
+GPU_BATCH = 256            # sources per upload and kernel launch
+GPU_BLOCK = (32, 8)        # threads per block: bins x receivers
+GPU_IRFFT_BYTES = 256 * 2**20   # device work area of one inverse FFT chunk
+_GPU_KERNEL = [None]
+_GPU_SRC = r"""
+#include <cuComplex.h>
+extern "C" __global__
+void kfreq(cuFloatComplex* u, const cuFloatComplex* g, const cuFloatComplex* s, const int* kf,
+           const float* w, const float* r, const double* tau, double dw, int nsrc, int nsta, int nf)
+{
+    int m = blockIdx.y * blockDim.y + threadIdx.y;
+    int f = blockIdx.x * blockDim.x + threadIdx.x;
+    if (m >= nsta || f >= nf) return;
+    cuFloatComplex u0 = u[(m * 3 + 0) * nf + f], u1 = u[(m * 3 + 1) * nf + f], u2 = u[(m * 3 + 2) * nf + f];
+    for (int b = 0; b < nsrc; b++) {
+        int row = b * nsta + m;
+        int n0 = kf[row];
+        if (n0 < 0) continue;
+        float w0 = w[row * 4], w1 = w[row * 4 + 1], w2 = w[row * 4 + 2], w3 = w[row * 4 + 3];
+        cuFloatComplex gc[8];
+        for (int c = 0; c < 8; c++) {
+            cuFloatComplex ga = g[(n0 * 8 + c) * nf + f], gb = g[((n0 + 1) * 8 + c) * nf + f],
+                           gd = g[((n0 + 2) * 8 + c) * nf + f], ge = g[((n0 + 3) * 8 + c) * nf + f];
+            gc[c] = make_cuFloatComplex(w0 * ga.x + w1 * gb.x + w2 * gd.x + w3 * ge.x,
+                                        w0 * ga.y + w1 * gb.y + w2 * gd.y + w3 * ge.y);
+        }
+        float z2 = r[row * 7], z1 = r[row * 7 + 1], a0 = r[row * 7 + 2], t2 = r[row * 7 + 3],
+              t1 = r[row * 7 + 4], cc = r[row * 7 + 5], ss = r[row * 7 + 6];
+        cuFloatComplex zv = make_cuFloatComplex(z2 * gc[5].x + z1 * gc[2].x - a0 * gc[0].x,
+                                                z2 * gc[5].y + z1 * gc[2].y - a0 * gc[0].y);
+        cuFloatComplex rv = make_cuFloatComplex(z2 * gc[6].x + z1 * gc[3].x - a0 * gc[1].x,
+                                                z2 * gc[6].y + z1 * gc[3].y - a0 * gc[1].y);
+        cuFloatComplex tv = make_cuFloatComplex(t2 * gc[7].x + t1 * gc[4].x, t2 * gc[7].y + t1 * gc[4].y);
+        cuFloatComplex ev = make_cuFloatComplex(-ss * rv.x - cc * tv.x, -ss * rv.y - cc * tv.y);
+        cuFloatComplex nv = make_cuFloatComplex(-cc * rv.x + ss * tv.x, -cc * rv.y + ss * tv.y);
+        double ang = fmod(-(double)f * dw * tau[row], 6.283185307179586);   /* phase reduced in double */
+        float sn, cs;
+        sincosf((float)ang, &sn, &cs);
+        cuFloatComplex e = cuCmulf(make_cuFloatComplex(cs, sn), s[b * nf + f]);
+        u0 = cuCaddf(u0, cuCmulf(e, zv));
+        u1 = cuCaddf(u1, cuCmulf(e, ev));
+        u2 = cuCaddf(u2, cuCmulf(e, nv));
+    }
+    u[(m * 3 + 0) * nf + f] = u0; u[(m * 3 + 1) * nf + f] = u1; u[(m * 3 + 2) * nf + f] = u2;
+}
+"""
+
+
+def _gpu_kernel(cupy):
+    """CuPy RawKernel of the sum (compiled once per process)."""
+    if _GPU_KERNEL[0] is None:
+        _GPU_KERNEL[0] = cupy.RawKernel(_GPU_SRC, "kfreq")
+    return _GPU_KERNEL[0]
+
+
+def gpu_device(need_bytes):
+    """Import cupy and check the device: returns (cupy, device name) or raises RuntimeError
+    naming the reason (no cupy, no visible device, not enough free memory for need_bytes)."""
+    try:
+        import cupy
+    except ImportError:
+        raise RuntimeError("backend='gpu' needs cupy (pip install cupy-cuda12x or cupy-cuda13x)") from None
+    try:
+        count = cupy.cuda.runtime.getDeviceCount()
+    except Exception as exc:
+        raise RuntimeError(f"backend='gpu': no CUDA device visible ({type(exc).__name__}: {exc})") from None
+    if count == 0:
+        raise RuntimeError("backend='gpu': no CUDA device visible")
+    props = cupy.cuda.runtime.getDeviceProperties(cupy.cuda.Device().id)
+    name = props["name"].decode() if isinstance(props["name"], bytes) else str(props["name"])
+    free = cupy.cuda.runtime.memGetInfo()[0]
+    if need_bytes > free:
+        raise RuntimeError(f"backend='gpu': {need_bytes / 1e9:.2f} GB needed on the device, "
+                           f"{free / 1e9:.2f} GB free on {name}")
+    return cupy, name
+
+
 def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
     """FFT length N (a multiple of q, N / q a power of two) with N dt >= tmax - tmin +
     nkeep dt + stf_duration, and at least the nstored samples of the database."""
@@ -207,14 +294,15 @@ def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
 
 def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., tmax=100.,
                 writer=None, writer_mode='progressive', precision='complex64', node_spectrum='truncated',
-                bins='band', plan=None, resume=False, showProgress=True):
+                bins='band', plan=None, resume=False, backend='cpu', showProgress=True):
     """Stage 2 of the tensor scheme in the frequency domain (see the module docstring).
 
     precision: 'complex64' or 'complex128' (node spectra and receiver accumulation);
     node_spectrum: 'truncated' or 'direct'; bins: 'band' (up to 1.4 freq_cut) or 'all'
     (up to the Nyquist of the decimated database); plan: the resource plan of run_inter
     (receivers per process, checkpoint interval), defaults without it; resume: continue
-    from the checkpoints of an interrupted run."""
+    from the checkpoints of an interrupted run; backend: 'cpu' (numba) or 'gpu' (CuPy,
+    complex64 only; RuntimeError when the device is not usable)."""
     from scipy import fft as sfft
     from shakermaker import shakermaker as smod
     from shakermaker.stationlistwriter import StationListWriter
@@ -224,11 +312,15 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         raise ValueError(f"node_spectrum must be 'truncated' or 'direct', not {node_spectrum!r}")
     if bins not in ('band', 'all'):
         raise ValueError(f"bins must be 'band' or 'all', not {bins!r}")
+    if backend not in ('cpu', 'gpu'):
+        raise ValueError(f"backend must be 'cpu' or 'gpu', not {backend!r}")
+    if backend == 'gpu' and precision != 'complex64':
+        raise ValueError("backend='gpu' needs precision='complex64'")
     cdtype = np.dtype(precision)
     rdtype = np.float32 if cdtype == np.complex64 else np.float64
     comm, rank, nprocs, use_mpi = getattr(smod, "comm", None), smod.rank, smod.nprocs, smod.use_mpi
     t_begin = perf_counter()
-    c = {k: 0.0 for k in ("read", "spectra", "core", "add", "send", "recv", "final", "wstation", "ckpt")}
+    c = {k: 0.0 for k in ("read", "spectra", "core", "add", "upload", "send", "recv", "final", "wstation", "ckpt")}
     hm = h5py.File(h5_database_name.replace('.h5', '') + '_map.h5', 'r', locking=False)
     # checked eagerly, on every rank, before opening the filtered dataset below -- same
     # reasoning as run_inter_tensor._require_hdf5plugin (an ImportError only on rank 0,
@@ -317,7 +409,6 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     own_lev = [np.flatnonzero(r_lev[own] == j) for j in range(len(zr_lev))]       # positions in own
     tbdt = np.float32(np.float32(tb) * np.float32(dt))
     stf_cache = smod._STFCache()
-    kernel = _kernel()
     big_u = np.zeros((n_own, 3, nf), cdtype)
 
     # source depth levels, every source in depth order
@@ -325,6 +416,60 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     for i in sorted(range(nsrc), key=lambda i: (round(float(srcs[i].x[2]), 9), i)):
         by_depth.setdefault(round(float(srcs[i].x[2]), 9), []).append(i)
     levels = list(by_depth.values())
+
+    gpu_name = None
+    if backend == 'gpu':
+        level_rows = max(sum(len(grids[gi]["dh"]) + 3 for gi in {grid_of(j, srcs[lv[0]].x[2])
+                                                                   for j in range(len(zr_lev)) if len(lev_ids[j])})
+                         for lv in levels)
+        batch_bytes = GPU_BATCH * (n_own * 56 + nf * 8)
+        need = n_own * 3 * nf * 8 + level_rows * 8 * nf * 8 + batch_bytes + 3 * GPU_IRFFT_BYTES
+        # every rank sets up its device, then all agree: one rank without a usable device stops all of them alike
+        try:
+            cupy, gpu_name = gpu_device(need)
+            failure = None
+        except RuntimeError as exc:
+            failure = str(exc)
+        every = comm.allgather(failure) if use_mpi and nprocs > 1 else [failure]
+        failures = [(r, f) for r, f in enumerate(every) if f]
+        if failures:
+            hm.close(); hg.close()
+            raise RuntimeError("backend='gpu' is not usable on every rank: "
+                               + "; ".join(f"rank {r}: {f}" for r, f in failures))
+        gpu_kernel = _gpu_kernel(cupy)
+        # node spectra of the current level: one buffer of the largest level, allocated once (the preflight
+        # counts one level, so two must never be on the device at the same time); none without own receivers
+        d_level = cupy.empty((level_rows, 8, nf), np.complex64) if n_own else None
+        b_kf = np.full((GPU_BATCH, n_own), -1, np.int32)
+        b_w = np.zeros((GPU_BATCH, n_own, 4), np.float32)
+        b_coef = np.zeros((GPU_BATCH, n_own, 7), np.float32)
+        b_tau = np.zeros((GPU_BATCH, n_own), np.float64)
+        b_s = np.zeros((GPU_BATCH, nf), np.complex64)
+        n_batch, events = 0, []
+        grid_dim = ((nf + GPU_BLOCK[0] - 1) // GPU_BLOCK[0], (n_own + GPU_BLOCK[1] - 1) // GPU_BLOCK[1])
+
+        def launch():
+            """Upload the batch and add its sources to U (asynchronous; events time the kernel)."""
+            nonlocal n_batch
+            if n_batch == 0 or n_own == 0:                 # no own receivers: nothing to add on the device
+                n_batch = 0
+                return
+            t1 = perf_counter()
+            args = [cupy.asarray(arr_[:n_batch]) for arr_ in (b_kf, b_w, b_coef, b_tau, b_s)]
+            c['upload'] += perf_counter() - t1
+            t1 = perf_counter()
+            start, stop = cupy.cuda.Event(), cupy.cuda.Event()
+            start.record()
+            gpu_kernel(grid_dim, GPU_BLOCK, (d_u, d_level, args[4], args[0], args[1], args[2], args[3],
+                                             np.float64(dw), np.int32(n_batch), np.int32(n_own), np.int32(nf)))
+            stop.record()
+            events.append((start, stop))
+            b_kf[:n_batch] = -1
+            b_w[:n_batch] = 0.0
+            n_batch = 0
+            c['add'] += perf_counter() - t1
+    else:
+        kernel = _kernel()
     mpi = use_mpi and nprocs > 1
     comm2 = comm.Dup() if mpi else None
     local = _machine_comm(comm2) if mpi else None
@@ -360,6 +505,9 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             print(f"[Stage 2 freq] no checkpoint in {ckpt_dir}: starting from the first source", flush=True)
     if ckpt_every > 0 and first < len(levels):
         os.makedirs(ckpt_dir, exist_ok=True)
+    if backend == 'gpu':
+        d_u = cupy.asarray(big_u)                          # zeros, or the checkpoint
+        del big_u
 
     crust_cache, trav = {}, {}
 
@@ -420,7 +568,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
                 arr[start[gi] + len(grids[gi]["dh"]):start[gi] + len(grids[gi]["dh"]) + 3] = 0.0
         if local is not None:
             local.Barrier()
-        return {gi: arr[start[gi]:start[gi] + len(grids[gi]["dh"]) + 3] for gi in gis}, arr, win
+        return {gi: arr[start[gi]:start[gi] + len(grids[gi]["dh"]) + 3] for gi in gis}, arr, win, start
 
     nout_dt = nout * dt
     t_out = tmin + np.arange(nout) * dt
@@ -463,10 +611,14 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     since_ckpt = 0
     for li in range(first, len(levels)):
         zs = srcs[levels[li][0]].x[2]
-        blocks, arr, win = level_spectra(zs)
+        blocks, arr, win, start = level_spectra(zs)
         try:                        # rank-local errors are gathered below, never raised alone mid-level
             if errors:
                 raise errors[0]
+            if backend == 'gpu' and n_own:
+                t1 = perf_counter()
+                d_level[:len(arr)].set(np.ascontiguousarray(arr))   # the whole level once; the batches index into it
+                c['upload'] += perf_counter() - t1
             for j_s in levels[li]:
                 ps = srcs[j_s]
                 t1 = perf_counter()
@@ -501,16 +653,30 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
                     c['core'] += perf_counter() - t1
                     if not ok.any():
                         continue
+                    if backend == 'gpu':
+                        b_kf[n_batch, pos[ok]] = start[gi] + kf[ok]
+                        b_w[n_batch, pos[ok]] = w[ok]
+                        b_tau[n_batch, pos[ok]] = tau[ok]
+                        continue
                     t1 = perf_counter()
                     kernel(big_u, blocks[gi], s_spec, pos[ok], kf[ok], w[ok].astype(rdtype), coef[pos[ok]], tau[ok], dw)
                     c['add'] += perf_counter() - t1
+                if backend == 'gpu':
+                    b_coef[n_batch] = coef
+                    b_s[n_batch] = s_spec
+                    n_batch += 1
+                    if n_batch == GPU_BATCH:
+                        launch()
                 if n_remote:
                     drain(False)
+            if backend == 'gpu':
+                launch()                                       # a batch never spans two levels
             since_ckpt += len(levels[li])
             if 0 < ckpt_every <= since_ckpt and li + 1 < len(levels):
                 t1 = perf_counter()
                 tmp = os.path.join(ckpt_dir, f"rank{rank:04d}.tmp.npz")
-                np.savez(tmp, u=big_u, own=own, meta=meta, fingerprint=fingerprint, next_level=li + 1)
+                np.savez(tmp, u=d_u.get() if backend == 'gpu' else big_u, own=own, meta=meta, fingerprint=fingerprint,
+                         next_level=li + 1)
                 os.replace(tmp, ckpt_file)
                 since_ckpt = 0
                 c['ckpt'] += perf_counter() - t1
@@ -529,12 +695,24 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         local.Free()
     hm.close(); hg.close()
 
+    if backend == 'gpu':
+        t1 = perf_counter()
+        cupy.cuda.Device().synchronize()
+        c['add'] += perf_counter() - t1
+        c['kernel'] = sum(cupy.cuda.get_elapsed_time(a, b) for a, b in events) / 1e3
+        c['device_mb'] = cupy.get_default_memory_pool().used_bytes() / 2**20
     # finished receivers: rank 0 writes its own and the ones that arrive; the others send theirs
     pending = []
+    chunk = n_own if backend == 'cpu' else max(1, GPU_IRFFT_BYTES // (3 * n_fft * 16))
     for p, i in enumerate(own):
         t1 = perf_counter()
         try:                        # a failed receiver is still sent (zeros): rank 0 receives every one of them
-            u = sfft.irfft(big_u[p].astype(np.complex128), n=n_fft, axis=-1)[:, :nout]
+            if backend == 'gpu':
+                if p % chunk == 0:
+                    u_all = cupy.fft.irfft(d_u[p:p + chunk].astype(np.complex128), n=n_fft, axis=-1)[..., :nout].get()
+                u = u_all[p % chunk]
+            else:
+                u = sfft.irfft(big_u[p].astype(np.complex128), n=n_fft, axis=-1)[:, :nout]
         except Exception as exc:
             errors.append(exc)
             u = np.zeros((3, nout))
@@ -567,8 +745,10 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         comm2.Free()
     total = perf_counter() - t_begin
     if rank == 0 and showProgress:
+        device = f", {gpu_name}, kernel {c['kernel']:.1f} s, {c['device_mb']:.0f} MB" if gpu_name else ""
         print(f"[Stage 2 freq] {nsta} stations x {nsrc} sources, N {n_fft}, nf {nf} ({precision}, "
-              f"{node_spectrum}), {nprocs} ranks: {total:.1f} s (read {c['read']:.1f}, spectra {c['spectra']:.1f}, "
-              f"core {c['core']:.1f}, add {c['add']:.1f}, recv {c['recv']:.1f})", flush=True)
+              f"{node_spectrum}, {backend}{device}), {nprocs} ranks: {total:.1f} s (read {c['read']:.1f}, "
+              f"spectra {c['spectra']:.1f}, core {c['core']:.1f}, add {c['add']:.1f}, upload {c['upload']:.1f}, "
+              f"recv {c['recv']:.1f})", flush=True)
     smod._perf_dump("stage2_freq", {k: [v] for k, v in c.items()}, total)
     return c
