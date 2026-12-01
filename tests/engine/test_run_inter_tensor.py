@@ -41,7 +41,7 @@ def runs(tmp_path_factory):
         m = _model()
         db = str(tmp_path_factory.mktemp(name) / "gf")
         w = _Capture("unused")
-        m.run_inter(stage='all', h5_database_name=db, scheme='tensor', writer=w, showProgress=False,
+        m.run_inter(stage='all', h5_database_name=db, scheme='tensor', stage2='time', writer=w, showProgress=False,
                     tmin=0.0, tmax=2.0, **kw, **FK)
         out[name] = w.data
         import h5py

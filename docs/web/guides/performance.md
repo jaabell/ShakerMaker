@@ -552,6 +552,22 @@ depth together, in one shared-memory window, and move from one depth to the next
 together. A checkpoint is `n_own × 3 × nf × 8` bytes per process (1.8 MB per rank
 for the test box with 4 ranks, 88 MB for 8 179 receivers, 7 168 bins and 16 processes).
 
+**Several ruptures per pass** (`ruptures=`). Per pair the 4 distance nodes are
+combined once for all ruptures, then each rupture adds its own phase × STF and
+mechanism; the database, the node spectra, the stencils and the arrival times are
+shared. Kernel per pair at `nf` 7 168 (complex64): 242 µs with 1 rupture, 153 µs
+per rupture with 3, 104 with 8 (`nf` 4 480: 132, 85, 83). Test box (331 receivers, 16 sources), one pass, after
+the first call (load 16-19):
+
+| Ruptures | 1 rank: pass / per rupture | 4 ranks: pass / per rupture |
+|---|---|---|
+| 1 | 1.80 s / 1.80 s | 0.64 s / 0.64 s |
+| 3 | 2.09 s / 0.70 s | 1.45 s / 0.48 s |
+| 8 | 3.23 s / 0.40 s | 3.11 s / 0.39 s |
+
+Memory grows by `U` only: `n_rup × n_own × 3 × nf × 8` bytes per process (test box,
+1 rank: 7.1 MB per rupture).
+
 **Arrival times.** `core.subtravn` computes the first arrivals of all the receivers of
 one source and receiver depth in one call, bit-identical to the call per pair. It saves
 only the call overhead (1.04-1.09 times faster, 34-37 µs per distance): the cost is the
@@ -590,7 +606,7 @@ policy and prints one line on rank 0 (here a DRM box of 8 179 receivers and
 4 096 subfaults at 25 Hz, on one Slurm node of 16 processes and 58 GB):
 
 ```
-[plan] stage1: calls_max=465 threads=2 | stage2: backend=cpu scheme=time procs=16 threads=2 U=1.22 GB block=1547 x 6 | writer: rank0 | sources: detected(procs=mpi shared-memory split, cores=sched_getaffinity + /proc/cpuinfo, scheduler=SLURM_JOB_ID, memory=SLURM_MEM_PER_NODE, bandwidth=256 MB copy, gpu=slurm job without gpus) policy(defaults)
+
 ```
 
 **Detection** (once per run, a fraction of a second, the 256 MB copy
@@ -636,10 +652,11 @@ machine / processes per machine, and half of it as the budget of each stage:
    machine (the rule of section 2).
 2. Stage 2: `backend = gpu` when a GPU is present, allowed by the policy and
    the job, and the receiver spectra `U` (receivers x 3 x `nf` x 8 B) fit in
-   75 % of its memory; else `cpu`. `scheme = freq` when the policy says so,
-   when the GPU is used (its kernel is in frequency) or when the frequency
-   path is validated for the band; else `time`. `complex64` unless the policy
-   says otherwise.
+   75 % of its memory; else `cpu`. `scheme` = the policy's when it names one;
+   else `freq` when the GPU is used (its kernel is in frequency) or the spectra
+   of one rupture per process (receivers per process x 3 x `nf` x 8 B) fit in the
+   budget; else `time`. `complex64` unless the policy says otherwise (the GPU
+   needs it).
 3. Receivers are owned by process, all sources per process; one block when
    `U` per process fits in the budget, else blocks of receivers (sources are
    never repeated). The time-domain path blocks on its output buffers instead:
@@ -648,18 +665,20 @@ machine / processes per machine, and half of it as the budget of each stage:
    `SM_S2_CHUNK` still overrides the block.
 4. Writer on rank 0; partial files per machine allowed when there is more
    than one machine.
-5. Ruptures per pass = min(requested, budget / `U` per process).
+5. Ruptures per pass = min(requested, budget / `U` per process); 1 on the GPU.
+6. Checkpoints of the frequency Stage 2 every 5 % of the sources.
 
-What a later version provides (frequency Stage 2, GPU backend) is decided
-already; until it exists the line says so, for example
-`backend=cpu scheme=time (decided gpu/freq, not available yet)`, and
-`run_inter` runs the time-domain path on the CPU.
+`run_inter` runs what the plan says. Its own `stage2=`, `backend=` and
+`precision=` arguments (default `None`) are the top of the precedence: an
+explicit `stage2='time'` keeps the time-domain path whatever the policy says.
+The plan dict goes to the frequency Stage 2 (receivers per process, checkpoint
+fraction, ruptures per pass).
 
 **Dry run.** `run_inter(..., dry_run=True)` prints the plan and a time
 estimate and returns the plan dict without computing anything (same case):
 
 ```
-[plan] estimate: stage1 ~ 6.79 h (1792 levels, 1 call(s) of 465 distances each) | stage2 ~ 0.17 h (3.35e+07 pairs, time on cpu) | bandwidth 21.3 GB/s (factor 0.94)
+[plan] estimate: stage1 ~ 6.79 h (1792 levels, 1 call(s) of 465 distances each) | stage2 ~ 0.06 h (3.35e+07 pairs, freq on cpu) | bandwidth 21.3 GB/s (factor 0.94)
 ```
 
 The estimate uses the constants measured on one thread of the reference PC
@@ -668,9 +687,9 @@ The estimate uses the constants measured on one thread of the reference PC
 band; 0.33 ms per pair of 28 480 samples in the time-domain sum; 240 us per
 pair of 7 168 bins in frequency on the CPU, 9.3 us on an RTX 4050), scaled
 by the measured bandwidth. It is a lower bound: reading the nodes and
-writing the output are not included, and in the time-domain Stage 2 of today
-they are most of the time (this box took 13 300 s on 4 nodes in production;
-the pure sum above is 0.17 h on one node).
+writing the output are not included, and in the time-domain Stage 2 they are
+most of the time (this box took 13 300 s on 4 nodes in production; the pure
+time-domain sum is 0.17 h on one node, the frequency sum above 0.06 h).
 
 ## 10. Open items
 

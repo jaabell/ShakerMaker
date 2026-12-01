@@ -76,11 +76,13 @@ model.run_inter(
     dt=..., nfft=..., tb=..., dk=..., kc=..., sigma=2, taper=0.9, pmin=0, pmax=1, smth=1,
     tmin=0., tmax=...,
     writer=..., writer_mode='progressive', showProgress=True,
-    stage2='time',               # 'time' (stage2_tensor) | 'freq' (stage2_freq, opt-in)
-    precision='complex64',       # stage2='freq': 'complex64' | 'complex128'
+    stage2=None,                 # None: the plan decides | 'time' (stage2_tensor) | 'freq' (stage2_freq)
+    precision=None,              # None: the plan (complex64) | 'complex64' | 'complex128'
     node_spectrum='truncated',   # stage2='freq': 'truncated' (exact) | 'direct' (speed tests)
     resume=False,                # stage2='freq': continue from <output>.ckpt/
-    backend='cpu',               # stage2='freq': 'cpu' (numba) | 'gpu' (CuPy, complex64, optional)
+    backend=None,                # None: the plan decides | 'cpu' (numba) | 'gpu' (CuPy, freq + complex64)
+    resources=None, dry_run=False,   # policy dict for the planner; dry_run returns the plan only
+    ruptures=None,               # stage=2, stage2='freq': [(FaultSource, writer), ...] in one pass
 )
 ```
 
@@ -121,6 +123,124 @@ writes the database, the other ranks compute core calls; Stage 2 splits the
 sources over all ranks. On a cluster, copy the database to node-local disk
 before Stage 2.
 
+## How Stage 2 is chosen (resource plan)
+
+Read this first when you need to know which Stage 2 will run. `run_inter`
+asks `shakermaker/planner.py` for a plan before anything else, prints it as
+one `[plan] ...` line on rank 0 and then **runs what the plan says**.
+
+Precedence for `stage2`, `backend` (the policy's `device`) and `precision`,
+highest first:
+
+1. the explicit `run_inter` argument (`stage2='time'`, `backend='cpu'`, ...);
+2. the `resources=` dict (`dict(stage2='freq', device='gpu', precision=...)`);
+3. `./shakermaker.toml`, then `~/.config/shakermaker/shakermaker.toml`
+   (`[resources]` table, same keys);
+4. `SM_STAGE2=auto|time|freq`, `SM_DEVICE=auto|cpu|gpu`;
+5. the default `auto`, decided by these rules:
+
+| Decision | Rule |
+|---|---|
+| backend | `gpu` only when CuPy finds a device, the policy does not say `cpu`, the job got GPUs (Slurm `SLURM_JOB_GPUS`, non-empty `CUDA_VISIBLE_DEVICES`) and `U` fits in 75 % of the card; else `cpu` |
+| stage2 | `freq` when the GPU is used or the spectra of one rupture per process, `nsta/procs × 3 × nf × 8` B, fit in half the memory per process; else `time` |
+| precision | `complex64` (the GPU needs it: with `complex128` the plan stays on the CPU, or raises if the policy demands the GPU) |
+| ruptures per pass | `min(len(ruptures), half the memory per process / U per process)`; 1 on the GPU |
+| checkpoints | every 5 % of the sources (`plan["stage2"]["checkpoint_fraction"]`) |
+
+`ruptures=` or `resume=True` without `stage2` mean `stage2='freq'`. A policy
+that demands the GPU when none is usable, or the GPU with `stage2='time'` or
+`complex128`, raises `ValueError` at planning. See the plan without running:
+
+```python
+p = model.run_inter(stage='all', h5_database_name=db, dry_run=True, **params)
+# [plan] stage1: calls_max=... | stage2: backend=cpu scheme=freq precision=complex64 procs=4 threads=2
+#        U=0.04 GB (0.010 GB per process and rupture) ruptures/pass=1 of 1 block=35 x 1 | writer: rank0 | ...
+p["stage2"]["scheme"], p["stage2"]["backend"]
+```
+
+To keep the time path (e.g. to compare with older boxes): `stage2='time'`
+or `SM_STAGE2=time`.
+
+## Stage 2 in the frequency domain (`stage2='freq'`)
+
+Read this section first to use the frequency path; `docs/web/guides/run_inter.md`
+("Stage 2 in the frequency domain") has the why and the memory formula.
+
+What it is: the same pairs as the time path, added to receiver spectra with an
+exact phase shift (no Lagrange taps); differs from `'time'` by ~3e-4 (the time
+path's error), matches an exact reference to ~1e-6. Every MPI rank owns
+`nsta/procs` receivers and sums all sources for them; finished receivers go to
+rank 0, which writes them in arrival order.
+
+| Argument | Default | Notes |
+|---|---|---|
+| `stage2` | `None` (plan) | `'freq'` needs `order=3`; the plan picks it when `U` fits (above) |
+| `precision` | `None` (plan: `'complex64'`) | `'complex128'` doubles `U` |
+| `node_spectrum` | `'truncated'` | `'direct'` only for speed tests (1e-4 precursor) |
+| `resume` | `False` | same call again after an interruption, same number of processes |
+| `ruptures` | `None` | list of `(FaultSource, writer)`; needs `stage=2`, `writer=None`; every rupture has the model's point sources at the same positions (`ValueError` otherwise) |
+
+Environment variables: none of its own. `SM_PERF_JSON=<dir>` writes the
+counters (`read spectra core add send recv final wstation ckpt`) to
+`stage2_freq_rank<NNNN>.json`; `OMP_NUM_THREADS=1` as for every Stage 2.
+
+Memory per process: `n_rup × (nsta/procs) × 3 × nf × 8` bytes (complex64), `nf`
+≈ `1.4·freq_cut·N·dt`, printed when `n_rup > 1`. A resource plan (PR85) can
+limit `ruptures_per_pass`; the list is then summed in consecutive passes.
+Checkpoints: `<first writer's file>.ckpt/rank<NNNN>.npz` every 5 % of the
+sources, removed at the end.
+
+Minimal runnable example (3 ruptures, one pass; ~4 s on one process, runs
+as is with `mpirun -n 4` too; writes `gf_*.h5` and `rupture*.h5drm` in the
+current directory):
+
+```python
+import numpy as np
+from shakermaker.shakermaker import ShakerMaker
+from shakermaker.crustmodel import CrustModel
+from shakermaker.faultsource import FaultSource
+from shakermaker.pointsource import PointSource
+from shakermaker.sl_extensions import DRMBox
+from shakermaker.stf_extensions import Discrete
+from shakermaker.slw_extensions import DRMHDF5StationListWriter
+
+crust = CrustModel(3)
+crust.add_layer(0.2, 1.32, 0.75, 2.4, 1000.0, 1000.0)
+crust.add_layer(0.8, 2.75, 1.57, 2.5, 1000.0, 1000.0)
+crust.add_layer(0.0, 5.50, 3.14, 2.5, 1000.0, 1000.0)
+box = DRMBox([0.0, 0.0, 0.0], [4, 4, 2], [0.01] * 3, {"name": "box"})
+
+def fault(seed):                       # same positions, own mechanism, rupture time and STF
+    rng = np.random.default_rng(seed); src = []
+    for k in range(4):
+        tr = 0.2 + 0.2 * rng.random(); t = np.linspace(0, tr, 40)
+        svf = np.sin(np.pi * t / tr) ** 2; svf /= np.trapz(svf, dx=t[1] - t[0])
+        src.append(PointSource([1.5 + 0.2 * k, 0.5, 1.5], [360 * rng.random(), 60, 90], tt=0.2 * k * rng.random(),
+                               stf=Discrete(svf, t)))
+    return FaultSource(src, {"name": f"rupture{seed}"})
+
+band = 5.0
+params = dict(scheme='tensor', f_err=band, freq_cut=1.25 * band, dh_min=0.020 * 20.0 / band,
+              dt=0.01, nfft=1024, tb=50, dk=0.1, kc=15, tmin=0.0, tmax=3.0)
+db = "gf"
+ShakerMaker(crust, fault(1), box).run_inter(stage=1, h5_database_name=db, **params)     # database once
+ruptures = [(fault(s), DRMHDF5StationListWriter(f"rupture{s}.h5drm")) for s in (1, 2, 3)]
+ShakerMaker(crust, fault(1), box).run_inter(stage=2, h5_database_name=db, stage2='freq',
+                                             ruptures=ruptures, **params)               # all in one pass
+# after an interruption: the same call with resume=True
+```
+
+Platform notes:
+- **Needs the rebuilt core** (`core.subtravn`, PR84b). Linux:
+  `docs/web/guides/development.md` (recompile, then restore the FFSP `.so`);
+  Windows: `shakermaker_windows_compilation_files/SCRIPTS/03_shakermaker_build.ps1`;
+  a cluster: rebuild in the job's copy of the repository before Stage 2.
+  Symptom of an old core: `AttributeError: ... has no attribute 'subtravn'`.
+- **MPI**: needs MPI-3 shared memory (`MPI.Win.Allocate_shared`; OpenMPI and
+  MPICH have it; MS-MPI 10 should, not tested here). Launch as any `run_inter`:
+  `mpirun -n N python script.py` (`mpiexec` on Windows, `srun` under Slurm).
+- The checkpoint folder must be on a disk every rank sees (the writer's folder).
+
 ## Running Stage 2 on a GPU (`stage2='freq', backend='gpu'`)
 
 What a fresh agent needs, in order. Nothing of this is required for the CPU
@@ -140,7 +260,13 @@ paths; without CuPy everything else runs as before.
    are not in the venv's `site-packages/nvidia/cu13/lib`, point `CUDA_PATH` at
    a folder that holds `lib/libnvrtc.so.13` and `lib/libcufft.so.12` (on this
    PC: `CUDA_PATH=~/wt/gpu_libs13/nvidia/cu13` with
-   `PYTHONPATH=~/wt/gpu_libs13`).
+   `PYTHONPATH=~/wt/gpu_libs13`). CuPy 14 also compiles the kernel with the
+   CUDA headers: the same folder needs `include/` with `cuComplex.h` and
+   `cuda_runtime.h` (the `nvidia-cuda-runtime` / `cuda-toolkit` wheels ship
+   them), otherwise `RuntimeError: Failed to find CUDA headers`. `libcufft.so.12`
+   comes from the `nvidia-cufft` wheel; when the libraries and headers sit in
+   different wheel folders, make one folder with `lib/` and `include/` of
+   symbolic links to both and point `CUDA_PATH` at it.
 3. **Check** before any run (compiles a kernel and runs cuFFT):
 
    ```bash
@@ -163,8 +289,11 @@ paths; without CuPy everything else runs as before.
    and eight ranks on an 8 GB card did not fit). The ranks prepare the pairs on
    the CPU (the bottleneck) and accumulate the receiver sums on the device.
    On machines with several GPUs the launcher maps ranks to devices
-   (`CUDA_VISIBLE_DEVICES` per rank). `backend` is this explicit argument
-   (default `'cpu'`); the planner does not change it.
+   (`CUDA_VISIBLE_DEVICES` per rank). With `backend=None` the plan picks the
+   GPU when one is usable ("How Stage 2 is chosen"); `SM_DEVICE=cpu` or
+   `backend='cpu'` keeps the CPU, and an explicit `backend` wins over the plan.
+   On the GPU each pass sums one rupture: a list of ruptures runs as
+   consecutive passes.
 5. **What you should see.** Rank 0 prints one line per Stage 2:
    `[Stage 2 freq] 331 stations x 16 sources, N 8192, nf 898 (complex64, truncated, gpu, NVIDIA GeForce RTX 4050 Laptop GPU, kernel 0.0 s, 94 MB), 1 ranks: 0.7 s (...)`.
    `kernel` is the device time of the sum (CUDA events), the MB figure the
@@ -234,18 +363,27 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
   outputs after that low-pass: above it the frequency path has nothing.
   Output time grid: `tmin + k*dt` with the nominal `dt`. Needs `order=3`.
   Memory: `n_own*3*nf*8` bytes per process (complex64), `n_own = nsta/procs`.
+- **`ruptures`**: rank 0 holds one writer per rupture; each `(rupture,
+  receiver)` travels as one message (tag `rupture*nsta + receiver`), so
+  `n_rup*nsta` must stay below `MPI_TAG_UB` (checked). A plan with
+  `ruptures_per_pass` smaller than the list makes several passes; a resumed
+  multi-pass run recomputes the passes that had already finished.
 - **`stage2='freq'` with MPI**: receiver ownership (no `Reduce`), node spectra
   per source depth in one shared-memory window per machine, finished receivers
   sent to rank 0 and written in arrival order. Checkpoints every 5 % of the
   sources in `<output>.ckpt/rank<NNNN>.npz`; `resume=True` needs the same number
-  of processes. The plan dict (PR85) can set `stage2.checkpoint_fraction`; a plan
-  that splits a process's receivers in blocks is refused. Needs the rebuilt
+  of processes. `run_inter` passes the plan to `stage2_freq` (receivers per
+  process, `checkpoint_fraction`, `ruptures_per_pass`); a plan that splits a
+  process's receivers in blocks (`stage2='freq'` forced when `U` does not fit)
+  is refused. Needs the rebuilt
   core (`core.subtravn`).
 - **`backend='gpu'`** (`stage2_freq`, CuPy `RawKernel`): `cupy` is imported
   inside `stage2_freq` only when asked, never at module import; the function
   raises `RuntimeError` (no cupy, no device, not enough free device memory)
-  instead of falling back, on every rank alike when one rank fails: the caller
-  chooses the backend. The own
+  instead of falling back, on every rank alike when one rank fails (an
+  explicit `backend` or the plan chooses it). Called directly with several
+  ruptures and no plan it raises `ValueError` (one rupture per pass on the
+  device; `run_inter` splits the list through the plan). The own
   receiver spectra, the node spectra of a level (uploaded once per level), the
   checkpoints and the final inverse FFT are on the device; the writer path
   (`Isend` to rank 0, arrival order) is the CPU one. Equals the CPU path to

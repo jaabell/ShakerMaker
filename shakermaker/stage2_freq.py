@@ -42,10 +42,15 @@ inverse FFT of the finished receivers runs on the device before they are written
 to rank 0 as on the CPU. complex64 only. cupy is imported inside stage2_freq, never at
 module import; a missing cupy, no visible device or not enough free device memory raise
 RuntimeError with the reason.
+
+Several ruptures with the same point-source positions (ruptures=) share one pass:
+the node spectra, stencils and arrival times are built once, each pair combines its 4
+nodes once, and every rupture adds its own phase, STF and mechanism to its own U.
 """
 
 import copy
 import math
+from collections import namedtuple
 import os
 import shutil
 from time import perf_counter
@@ -56,6 +61,7 @@ import numpy as np
 from shakermaker.run_inter_tensor import COMPS, stencil, stencil4, _require_hdf5plugin
 
 _KERNEL = [None]
+Rupture = namedtuple("Rupture", "source writer")    # a FaultSource and its writer (see stage2_freq)
 CHECKPOINT_FRACTION = 0.05          # default: a checkpoint every 5 % of the sources
 MAX_IN_FLIGHT = 64                  # finished receivers a rank may have in flight to rank 0
 
@@ -79,14 +85,15 @@ def numba_available():
 
 
 def _kernel():
-    """Numba kernel: all the pairs of one source and one receiver level.
+    """Numba kernel: all the pairs of one source and one receiver level, for every rupture.
 
-    U: (receiver, 3, nf) spectra; G: (node, 8, nf) node spectra of the grid; S: STF
-    spectrum (complex128); mm, kf: receiver and first node of each pair; W: distance
-    weights; R: Z2 Z1 A0 T2 T1 cos sin; tau: placement time; dw: bin step (rad/s).
-    Per pair, the phase times S is tabulated first (complex128 recurrence restarted
-    every 256 bins, stored in the precision of U), so the main loop has no branch and
-    vectorises (fastmath: 1.6 to 2.3 times faster than with the phase inside it)."""
+    U: (rupture, receiver, 3, nf) spectra; G: (node, 8, nf) node spectra of the grid; S:
+    (rupture, nf) STF spectra (complex128); mm, kf: receiver and first node of each pair;
+    W: distance weights; R: (rupture, pair, 7) Z2 Z1 A0 T2 T1 cos sin; tau: (rupture, pair)
+    placement time; use: (rupture, pair) the pair adds to that rupture; dw: bin step
+    (rad/s). Per pair the 4 nodes are combined once for all ruptures; per rupture the
+    phase times S is tabulated (complex128 recurrence restarted every 256 bins, stored in
+    the precision of U), so the loops over bins have no branch and vectorise (fastmath)."""
     if _KERNEL[0] is None:
         try:
             from numba import njit
@@ -97,35 +104,41 @@ def _kernel():
             ) from exc
 
         @njit(nogil=True, cache=False, fastmath=True)
-        def kernel(U, G, S, mm, kf, W, R, tau, dw):
-            nf = U.shape[2]
+        def kernel(U, G, S, mm, kf, W, R, tau, use, dw):
+            n_rup, nf = U.shape[0], U.shape[3]
             e = np.empty(nf, U.dtype)
+            g = np.empty((8, nf), U.dtype)
             for p in range(mm.shape[0]):
                 m, n0 = mm[p], kf[p]
                 w0, w1, w2, w3 = W[p, 0], W[p, 1], W[p, 2], W[p, 3]
-                z2, z1, a0, t2, t1, cc, ss = R[p, 0], R[p, 1], R[p, 2], R[p, 3], R[p, 4], R[p, 5], R[p, 6]
-                step = complex(math.cos(dw * tau[p]), -math.sin(dw * tau[p]))
-                ph = complex(1.0, 0.0)
                 for f in range(nf):
-                    if f % 256 == 0:
-                        ph = complex(math.cos(f * dw * tau[p]), -math.sin(f * dw * tau[p]))
-                    e[f] = ph * S[f]
-                    ph = ph * step
-                for f in range(nf):
-                    g0 = w0 * G[n0, 0, f] + w1 * G[n0 + 1, 0, f] + w2 * G[n0 + 2, 0, f] + w3 * G[n0 + 3, 0, f]
-                    g1 = w0 * G[n0, 1, f] + w1 * G[n0 + 1, 1, f] + w2 * G[n0 + 2, 1, f] + w3 * G[n0 + 3, 1, f]
-                    g2 = w0 * G[n0, 2, f] + w1 * G[n0 + 1, 2, f] + w2 * G[n0 + 2, 2, f] + w3 * G[n0 + 3, 2, f]
-                    g3 = w0 * G[n0, 3, f] + w1 * G[n0 + 1, 3, f] + w2 * G[n0 + 2, 3, f] + w3 * G[n0 + 3, 3, f]
-                    g4 = w0 * G[n0, 4, f] + w1 * G[n0 + 1, 4, f] + w2 * G[n0 + 2, 4, f] + w3 * G[n0 + 3, 4, f]
-                    g5 = w0 * G[n0, 5, f] + w1 * G[n0 + 1, 5, f] + w2 * G[n0 + 2, 5, f] + w3 * G[n0 + 3, 5, f]
-                    g6 = w0 * G[n0, 6, f] + w1 * G[n0 + 1, 6, f] + w2 * G[n0 + 2, 6, f] + w3 * G[n0 + 3, 6, f]
-                    g7 = w0 * G[n0, 7, f] + w1 * G[n0 + 1, 7, f] + w2 * G[n0 + 2, 7, f] + w3 * G[n0 + 3, 7, f]
-                    zv = e[f] * (z2 * g5 + z1 * g2 - a0 * g0)
-                    rv = e[f] * (z2 * g6 + z1 * g3 - a0 * g1)
-                    tv = e[f] * (t2 * g7 + t1 * g4)
-                    U[m, 0, f] += zv
-                    U[m, 1, f] += -ss * rv - cc * tv
-                    U[m, 2, f] += -cc * rv + ss * tv
+                    g[0, f] = w0 * G[n0, 0, f] + w1 * G[n0 + 1, 0, f] + w2 * G[n0 + 2, 0, f] + w3 * G[n0 + 3, 0, f]
+                    g[1, f] = w0 * G[n0, 1, f] + w1 * G[n0 + 1, 1, f] + w2 * G[n0 + 2, 1, f] + w3 * G[n0 + 3, 1, f]
+                    g[2, f] = w0 * G[n0, 2, f] + w1 * G[n0 + 1, 2, f] + w2 * G[n0 + 2, 2, f] + w3 * G[n0 + 3, 2, f]
+                    g[3, f] = w0 * G[n0, 3, f] + w1 * G[n0 + 1, 3, f] + w2 * G[n0 + 2, 3, f] + w3 * G[n0 + 3, 3, f]
+                    g[4, f] = w0 * G[n0, 4, f] + w1 * G[n0 + 1, 4, f] + w2 * G[n0 + 2, 4, f] + w3 * G[n0 + 3, 4, f]
+                    g[5, f] = w0 * G[n0, 5, f] + w1 * G[n0 + 1, 5, f] + w2 * G[n0 + 2, 5, f] + w3 * G[n0 + 3, 5, f]
+                    g[6, f] = w0 * G[n0, 6, f] + w1 * G[n0 + 1, 6, f] + w2 * G[n0 + 2, 6, f] + w3 * G[n0 + 3, 6, f]
+                    g[7, f] = w0 * G[n0, 7, f] + w1 * G[n0 + 1, 7, f] + w2 * G[n0 + 2, 7, f] + w3 * G[n0 + 3, 7, f]
+                for r in range(n_rup):
+                    if not use[r, p]:
+                        continue
+                    z2, z1, a0, t2, t1 = R[r, p, 0], R[r, p, 1], R[r, p, 2], R[r, p, 3], R[r, p, 4]
+                    cc, ss, ta = R[r, p, 5], R[r, p, 6], tau[r, p]
+                    step = complex(math.cos(dw * ta), -math.sin(dw * ta))
+                    ph = complex(1.0, 0.0)
+                    for f in range(nf):
+                        if f % 256 == 0:
+                            ph = complex(math.cos(f * dw * ta), -math.sin(f * dw * ta))
+                        e[f] = ph * S[r, f]
+                        ph = ph * step
+                    for f in range(nf):
+                        zv = e[f] * (z2 * g[5, f] + z1 * g[2, f] - a0 * g[0, f])
+                        rv = e[f] * (z2 * g[6, f] + z1 * g[3, f] - a0 * g[1, f])
+                        tv = e[f] * (t2 * g[7, f] + t1 * g[4, f])
+                        U[r, m, 0, f] += zv
+                        U[r, m, 1, f] += -ss * rv - cc * tv
+                        U[r, m, 2, f] += -cc * rv + ss * tv
         _KERNEL[0] = kernel
     return _KERNEL[0]
 
@@ -284,6 +297,32 @@ def gpu_device(need_bytes):
     return cupy, name
 
 
+def check_ruptures(model, ruptures):
+    """Raise ValueError before anything is computed or opened when a list of ruptures cannot run.
+
+    Every rupture needs the point sources of the model, in number and in order, at the same positions (the
+    database was built for them). With several ruptures every one needs its own writer (writer=None would leave
+    only the last rupture's responses on the stations), distinct writer objects and distinct output files."""
+    positions = np.array([model._source.get_source_by_id(i).x for i in range(model._source.nsources)])
+    for k, r in enumerate(ruptures):
+        n = r.source.nsources
+        if n != len(positions) or not np.array_equal(
+                np.array([r.source.get_source_by_id(i).x for i in range(n)]), positions):
+            raise ValueError(f"rupture {k}: its point sources are not those of the model (count and positions, "
+                             "in order): the database was built for the model's sources")
+    if len(ruptures) > 1:
+        missing = [k for k, r in enumerate(ruptures) if r.writer is None]
+        if missing:
+            raise ValueError(f"several ruptures need one writer each (rupture {missing[0]} has writer=None): "
+                             "the responses of a rupture without a writer would be overwritten by the next one")
+        if len({id(r.writer) for r in ruptures}) < len(ruptures):
+            raise ValueError("several ruptures share one writer object: give every rupture its own writer")
+        names = [getattr(r.writer, "filename", None) for r in ruptures]
+        named = [n for n in names if isinstance(n, str) and n]
+        if len(set(named)) < len(named):
+            raise ValueError("several ruptures write to the same output file: give every rupture its own file")
+
+
 def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
     """FFT length N (a multiple of q, N / q a power of two) with N dt >= tmax - tmin +
     nkeep dt + stf_duration, and at least the nstored samples of the database."""
@@ -294,15 +333,19 @@ def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
 
 def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., tmax=100.,
                 writer=None, writer_mode='progressive', precision='complex64', node_spectrum='truncated',
-                bins='band', plan=None, resume=False, backend='cpu', showProgress=True):
+                bins='band', plan=None, resume=False, ruptures=None, backend='cpu', showProgress=True):
     """Stage 2 of the tensor scheme in the frequency domain (see the module docstring).
 
     precision: 'complex64' or 'complex128' (node spectra and receiver accumulation);
     node_spectrum: 'truncated' or 'direct'; bins: 'band' (up to 1.4 freq_cut) or 'all'
     (up to the Nyquist of the decimated database); plan: the resource plan of run_inter
-    (receivers per process, checkpoint interval), defaults without it; resume: continue
-    from the checkpoints of an interrupted run; backend: 'cpu' (numba) or 'gpu' (CuPy,
-    complex64 only; RuntimeError when the device is not usable)."""
+    (receivers per process, checkpoint interval, ruptures per pass), defaults without it;
+    resume: continue from the checkpoints of an interrupted run; ruptures: a list of
+    (FaultSource, writer) with the point sources of model._source (same number, same
+    positions) and their own mechanism, rupture time and STF, summed in one pass over the
+    database instead of model._source and writer; backend: 'cpu' (numba) or 'gpu'
+    (CuPy, complex64 and one rupture per pass only; RuntimeError when the device is not
+    usable)."""
     from scipy import fft as sfft
     from shakermaker import shakermaker as smod
     from shakermaker.stationlistwriter import StationListWriter
@@ -316,6 +359,22 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         raise ValueError(f"backend must be 'cpu' or 'gpu', not {backend!r}")
     if backend == 'gpu' and precision != 'complex64':
         raise ValueError("backend='gpu' needs precision='complex64'")
+    if ruptures is None:
+        ruptures = [Rupture(model._source, writer)]
+    else:
+        ruptures = [Rupture(*r) for r in ruptures]
+        check_ruptures(model, ruptures)                # every rank alike, before any pass or output
+    stage2_plan = (plan or {}).get("stage2", {})
+    per_pass = stage2_plan.get("ruptures_per_pass") or len(ruptures)
+    if len(ruptures) > per_pass:                    # U of all of them does not fit: several passes
+        for k in range(0, len(ruptures), per_pass):
+            c = stage2_freq(model, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
+                            writer_mode=writer_mode, precision=precision, node_spectrum=node_spectrum,
+                            bins=bins, plan=plan, resume=resume, ruptures=ruptures[k:k + per_pass],
+                            backend=backend, showProgress=showProgress)
+        return c
+    if backend == 'gpu' and len(ruptures) > 1:
+        raise ValueError("backend='gpu' sums one rupture per pass (plan ruptures_per_pass=1)")
     cdtype = np.dtype(precision)
     rdtype = np.float32 if cdtype == np.complex64 else np.float64
     comm, rank, nprocs, use_mpi = getattr(smod, "comm", None), smod.rank, smod.nprocs, smod.use_mpi
@@ -341,22 +400,23 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     zr_lev = gt["zr_lev"][:]
     ds = hg["tdata"]
     dsh = hg["thead"] if "thead" in hg else None
-    nsrc, nsta = model._source.nsources, model._receivers.nstations
-    srcs = [model._source.get_source_by_id(i) for i in range(nsrc)]
+    nsrc, nsta, n_rup = ruptures[0].source.nsources, model._receivers.nstations, len(ruptures)
+    rup_srcs = [[r.source.get_source_by_id(i) for i in range(r.source.nsources)] for r in ruptures]
+    srcs = rup_srcs[0]                              # positions, the same in every rupture (check_ruptures)
     stations = [model._receivers.get_station_by_id(i) for i in range(nsta)]
     rx = np.array([s.x for s in stations], dtype=np.float64)
     r_lev = np.array([int(np.argmin(np.abs(zr_lev - z))) for z in rx[:, 2]])
     lev_ids = [np.flatnonzero(r_lev == j) for j in range(len(zr_lev))]
     for sta in stations:
         sta.clear_response()
-    for ps in srcs:
+    for ps in (ps for rs in rup_srcs for ps in rs):
         ps.stf.dt = dt
-    if rank > 0:
-        writer = None
-    if writer and rank == 0:
-        assert isinstance(writer, StationListWriter)
-        writer.initialize(model._receivers, 2 * nfft, tmin=tmin, tmax=tmax, dt=dt, writer_mode=writer_mode)
-        writer.write_metadata(model._receivers.metadata)
+    writers = [r.writer if rank == 0 else None for r in ruptures]
+    for w in writers:
+        if w:
+            assert isinstance(w, StationListWriter)
+            w.initialize(model._receivers, 2 * nfft, tmin=tmin, tmax=tmax, dt=dt, writer_mode=writer_mode)
+            w.write_metadata(model._receivers.metadata)
 
     by_level = {(round(g["zr"], 9), round(g["zmin"], 9)): gi for gi, g in enumerate(grids)
                 if abs(g["zmax"] - g["zmin"]) < 1e-12}
@@ -371,7 +431,8 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
         raise ValueError(f"source depth {zs} outside the tensor grid of z_r {zr_lev[j]}")
 
     nout = len(np.arange(tmin, tmax, dt))
-    stf_duration = max((ps.stf.t[-1] - ps.stf.t[0] + dt) if len(ps.stf.data) > 1 else 0.0 for ps in srcs)
+    stf_duration = max((ps.stf.t[-1] - ps.stf.t[0] + dt) if len(ps.stf.data) > 1 else 0.0
+                       for rs in rup_srcs for ps in rs)
     n_fft = fft_size(dt, tmin, tmax, nkeep, ds.shape[-1], q, stf_duration)
     nc = n_fft // q
     nf = nc // 2 + 1
@@ -401,7 +462,6 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     # receivers interleaved by level among the ranks; every rank sums all sources for its own
     own = owned_receivers(r_lev, rank, nprocs)
     n_own = len(own)
-    stage2_plan = (plan or {}).get("stage2", {})
     if min(stage2_plan.get("receivers_per_proc", nsta), stage2_plan.get("receiver_block", nsta)) < -(-nsta // nprocs):
         raise ValueError("the plan splits the receivers of a process in blocks; stage2='freq' holds all of them")
     ckpt_every = int(np.ceil(stage2_plan.get("checkpoint_fraction", CHECKPOINT_FRACTION) * nsrc))
@@ -409,7 +469,9 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     own_lev = [np.flatnonzero(r_lev[own] == j) for j in range(len(zr_lev))]       # positions in own
     tbdt = np.float32(np.float32(tb) * np.float32(dt))
     stf_cache = smod._STFCache()
-    big_u = np.zeros((n_own, 3, nf), cdtype)
+    big_u = np.zeros((n_rup, n_own, 3, nf), cdtype)
+    if rank == 0 and showProgress and n_rup > 1:
+        print(f"[Stage 2 freq] {n_rup} ruptures in one pass: U {big_u.nbytes / 2**30:.2f} GB per process", flush=True)
 
     # source depth levels, every source in depth order
     by_depth = {}
@@ -477,13 +539,14 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
 
     # checkpoints: one file per rank, written atomically, read back with resume=True
     if rank == 0:
-        name = getattr(writer, "filename", None) if writer else None
+        name = getattr(writers[0], "filename", None) if writers[0] else None
         ckpt_dir = (name if isinstance(name, str) and name else h5_database_name.replace('.h5', '') + "_stage2") + ".ckpt"
     ckpt_dir = comm2.bcast(ckpt_dir if rank == 0 else None, root=0) if mpi else ckpt_dir
     ckpt_file = os.path.join(ckpt_dir, f"rank{rank:04d}.npz")
-    meta = np.array([nsta, nsrc, nprocs, nf, n_fft, cdtype.itemsize])
-    fingerprint = run_fingerprint(srcs, stations, model._crust, gt, ds,
-                                  (dt, nfft, tb, tmin, tmax, precision, node_spectrum, bins, nf, n_fft, nprocs))
+    meta = np.array([nsta, nsrc, nprocs, nf, n_fft, cdtype.itemsize, n_rup])
+    # every rupture's sources, in the order of the list: a reordered list of the same ruptures is another run
+    fingerprint = run_fingerprint([ps for rs in rup_srcs for ps in rs], stations, model._crust, gt, ds,
+                                  (dt, nfft, tb, tmin, tmax, precision, node_spectrum, bins, nf, n_fft, nprocs, n_rup))
     first = 0
     if resume:
         state, level, saved = "missing", -1, None
@@ -506,7 +569,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     if ckpt_every > 0 and first < len(levels):
         os.makedirs(ckpt_dir, exist_ok=True)
     if backend == 'gpu':
-        d_u = cupy.asarray(big_u)                          # zeros, or the checkpoint
+        d_u = cupy.asarray(big_u[0])                       # zeros, or the checkpoint (one rupture)
         del big_u
 
     crust_cache, trav = {}, {}
@@ -572,21 +635,22 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
 
     nout_dt = nout * dt
     t_out = tmin + np.arange(nout) * dt
-    n_remote = nsta - n_own if (mpi and rank == 0) else 0
+    n_remote = n_rup * (nsta - n_own) if (mpi and rank == 0) else 0
     received = [0]
     status = smod.MPI.Status() if mpi else None
 
-    def write(i, u):
+    def write(r, i, u):
         """Rank 0: one finished receiver to the writer; after a failure nothing more is written, but the
         receivers of the other ranks are still received (drain), so no rank waits on its sends."""
         if errors:
             return
         try:
-            st = stations[i]
+            st, w = stations[i], writers[r]
+            st.clear_response()
             st.add_to_response(u[0], u[1], u[2], t_out, tmin, tmax)
-            if writer:
-                smod._timed_write(writer, st, int(i), c, t_begin)
-            if writer_mode == 'progressive' and writer:
+            if w:
+                smod._timed_write(w, st, int(i), c, t_begin)
+            if writer_mode == 'progressive' and w:
                 st.clear_response()
         except Exception as exc:
             errors.append(exc)
@@ -599,14 +663,14 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
                 if not wait:
                     break
                 comm2.Probe(source=smod.MPI.ANY_SOURCE, tag=smod.MPI.ANY_TAG, status=status)
-            i, src = status.Get_tag(), status.Get_source()
+            tag, src = status.Get_tag(), status.Get_source()
             u = np.empty((3, nout))
-            comm2.Recv(u, source=src, tag=i)
-            write(i, u)
+            comm2.Recv(u, source=src, tag=tag)
+            write(*divmod(tag, nsta), u)
             received[0] += 1
         c['recv'] += perf_counter() - t1
 
-    if mpi and nsta > comm2.Get_attr(smod.MPI.TAG_UB):
+    if mpi and n_rup * nsta > comm2.Get_attr(smod.MPI.TAG_UB):
         raise ValueError("more receivers than MPI tags")
     since_ckpt = 0
     for li in range(first, len(levels)):
@@ -622,23 +686,25 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             for j_s in levels[li]:
                 ps = srcs[j_s]
                 t1 = perf_counter()
-                stf_r, scale = stf_cache.get(ps.stf, dt)
-                if stf_r is None:
-                    s_spec = np.full(nf, scale, dtype=np.complex128)
-                else:
-                    s_spec = sfft.rfft(stf_r, n=n_fft)[:nf] * dt
-                pf, df, lf = ps.angles
-                f1 = np.cos(lf)*np.cos(pf) + np.sin(lf)*np.cos(df)*np.sin(pf)
-                f2 = np.cos(lf)*np.sin(pf) - np.sin(lf)*np.cos(df)*np.cos(pf)
-                f3 = -np.sin(lf)*np.sin(df)
-                n1 = -np.sin(pf)*np.sin(df); n2 = np.cos(pf)*np.sin(df); n3 = -np.cos(df)
-                a2c, a2s = f1*n1 - f2*n2, f1*n2 + f2*n1
-                a1c, a1s = f1*n3 + f3*n1, f2*n3 + f3*n2
-                a0 = f3*n3
+                s_spec = np.empty((n_rup, nf), np.complex128)
+                for r in range(n_rup):
+                    stf_r, scale = stf_cache.get(rup_srcs[r][j_s].stf, dt)
+                    s_spec[r] = scale if stf_r is None else sfft.rfft(stf_r, n=n_fft)[:nf] * dt
                 az = np.arctan2(rx[own, 1] - ps.x[1], rx[own, 0] - ps.x[0])
                 c1, s1, c2, s2 = np.cos(az), np.sin(az), np.cos(2*az), np.sin(2*az)
-                coef = np.stack([a2c*c2 + a2s*s2, a1c*c1 + a1s*s1, np.full(n_own, a0), a2c*s2 - a2s*c2,
-                                 a1c*s1 - a1s*c1, c1, s1], axis=1).astype(rdtype)
+                coef = np.empty((n_rup, n_own, 7), rdtype)
+                for r in range(n_rup):
+                    pf, df, lf = rup_srcs[r][j_s].angles
+                    f1 = np.cos(lf)*np.cos(pf) + np.sin(lf)*np.cos(df)*np.sin(pf)
+                    f2 = np.cos(lf)*np.sin(pf) - np.sin(lf)*np.cos(df)*np.cos(pf)
+                    f3 = -np.sin(lf)*np.sin(df)
+                    n1 = -np.sin(pf)*np.sin(df); n2 = np.cos(pf)*np.sin(df); n3 = -np.cos(df)
+                    a2c, a2s = f1*n1 - f2*n2, f1*n2 + f2*n1
+                    a1c, a1s = f1*n3 + f3*n1, f2*n3 + f3*n2
+                    a0 = f3*n3
+                    coef[r] = np.stack([a2c*c2 + a2s*s2, a1c*c1 + a1s*s1, np.full(n_own, a0), a2c*s2 - a2s*c2,
+                                        a1c*s1 - a1s*c1, c1, s1], axis=1)
+                tt = np.array([0.0 + rup_srcs[r][j_s].tt for r in range(n_rup)])
                 x = np.hypot(ps.x[0] - rx[own, 0], ps.x[1] - rx[own, 1])
                 c['core'] += perf_counter() - t1
                 for j, pos in enumerate(own_lev):
@@ -648,22 +714,25 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
                     gi = grid_of(j, zs)
                     kf, w = stencil4(x[pos], grids[gi]["dh"])
                     t0 = subtrav_t0(crust_for, zs, zr_lev[j], x[pos].astype(np.float32), tbdt, trav)
-                    tau = ((0.0 + ps.tt) + t0.astype(np.float64)) - tmin
-                    ok = (tau < nout_dt) & (tau + nkeep * dt > 0.0)
+                    tau = (tt[:, None] + t0.astype(np.float64)[None, :]) - tmin
+                    use = (tau < nout_dt) & (tau + nkeep * dt > 0.0)
+                    ok = use.any(axis=0)
                     c['core'] += perf_counter() - t1
                     if not ok.any():
                         continue
                     if backend == 'gpu':
                         b_kf[n_batch, pos[ok]] = start[gi] + kf[ok]
                         b_w[n_batch, pos[ok]] = w[ok]
-                        b_tau[n_batch, pos[ok]] = tau[ok]
+                        b_tau[n_batch, pos[ok]] = tau[0, ok]
                         continue
                     t1 = perf_counter()
-                    kernel(big_u, blocks[gi], s_spec, pos[ok], kf[ok], w[ok].astype(rdtype), coef[pos[ok]], tau[ok], dw)
+                    kernel(big_u, blocks[gi], s_spec, pos[ok], kf[ok], w[ok].astype(rdtype),
+                           np.ascontiguousarray(coef[:, pos[ok]]), np.ascontiguousarray(tau[:, ok]),
+                           np.ascontiguousarray(use[:, ok]), dw)
                     c['add'] += perf_counter() - t1
                 if backend == 'gpu':
-                    b_coef[n_batch] = coef
-                    b_s[n_batch] = s_spec
+                    b_coef[n_batch] = coef[0]
+                    b_s[n_batch] = s_spec[0]
                     n_batch += 1
                     if n_batch == GPU_BATCH:
                         launch()
@@ -675,8 +744,8 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             if 0 < ckpt_every <= since_ckpt and li + 1 < len(levels):
                 t1 = perf_counter()
                 tmp = os.path.join(ckpt_dir, f"rank{rank:04d}.tmp.npz")
-                np.savez(tmp, u=d_u.get() if backend == 'gpu' else big_u, own=own, meta=meta, fingerprint=fingerprint,
-                         next_level=li + 1)
+                np.savez(tmp, u=d_u.get()[None] if backend == 'gpu' else big_u, own=own, meta=meta,
+                         fingerprint=fingerprint, next_level=li + 1)
                 os.replace(tmp, ckpt_file)
                 since_ckpt = 0
                 c['ckpt'] += perf_counter() - t1
@@ -704,7 +773,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     # finished receivers: rank 0 writes its own and the ones that arrive; the others send theirs
     pending = []
     chunk = n_own if backend == 'cpu' else max(1, GPU_IRFFT_BYTES // (3 * n_fft * 16))
-    for p, i in enumerate(own):
+    for r, (p, i) in ((r, pi) for r in range(n_rup) for pi in enumerate(own)):
         t1 = perf_counter()
         try:                        # a failed receiver is still sent (zeros): rank 0 receives every one of them
             if backend == 'gpu':
@@ -712,19 +781,19 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
                     u_all = cupy.fft.irfft(d_u[p:p + chunk].astype(np.complex128), n=n_fft, axis=-1)[..., :nout].get()
                 u = u_all[p % chunk]
             else:
-                u = sfft.irfft(big_u[p].astype(np.complex128), n=n_fft, axis=-1)[:, :nout]
+                u = sfft.irfft(big_u[r, p].astype(np.complex128), n=n_fft, axis=-1)[:, :nout]
         except Exception as exc:
             errors.append(exc)
             u = np.zeros((3, nout))
         c['final'] += perf_counter() - t1
         if rank == 0:
-            write(i, u)
+            write(r, i, u)
             if n_remote:
                 drain(False)
         else:
             t1 = perf_counter()
             u = np.ascontiguousarray(u)
-            pending.append((comm2.Isend(u, dest=0, tag=int(i)), u))
+            pending.append((comm2.Isend(u, dest=0, tag=r * nsta + int(i)), u))
             if len(pending) >= MAX_IN_FLIGHT:
                 pending.pop(0)[0].Wait()
             c['send'] += perf_counter() - t1
@@ -737,8 +806,9 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     failed = agree()                # a writer error of rank 0 on the last receivers
     if failed:
         abort(failed, opened=False)
-    if rank == 0 and writer:
-        writer.close()
+    for w in writers:
+        if w:
+            w.close()
     if rank == 0 and os.path.isdir(ckpt_dir):
         shutil.rmtree(ckpt_dir, ignore_errors=True)
     if comm2 is not None:
@@ -746,7 +816,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     total = perf_counter() - t_begin
     if rank == 0 and showProgress:
         device = f", {gpu_name}, kernel {c['kernel']:.1f} s, {c['device_mb']:.0f} MB" if gpu_name else ""
-        print(f"[Stage 2 freq] {nsta} stations x {nsrc} sources, N {n_fft}, nf {nf} ({precision}, "
+        print(f"[Stage 2 freq] {nsta} stations x {nsrc} sources x {n_rup} ruptures, N {n_fft}, nf {nf} ({precision}, "
               f"{node_spectrum}, {backend}{device}), {nprocs} ranks: {total:.1f} s (read {c['read']:.1f}, "
               f"spectra {c['spectra']:.1f}, core {c['core']:.1f}, add {c['add']:.1f}, upload {c['upload']:.1f}, "
               f"recv {c['recv']:.1f})", flush=True)

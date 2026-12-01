@@ -81,8 +81,10 @@ def run(engine, folder):
         model.run_nearest(stage="all", h5_database_name=db, delta_h=0.04, delta_v_rec=0.005, delta_v_src=0.2,
                           writer=w, **window, **fk)
     else:
+        # stage2='time': the reference places every pair with the same 4-point Lagrange taps; without freq_cut
+        # the content reaches Nyquist, where the exact placement of stage2='freq' differs from both by ~20 %
         model.run_inter(stage="all", h5_database_name=db, scheme="tensor", eps_v=0.01, eps_s=0.05, store="f32",
-                        writer=w, **window, **fk)
+                        stage2="time", writer=w, **window, **fk)
     xyz = np.array([s.x for s in model._receivers])
     return np.array([w.data[i] for i in sorted(w.data)]), xyz
 

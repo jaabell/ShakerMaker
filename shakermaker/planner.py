@@ -15,9 +15,9 @@ The user fixes the physics; the planner fixes how it runs. Three steps, three fu
      writer; ruptures per pass), printed as one ``[plan] ...`` line by plan_line().
 
 plan_run_inter() chains the three for a model and, with dry_run=True, prints the time
-estimate (constants of the B21 cost model) without computing anything. What a later
-version provides (frequency Stage 2, GPU backend) is decided here already; until it is
-available the plan says so and run_inter runs what exists (time domain on the CPU).
+estimate (constants of a measured cost model) without computing anything. run_inter runs
+what the plan says: the Stage 2 scheme (time or freq), its backend (cpu or gpu), the
+precision, the receivers per process, the checkpoint interval and the ruptures per pass.
 """
 
 import importlib.util
@@ -27,7 +27,7 @@ from time import perf_counter
 
 import numpy as np
 
-# Cost model constants, measured on one thread of the reference PC (B21 section 2).
+# Cost model constants, measured on one thread of a reference desktop CPU.
 REF_WINDOW_S = 10.24          # nfft * dt of the Stage 1 measurement (4096 x 0.0025 s)
 REF_BAND_HZ = 43.75           # 1.4 * freq_cut of the Stage 1 measurement (31.25 Hz)
 STAGE1_CALL_S = 1.19          # fixed cost of one core call at the reference window and band
@@ -36,9 +36,9 @@ STAGE2_TIME_S = 1.16e-8       # time-domain sum, per pair and output sample (0.3
 STAGE2_FREQ_CPU_S = 3.35e-8   # frequency sum on the CPU, per pair and bin (240 us / 7 168)
 STAGE2_FREQ_GPU_S = 1.3e-9    # frequency sum on an RTX 4050, per pair and bin (9.3 us / 7 168)
 REF_BANDWIDTH_GBS = 20.0      # memory bandwidth of the reference PC, also the fallback
-FREQ_VALIDATED_BAND_HZ = 0.0  # frequency Stage 2 is validated up to this band (0: not yet)
-AVAILABLE_SCHEMES = ("time",)   # Stage 2 schemes run_inter can run today
-AVAILABLE_BACKENDS = ("cpu",)   # Stage 2 backends run_inter can run today
+AVAILABLE_SCHEMES = ("time", "freq")   # Stage 2 schemes run_inter can run
+AVAILABLE_BACKENDS = ("cpu", "gpu")    # Stage 2 backends (gpu: frequency scheme only)
+CHECKPOINT_FRACTION = 0.05    # frequency Stage 2: a checkpoint every 5 % of the sources
 GPU_U_FRACTION = 0.75         # share of the GPU memory the receiver spectra U may take
 GB = 1e9
 FALLBACK_MEM_PER_PROC = 2 * GB
@@ -327,12 +327,14 @@ def plan(problem, resources, policy):
     Rules: Stage 1 calls_max = all candidates of a level when nx (9 jtop 8 B + 9 ntout 4 B)
     fits in half the memory per process; OpenMP threads = logical cores / processes per
     machine. Stage 2 backend = gpu when a GPU is present, allowed and U (receivers x 3 x nf
-    x 8 B) fits in GPU_U_FRACTION of its memory, else cpu; scheme = freq when the policy
-    says so, the GPU is used or the band is validated, else time; complex64 unless the
-    policy says otherwise. Receivers are owned by process (all sources per process); one
-    block when U per process fits in half its memory, else blocks of receivers (the time
-    path blocks on its output buffers instead). Writer on rank 0, partial files allowed
-    with more than one machine. Ruptures per pass = min(requested, budget / U).
+    x 8 B) fits in GPU_U_FRACTION of its memory, else cpu; scheme = the policy's when it
+    names one, else freq when the GPU is used or the spectra of one rupture per process
+    (receivers per process x 3 x nf x 8 B) fit in half its memory, else time; complex64
+    unless the policy says otherwise. Receivers are owned by process (all sources per
+    process); one block when U per process fits in half its memory, else blocks of
+    receivers (the time path blocks on its output buffers instead). Writer on rank 0,
+    partial files allowed with more than one machine. Ruptures per pass = min(requested,
+    budget / U per process), 1 on the GPU.
     """
     procs_per_node = policy["procs_per_node"] or resources["procs_per_node"]
     nodes = resources["nodes"]
@@ -359,17 +361,22 @@ def plan(problem, resources, policy):
         why = f"U {u_bytes / GB:.1f} GB does not fit in the {gpu['name']} ({gpu['mem_bytes'] / GB:.0f} GB)"
     else:
         backend, why = "gpu", gpu["name"]
+    receivers_per_proc = -(-problem["n_receivers"] // procs)
+    u_proc = receivers_per_proc * 3 * problem["nf"] * item
     if policy["stage2"] != "auto":
         scheme = policy["stage2"]
     else:
-        scheme = "freq" if backend == "gpu" or problem["band_hz"] <= FREQ_VALIDATED_BAND_HZ else "time"
+        scheme = "freq" if backend == "gpu" or u_proc <= budget else "time"
     if scheme == "time" and backend == "gpu":
+        if policy["device"] == "gpu":
+            raise ValueError("policy asks for the GPU with stage2='time'; the GPU backend is frequency only")
         backend, why = "cpu", "the GPU backend is frequency only"
+    if backend == "gpu" and policy["precision"] != "complex64":
+        if policy["device"] == "gpu":
+            raise ValueError("the GPU backend needs precision='complex64'")
+        backend, why = "cpu", "the GPU backend is complex64 only"
     run_scheme = scheme if scheme in AVAILABLE_SCHEMES else "time"
     run_backend = backend if backend in AVAILABLE_BACKENDS and run_scheme == scheme else "cpu"
-
-    receivers_per_proc = -(-problem["n_receivers"] // procs)
-    u_proc = receivers_per_proc * 3 * problem["nf"] * item
     if run_scheme == "freq":
         blocks = max(1, -(-u_proc // int(budget)))
         receiver_block = -(-receivers_per_proc // blocks)
@@ -380,7 +387,9 @@ def plan(problem, resources, policy):
     stage2 = dict(backend=run_backend, scheme=run_scheme, decided_backend=backend, decided_scheme=scheme,
                   backend_reason=why, precision=policy["precision"], threads=threads, u_bytes=u_bytes,
                   receivers_per_proc=receivers_per_proc, receiver_block=receiver_block, blocks=blocks,
-                  ruptures_per_pass=int(max(1, min(problem["n_ruptures"], budget // max(u_proc, 1)))))
+                  u_proc_bytes=u_proc, checkpoint_fraction=CHECKPOINT_FRACTION,
+                  ruptures_per_pass=1 if run_backend == "gpu" else
+                  int(max(1, min(problem["n_ruptures"], budget // max(u_proc, 1)))))
     return dict(stage1=stage1, stage2=stage2, writer=dict(rank=0, partial_files=nodes > 1),
                 procs=procs, procs_per_node=procs_per_node, nodes=nodes, mem_proc_bytes=mem_proc,
                 problem=problem, resources=resources, policy=policy)
@@ -389,20 +398,22 @@ def plan(problem, resources, policy):
 def plan_line(p):
     """The one-line summary of a plan."""
     s1, s2 = p["stage1"], p["stage2"]
-    stage2 = f"backend={s2['backend']} scheme={s2['scheme']}"
+    stage2 = f"backend={s2['backend']} scheme={s2['scheme']} precision={s2['precision']}"
     if (s2["decided_backend"], s2["decided_scheme"]) != (s2["backend"], s2["scheme"]):
-        stage2 += f" (decided {s2['decided_backend']}/{s2['decided_scheme']}, not available yet)"
+        stage2 += f" (decided {s2['decided_backend']}/{s2['decided_scheme']}, not available)"
     writer = "rank0" + (" + partial files per node" if p["writer"]["partial_files"] else "")
     detected = ", ".join(f"{k}={v}" for k, v in p["resources"]["sources"].items())
     policy = ", ".join(f"{k}={v}" for k, v in p["policy"]["sources"].items() if v != "default") or "defaults"
     return (f"[plan] stage1: calls_max={s1['calls_max']} threads={s1['threads']} | stage2: {stage2} "
             f"procs={p['procs']} threads={s2['threads']} U={s2['u_bytes'] / GB:.2f} GB "
+            f"({s2['u_proc_bytes'] / GB:.3f} GB per process and rupture) "
+            f"ruptures/pass={s2['ruptures_per_pass']} of {p['problem']['n_ruptures']} "
             f"block={s2['receiver_block']} x {s2['blocks']} | writer: {writer} | "
             f"sources: detected({detected}) policy({policy})")
 
 
 def estimate(p):
-    """Time estimate (s) of both stages from the B21 constants, scaled by window, band and
+    """Time estimate (s) of both stages from the cost-model constants, scaled by window, band and
     measured bandwidth. A lower bound: node reads and writing are not included."""
     pb, s1, s2 = p["problem"], p["stage1"], p["stage2"]
     bandwidth = p["resources"]["bandwidth_gbs"] or REF_BANDWIDTH_GBS
@@ -434,7 +445,7 @@ def estimate_line(p):
 
 
 def plan_run_inter(model, fk, tmin, tmax, dh_min, dh0, order=3, delta_v_rec=1e-5, resources=None,
-                   dry_run=False, show=True):
+                   dry_run=False, show=True, n_ruptures=1):
     """Policy, detection, plan; rank 0 prints the plan line (and the estimate with dry_run)
     and every rank returns the same plan dict.
 
@@ -452,7 +463,7 @@ def plan_run_inter(model, fk, tmin, tmax, dh_min, dh0, order=3, delta_v_rec=1e-5
     p, error = None, None
     if smod.rank == 0:
         try:
-            p = plan(problem_of(model, fk, tmin, tmax, dh_min, dh0, order, delta_v_rec), detected, policy)
+            p = plan(problem_of(model, fk, tmin, tmax, dh_min, dh0, order, delta_v_rec, n_ruptures), detected, policy)
             if show or dry_run:
                 print(plan_line(p), flush=True)
             if dry_run:

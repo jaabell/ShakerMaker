@@ -32,7 +32,7 @@ def runs(tmp_path_factory):
         m = _model()
         db = str(tmp_path_factory.mktemp(name) / "gf")
         w = _Capture("unused")
-        m.run_inter(stage='all', h5_database_name=db, scheme='tensor', writer=w, showProgress=False,
+        m.run_inter(stage='all', h5_database_name=db, scheme='tensor', stage2='time', writer=w, showProgress=False,
                     tmin=0.0, tmax=2.0, store="f32", freq_cut=FCUT, decimate=dec, f_err=BAND, **FKD)
         out[name] = w.data
         out[name + "_tol"] = (m._crust.depth_tol, "depth_tol" in vars(m._crust))
@@ -80,7 +80,7 @@ def test_upsample_band_limited_signal():
 def test_short_nfft_keeps_full_rate(tmp_path):
     m = _model()
     db = str(tmp_path / "gf")
-    m.run_inter(stage='all', h5_database_name=db, scheme='tensor', writer=_Capture("unused"),
+    m.run_inter(stage='all', h5_database_name=db, scheme='tensor', stage2='time', writer=_Capture("unused"),
                 showProgress=False, tmin=0.0, tmax=2.0, store="f32", freq_cut=FCUT, f_err=BAND, **FK)
     with h5py.File(db + "_map.h5", "r") as hm:
         assert int(hm["tensor"].attrs["decim"]) == 1

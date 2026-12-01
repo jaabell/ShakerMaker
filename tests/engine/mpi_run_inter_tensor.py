@@ -31,7 +31,7 @@ CASES = {"full": dict(store='zstd', **FK),
 def _run(db, kw, stage='all', **extra):
     w = _Capture("unused")
     _model().run_inter(stage=stage, h5_database_name=db, scheme='tensor', eps_v=1e-2, eps_s=5e-2,
-                       writer=w, showProgress=False, tmin=0.0, tmax=2.0, **kw, **extra)
+                       writer=w, showProgress=False, tmin=0.0, tmax=2.0, **kw, **dict(dict(stage2='time'), **extra))
     return w.data if rank == 0 else None
 
 

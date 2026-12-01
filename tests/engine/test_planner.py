@@ -18,7 +18,7 @@ from tests.engine.run_inter_common import ENV, _model
 from tests.engine.test_run_inter_tensor import FK
 
 GB = planner.GB
-# the N2_s2 box: 8 179 receivers, 4 096 subfaults, 25 Hz band, 65.5 s window at 0.0025 s
+# a DRM box of 8 179 receivers under 4 096 subfaults, 25 Hz band, 65.5 s window at 0.0025 s
 BOX = dict(n_receivers=8179, n_sources=4096, n_levels=1792, n_candidates=465, jtop=7168, ntout=28480,
            nout=26200, nf=6230, n_ruptures=1, dt=0.0025, nfft=65536, band_hz=43.75)
 POLICY_ENV = tuple(planner.ENV_POLICY.values())
@@ -50,28 +50,31 @@ def test_pc_eight_cores_no_gpu():
     assert p["stage1"]["threads"] == 8 and p["stage2"]["threads"] == 8
     # 465 x 9 x (7168 x 8 + 28480 x 4) B = 0.72 GB fits in half of 16 GB: one call per level
     assert p["stage1"]["calls_max"] == 465 and p["stage1"]["one_call_per_level"]
-    assert (p["stage2"]["decided_backend"], p["stage2"]["decided_scheme"]) == ("cpu", "time")
-    assert (p["stage2"]["backend"], p["stage2"]["scheme"]) == ("cpu", "time")
+    # U of one rupture per process, 8179 x 3 x 6230 x 8 B = 1.2 GB, fits in half of 16 GB: frequency
+    assert (p["stage2"]["decided_backend"], p["stage2"]["decided_scheme"]) == ("cpu", "freq")
+    assert (p["stage2"]["backend"], p["stage2"]["scheme"]) == ("cpu", "freq")
     assert p["stage2"]["precision"] == "complex64"
-    assert p["stage2"]["u_bytes"] == 8179 * 3 * 6230 * 8
-    # time path: 2 x 3 x (26 200 + 4) x 8 B per receiver in half of 16 GB
-    assert p["stage2"]["receiver_block"] == int(8 * GB // (2 * 3 * 26204 * 8))
-    assert p["stage2"]["blocks"] == 2 and p["writer"] == dict(rank=0, partial_files=False)
+    assert p["stage2"]["u_bytes"] == p["stage2"]["u_proc_bytes"] == 8179 * 3 * 6230 * 8
+    assert p["stage2"]["receiver_block"] == 8179 and p["stage2"]["blocks"] == 1
+    assert p["stage2"]["checkpoint_fraction"] == 0.05 and p["stage2"]["ruptures_per_pass"] == 1
+    assert p["writer"] == dict(rank=0, partial_files=False)
     line = planner.plan_line(p)
-    assert line.startswith("[plan] stage1: calls_max=465 threads=8 | stage2: backend=cpu scheme=time procs=1")
+    assert line.startswith("[plan] stage1: calls_max=465 threads=8 | stage2: backend=cpu scheme=freq "
+                           "precision=complex64 procs=1")
+    assert "ruptures/pass=1 of 1" in line and "GB per process and rupture" in line
     assert "policy(defaults)" in line and "gpu=cupy not installed" in line
 
 
 def test_pc_with_six_gb_gpu():
     res = _resources(8, 16.0, gpu=_gpu(6.0))
     p = planner.plan(BOX, res, planner.read_policy())
-    # U = 8179 x 3 x 6230 x 8 B = 1.2 GB fits in 75 % of 6 GB: GPU in frequency, decided now
+    # U = 8179 x 3 x 6230 x 8 B = 1.2 GB fits in 75 % of 6 GB: GPU in frequency
     assert (p["stage2"]["decided_backend"], p["stage2"]["decided_scheme"]) == ("gpu", "freq")
-    assert (p["stage2"]["backend"], p["stage2"]["scheme"]) == ("cpu", "time")      # what runs today
-    assert "(decided gpu/freq, not available yet)" in planner.plan_line(p)
-    big = dict(BOX, n_receivers=40000)                                              # U = 6 GB: does not fit
+    assert (p["stage2"]["backend"], p["stage2"]["scheme"]) == ("gpu", "freq")
+    assert "not available" not in planner.plan_line(p)
+    big = dict(BOX, n_receivers=40000)                       # U = 6 GB: not on the card, but in half of 16 GB
     p = planner.plan(big, res, planner.read_policy())
-    assert (p["stage2"]["decided_backend"], p["stage2"]["decided_scheme"]) == ("cpu", "time")
+    assert (p["stage2"]["decided_backend"], p["stage2"]["decided_scheme"]) == ("cpu", "freq")
     assert "does not fit" in p["stage2"]["backend_reason"]
     # the policy may forbid the GPU, and may demand it
     p = planner.plan(BOX, res, planner.read_policy(dict(device="cpu")))
@@ -104,7 +107,7 @@ def test_slurm_node_without_gpus(monkeypatch):
     p = planner.plan(BOX, res, planner.read_policy())
     assert p["procs"] == 16 and p["stage1"]["threads"] == 2 and p["mem_proc_bytes"] == pytest.approx(mem / 16)
     assert p["stage1"]["calls_max"] == 465                      # 0.72 GB per level call fits in half of 3.8 GB
-    assert (p["stage2"]["backend"], p["stage2"]["scheme"]) == ("cpu", "time")
+    assert (p["stage2"]["backend"], p["stage2"]["scheme"]) == ("cpu", "freq")
     assert p["stage2"]["receivers_per_proc"] == -(-8179 // 16)
     # with 16 GB for the node (1 GB per process) a level call does not fit: fewer distances per call
     p = planner.plan(BOX, res, planner.read_policy(dict(mem_gb=16)))
@@ -143,7 +146,7 @@ def test_htcondor_slot(monkeypatch, tmp_path):
     assert mem == 8192 * 2**20 and source == "_CONDOR_MACHINE_AD"
     p = planner.plan(BOX, _resources(8, mem / GB, scheduler="htcondor"), planner.read_policy())
     assert p["stage1"]["threads"] == 8 and p["stage1"]["calls_max"] == 465
-    assert p["stage2"]["receiver_block"] == int(mem / 2 // (2 * 3 * 26204 * 8)) and p["stage2"]["blocks"] == 3
+    assert p["stage2"]["scheme"] == "freq" and p["stage2"]["blocks"] == 1
 
 
 def test_toml_overrides_env(monkeypatch, tmp_path):
@@ -168,7 +171,7 @@ def test_toml_overrides_env(monkeypatch, tmp_path):
     policy = planner.read_policy(dict(device="auto", threads=2, stage2="freq", mem_gb=4))
     p = planner.plan(BOX, _resources(8, 16.0), policy)
     assert p["stage1"]["threads"] == 2 and p["mem_proc_bytes"] == 4 * GB
-    assert (p["stage2"]["decided_scheme"], p["stage2"]["scheme"]) == ("freq", "time")
+    assert (p["stage2"]["decided_scheme"], p["stage2"]["scheme"]) == ("freq", "freq")
 
 
 def test_estimate_scales_with_window_and_band():
@@ -196,5 +199,46 @@ def test_dry_run_prints_plan_and_computes_nothing(tmp_path, capsys):
     assert p["problem"]["n_receivers"] == 137 and p["problem"]["n_sources"] == 12
     assert p["stage1"]["calls_max"] >= p["problem"]["n_candidates"]
     assert p["resources"]["procs"] == 1 and p["resources"]["bandwidth_gbs"] > 0
-    assert p["stage2"]["receiver_block"] == 137
+    assert p["stage2"]["receiver_block"] == 137 and p["stage2"]["scheme"] == "freq"
     assert np.isfinite(planner.estimate(p)["stage1_s"])
+
+
+def test_freq_only_when_the_spectra_fit():
+    tight = planner.plan(BOX, _resources(8, 2.0), planner.read_policy())       # 1.2 GB > half of 2 GB
+    assert (tight["stage2"]["scheme"], tight["stage2"]["backend"]) == ("time", "cpu")
+    forced = planner.plan(BOX, _resources(8, 2.0), planner.read_policy(dict(stage2="freq")))
+    assert forced["stage2"]["scheme"] == "freq" and forced["stage2"]["blocks"] > 1    # stage2_freq refuses blocks
+    many = dict(BOX, n_ruptures=24)
+    p = planner.plan(many, _resources(8, 16.0), planner.read_policy())
+    assert p["stage2"]["ruptures_per_pass"] == int(8 * GB // (8179 * 3 * 6230 * 8)) == 6
+    assert "ruptures/pass=6 of 24" in planner.plan_line(p)
+    p = planner.plan(many, _resources(8, 16.0, gpu=_gpu(6.0)), planner.read_policy())
+    assert p["stage2"]["backend"] == "gpu" and p["stage2"]["ruptures_per_pass"] == 1
+
+
+def test_gpu_constraints():
+    res = _resources(8, 16.0, gpu=_gpu(6.0))
+    p = planner.plan(BOX, res, planner.read_policy(dict(precision="complex128")))
+    assert p["stage2"]["backend"] == "cpu" and "complex64" in p["stage2"]["backend_reason"]
+    p = planner.plan(BOX, res, planner.read_policy(dict(stage2="time")))
+    assert (p["stage2"]["scheme"], p["stage2"]["backend"]) == ("time", "cpu")
+    for bad in (dict(device="gpu", precision="complex128"), dict(device="gpu", stage2="time")):
+        with pytest.raises(ValueError):
+            planner.plan(BOX, res, planner.read_policy(bad))
+
+
+def test_run_inter_arguments_over_env(monkeypatch, tmp_path):
+    monkeypatch.setenv("SM_STAGE2", "time")
+    kw = dict(stage='all', h5_database_name=str(tmp_path / "gf"), showProgress=False, tmin=0.0, tmax=2.0,
+              dry_run=True, **FK)
+    p = _model().run_inter(**kw)
+    assert p["stage2"]["scheme"] == "time" and p["policy"]["sources"]["stage2"] == "SM_STAGE2"
+    p = _model().run_inter(stage2='freq', **kw)
+    assert p["stage2"]["scheme"] == "freq" and p["policy"]["sources"]["stage2"] == "argument"
+    p = _model().run_inter(backend='cpu', precision='complex128', **kw)
+    assert p["policy"]["sources"]["device"] == "argument" and p["stage2"]["precision"] == "complex128"
+    p = _model().run_inter(resume=True, **kw)                 # resume means the frequency Stage 2
+    assert p["stage2"]["scheme"] == "freq"
+    monkeypatch.delenv("SM_STAGE2")
+    assert _model().run_inter(**kw)["stage2"]["scheme"] == "freq"       # nothing set: the spectra fit
+    assert os.listdir(tmp_path) == []
