@@ -40,6 +40,9 @@ sparse stations where reuse is acceptable.
   selection; returns unresolved cells), `decimation` / `upsample` (decimated
   database), `stencil4` (vectorised weights), `_kernel2` (Stage 2 kernel),
   `stage2_tensor` (Stage 2).
+- `shakermaker/stage2_freq.py` — `stage2_freq` (Stage 2 in the frequency
+  domain, `stage2='freq'`), `_kernel` (numba, one source and one receiver
+  level per call), `fft_size`.
 - `shakermaker/station.py` — `lagrange4_taps`, `add_shifted` (placement with a
   fraction of a sample; used by every Stage 2 path, `run_nearest` included).
 - `shakermaker/core/subfk.f`, `subgreen.f`, `core.pyf` — optional `fcutin`
@@ -69,6 +72,9 @@ model.run_inter(
     dt=..., nfft=..., tb=..., dk=..., kc=..., sigma=2, taper=0.9, pmin=0, pmax=1, smth=1,
     tmin=0., tmax=...,
     writer=..., writer_mode='progressive', showProgress=True,
+    stage2='time',               # 'time' (stage2_tensor) | 'freq' (stage2_freq, opt-in)
+    precision='complex64',       # stage2='freq': 'complex64' | 'complex128'
+    node_spectrum='truncated',   # stage2='freq': 'truncated' (exact) | 'direct' (speed tests)
 )
 ```
 
@@ -151,6 +157,13 @@ before Stage 2.
   so one call per level is the fastest; the database does not depend on it.
 - **`depth_tol`**: `CrustModel.depth_tol` stays 0.01 km for `run`/
   `run_nearest`; `run_inter` sets 1e-6 km on the crust only while it runs.
+- **`stage2='freq'` is not bit-identical with `'time'`**: it places every pair
+  with an exact phase shift, the time path with 4 Lagrange taps; they differ by
+  ~3e-4 (the Lagrange error), and `'freq'` agrees with an exact reference to
+  ~4e-7 (velocity) / 1e-6 (acceleration) low-passed at 1.4·`freq_cut`. Compare
+  outputs after that low-pass: above it the frequency path has nothing.
+  Output time grid: `tmin + k*dt` with the nominal `dt`. Needs `order=3`.
+  Memory: `nsta*3*nf*8` bytes per process (complex64).
 
 ## Validation summary
 
@@ -164,6 +177,10 @@ before Stage 2.
   correlation 0.975–0.988, response spectra 0.5–5 s median ratio 0.97–0.99.
 - Cost of that box (dt 0.005 s, 10 Hz, 64 processes): Stage 1 34 min
   (10.7 GB database), Stage 2 38 min (7.7 GB output).
+- `stage2='freq'` (`tests/engine/test_stage2_freq.py`, B21 X5 model): against
+  the exact-placement reference 3.9e-7 (velocity), 1.1e-6 (acceleration); time
+  path against it 3.0e-4; complex64 against complex128 3.9e-7; `'direct'` node
+  spectrum 1.6e-4. 4 ranks against 1 rank: 3e-16 (complex128).
 
 ## Combines with
 

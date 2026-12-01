@@ -516,6 +516,29 @@ A DRM box of 8 179 nodes and 32 768 point sources (1 792 levels, `dt` 0.005 s,
 next cost is reading and rebuilding the decimated traces that are not in the
 per-rank cache.
 
+### Stage 2 in the frequency domain (`stage2='freq'`)
+
+The same sum with every pair added to the receiver spectrum ([guide](run_inter.md#stage-2-in-the-frequency-domain)).
+What disappears: the rebuild of the decimated traces (`upsample`), the
+convolution with the source time function (a product per bin), the Lagrange
+placement and the receiver chunks (one `Reduce` at the end). What it adds: one
+spectrum per node and source depth, one per source time function and one inverse
+FFT per receiver. Measured on this kind of PC (one process, numba, other jobs
+running on the machine):
+
+| Piece | Cost |
+|---|---|
+| kernel per pair, complex64, `nf` 7 168 / 4 480 | 148 / 62 µs (complex128: 183 / 130 µs) |
+| node spectrum, truncated (production size: N 65 536, q 4, float32) | 4.8 ms per node (direct: 0.28 ms) |
+| node spectrum, truncated (X5: N 8 192) | 0.28 ms per node (direct: 0.033 ms) |
+| X5 box (331 receivers, 16 sources), Stage 2 after the first call | time path 0.83 s (1 rank), 0.56 s (4 ranks); frequency path 0.62 s, 0.21 s |
+
+The kernel tabulates phase × STF per pair (complex128 recurrence restarted
+every 256 bins) and then runs a branch-free loop that numba vectorises with
+`fastmath`, 1.6 to 2.3 times faster than with the phase inside the loop.
+The first call also compiles the kernel (~0.8 s). Memory: `nsta × 3 × nf × 8`
+bytes per process for the receiver spectra (complex64).
+
 ## 9. How ShakerMaker chooses its resources
 
 `run_inter` starts with a resource plan (`shakermaker/planner.py`). The user
