@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2211,6 +2230,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2442,13 +2488,13 @@ argument.</p>
 <p>For an FFSP ensemble over a fixed geometry, the <strong>FK Green's functions are
 shared across all realisations</strong> — only the slip distribution and rupture times
 change between realisations, while the source–receiver geometry (and hence the
-nine elementary Green's functions of every slot) stays identical. ShakerMaker
-exploits this by computing the Green's functions <strong>once</strong> (the geometry-mapping
-and kernel stages) and re-running only the cheap per-pair recombination +
+nine elementary Green's functions of every database node) stays identical. ShakerMaker
+exploits this by computing the Green's functions <strong>once</strong> (the <code>run_inter</code>
+database) and re-running only the cheap per-pair recombination +
 convolution per realisation. The amortised cost of an extra realisation is
 therefore dominated by the recombination, not the kernel, which is what makes a
 50–500-member probabilistic study tractable — see the
-<a href="../../guides/running/#the-op-pipeline-run_nearest">OP pipeline</a>.</p>
+<a href="../../guides/running/#many-receivers-run_inter"><code>run_inter</code> section</a>.</p>
 <h2 id="references">References<a class="headerlink" href="#references" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Aki, K. &amp; Richards, P. G. (2002). <em>Quantitative Seismology</em>, §§4.3, 10.</li>

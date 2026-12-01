@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2211,6 +2230,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2373,9 +2419,9 @@ in <a href="../installation/">Installation &amp; compilation</a>.</p>
 <li><strong><code>Station</code> / <code>StationList</code> / <code>DRMBox</code></strong>, where motion is recorded.</li>
 <li><strong><code>ShakerMaker(crust, source, receivers).run(...)</code></strong>, computes the traces.</li>
 </ul>
-<p>Run it sequentially with <code>run()</code>, or scale up with the optimised MPI
-pipeline <code>run_nearest()</code>, which computes each unique pair-geometry once and
-reuses it across thousands of receivers. See
+<p>Run it sequentially with <code>run()</code>, or scale up with <code>run_inter()</code>, which
+computes a Green's function database once and interpolates it in distance
+across thousands of receivers (MPI-parallel). See
 <a href="../running/">Running a simulation</a>.</p>
 <h2 id="your-first-simulation">Your first simulation<a class="headerlink" href="#your-first-simulation" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakermaker.shakermaker</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShakerMaker</span>

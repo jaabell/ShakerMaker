@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -1825,17 +1844,6 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#06-the-nearest-method-fast-pipeline" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        06 · The nearest method (fast pipeline)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
   <a href="#07-writers-io" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -2307,6 +2315,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2382,17 +2417,6 @@
     <span class="md-ellipsis">
       
         05 · The engine (direct)
-      
-    </span>
-  </a>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#06-the-nearest-method-fast-pipeline" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        06 · The nearest method (fast pipeline)
       
     </span>
   </a>
@@ -2643,28 +2667,6 @@ expected output without executing anything.</p>
 </tbody>
 </table>
 <p>Notebook: <code>notebooks/engine_direct.ipynb</code> (crust, source, and the resulting seismogram).</p>
-<h2 id="06-the-nearest-method-fast-pipeline">06 · The nearest method (fast pipeline)<a class="headerlink" href="#06-the-nearest-method-fast-pipeline" title="Permanent link">&para;</a></h2>
-<p>The Green's-function-reuse pipeline that computes one GF per unique
-source–receiver distance and reuses it everywhere.</p>
-<table>
-<thead>
-<tr>
-<th>Script</th>
-<th>What it shows</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>nearest_all.py</code></td>
-<td><code>run_nearest(..., stage='all')</code> on a small surface grid</td>
-</tr>
-<tr>
-<td><code>stage_by_stage.py</code></td>
-<td>the same run split into <code>gen_pairs → compute_gf → run_fast</code></td>
-</tr>
-</tbody>
-</table>
-<p>Notebook: <code>notebooks/nearest_explained.ipynb</code> (calc-vs-reuse comparison).</p>
 <h2 id="07-writers-io">07 · Writers &amp; I/O<a class="headerlink" href="#07-writers-io" title="Permanent link">&para;</a></h2>
 <p>Persisting results.</p>
 <table>
@@ -2704,6 +2706,10 @@ source–receiver distance and reuses it everywhere.</p>
 </tr>
 </thead>
 <tbody>
+<tr>
+<td><code>drm_loh1.py</code></td>
+<td>DRM boxes at LOH.1 stations with <code>run_inter(stage='all', f_err=10.0, freq_cut=25.0, dh_min=0.040)</code>, receiver depths exact (MPI)</td>
+</tr>
 <tr>
 <td><code>drm_vs_direct.py</code></td>
 <td>the same point computed directly and inside a DRM box, overlaid</td>

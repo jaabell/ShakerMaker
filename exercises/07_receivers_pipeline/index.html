@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -1637,10 +1656,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-run_nearest-the-optimised-pipeline" class="md-nav__link">
+  <a href="#5-run_inter-interpolated-greens-functions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5 · run_nearest: the optimised pipeline
+        5 · run_inter: interpolated Green's functions
       
     </span>
   </a>
@@ -2261,6 +2280,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2355,10 +2401,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-run_nearest-the-optimised-pipeline" class="md-nav__link">
+  <a href="#5-run_inter-interpolated-greens-functions" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5 · run_nearest: the optimised pipeline
+        5 · run_inter: interpolated Green's functions
       
     </span>
   </a>
@@ -2414,12 +2460,12 @@
 
 <h1 id="exercise-7-receiver-geometries-the-fast-pipeline">Exercise 7: Receiver geometries &amp; the fast pipeline<a class="headerlink" href="#exercise-7-receiver-geometries-the-fast-pipeline" title="Permanent link">&para;</a></h1>
 <p><strong>Goal.</strong> Build a production-style run: a half-space model, a Gaussian source,
-a <em>grid</em> of receivers (not just one station), and the optimised three-stage
-pipeline <code>run_nearest</code> writing straight to an <code>.h5drm</code> file. This is the
+a <em>grid</em> of receivers (not just one station), and the interpolated
+Green's-function engine <code>run_inter</code> writing straight to an <code>.h5drm</code> file. This is the
 pattern most real ShakerMaker scripts follow.</p>
 <p>By the end you will understand <strong>which receiver geometry to pick</strong>, <strong>what the
-clustering tolerances do</strong>, and <strong>why the OP pipeline is the right tool</strong> the
-moment you have more than a few receivers.</p>
+band parameters of <code>run_inter</code> do</strong>, and <strong>why <code>run_inter</code> is the right tool</strong>
+the moment you have more than a few receivers.</p>
 <h2 id="the-full-script">The full script<a class="headerlink" href="#the-full-script" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakermaker</span><span class="w"> </span><span class="kn">import</span> <span class="n">shakermaker</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakermaker.crustmodel</span><span class="w"> </span><span class="kn">import</span> <span class="n">CrustModel</span>
@@ -2456,22 +2502,24 @@ moment you have more than a few receivers.</p>
 </span><span id="__span-0-33"><a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="c1"># --- 4. The model ---</span>
 </span><span id="__span-0-34"><a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a><span class="n">model</span> <span class="o">=</span> <span class="n">shakermaker</span><span class="o">.</span><span class="n">ShakerMaker</span><span class="p">(</span><span class="n">crust</span><span class="p">,</span> <span class="n">fault</span><span class="p">,</span> <span class="n">stations</span><span class="p">)</span>
 </span><span id="__span-0-35"><a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a>
-</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="c1"># --- 5. The optimised pipeline, straight to H5DRM ---</span>
-</span><span id="__span-0-37"><a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a><span class="n">gf_db</span>  <span class="o">=</span> <span class="sa">f</span><span class="s1">'./</span><span class="si">{</span><span class="n">folder</span><span class="si">}</span><span class="s1">/gf_database_</span><span class="si">{</span><span class="n">dx</span><span class="o">*</span><span class="mi">1000</span><span class="si">:</span><span class="s1">.0f</span><span class="si">}</span><span class="s1">m.h5'</span>
+</span><span id="__span-0-36"><a id="__codelineno-0-36" name="__codelineno-0-36" href="#__codelineno-0-36"></a><span class="c1"># --- 5. Interpolated Green's functions, straight to H5DRM ---</span>
+</span><span id="__span-0-37"><a id="__codelineno-0-37" name="__codelineno-0-37" href="#__codelineno-0-37"></a><span class="n">gf_db</span>  <span class="o">=</span> <span class="sa">f</span><span class="s1">'./</span><span class="si">{</span><span class="n">folder</span><span class="si">}</span><span class="s1">/gf_database_</span><span class="si">{</span><span class="n">dx</span><span class="o">*</span><span class="mi">1000</span><span class="si">:</span><span class="s1">.0f</span><span class="si">}</span><span class="s1">m'</span>
 </span><span id="__span-0-38"><a id="__codelineno-0-38" name="__codelineno-0-38" href="#__codelineno-0-38"></a><span class="n">out</span>    <span class="o">=</span> <span class="sa">f</span><span class="s1">'./</span><span class="si">{</span><span class="n">folder</span><span class="si">}</span><span class="s1">/Surface_</span><span class="si">{</span><span class="n">dx</span><span class="o">*</span><span class="mi">1000</span><span class="si">:</span><span class="s1">.0f</span><span class="si">}</span><span class="s1">m.h5drm'</span>
 </span><span id="__span-0-39"><a id="__codelineno-0-39" name="__codelineno-0-39" href="#__codelineno-0-39"></a><span class="n">writer</span> <span class="o">=</span> <span class="n">DRMHDF5StationListWriter</span><span class="p">(</span><span class="n">out</span><span class="p">)</span>
 </span><span id="__span-0-40"><a id="__codelineno-0-40" name="__codelineno-0-40" href="#__codelineno-0-40"></a>
-</span><span id="__span-0-41"><a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a><span class="n">model</span><span class="o">.</span><span class="n">run_nearest</span><span class="p">(</span>
-</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a>    <span class="n">stage</span><span class="o">=</span><span class="s1">'all'</span><span class="p">,</span>
-</span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">h5_database_name</span><span class="o">=</span><span class="n">gf_db</span><span class="p">,</span>
-</span><span id="__span-0-44"><a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="c1"># Stage 0: geometry clustering</span>
-</span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">delta_h</span><span class="o">=</span><span class="mf">2.5e-3</span><span class="p">,</span> <span class="n">delta_v_rec</span><span class="o">=</span><span class="mf">2.5e-3</span><span class="p">,</span> <span class="n">delta_v_src</span><span class="o">=</span><span class="mf">2.5e-3</span><span class="p">,</span> <span class="n">npairs_max</span><span class="o">=</span><span class="mi">100000</span><span class="p">,</span>
-</span><span id="__span-0-46"><a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="c1"># Core numerical parameters</span>
-</span><span id="__span-0-47"><a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">dt</span><span class="o">=</span><span class="mf">0.005</span><span class="p">,</span> <span class="n">nfft</span><span class="o">=</span><span class="mi">2048</span><span class="o">*</span><span class="mi">2</span><span class="p">,</span> <span class="n">dk</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">tb</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">smth</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-</span><span id="__span-0-48"><a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="c1"># Stage 2: output</span>
-</span><span id="__span-0-49"><a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">writer</span><span class="o">=</span><span class="n">writer</span><span class="p">,</span> <span class="n">writer_mode</span><span class="o">=</span><span class="s1">'progressive'</span><span class="p">,</span>
-</span><span id="__span-0-50"><a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    <span class="n">verbose</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">debugMPI</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">showProgress</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-</span><span id="__span-0-51"><a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a><span class="p">)</span>
+</span><span id="__span-0-41"><a id="__codelineno-0-41" name="__codelineno-0-41" href="#__codelineno-0-41"></a><span class="n">f_err</span> <span class="o">=</span> <span class="mf">10.0</span>                     <span class="c1"># Hz, band where the interpolation error is controlled</span>
+</span><span id="__span-0-42"><a id="__codelineno-0-42" name="__codelineno-0-42" href="#__codelineno-0-42"></a><span class="n">model</span><span class="o">.</span><span class="n">run_inter</span><span class="p">(</span>
+</span><span id="__span-0-43"><a id="__codelineno-0-43" name="__codelineno-0-43" href="#__codelineno-0-43"></a>    <span class="n">stage</span><span class="o">=</span><span class="s1">'all'</span><span class="p">,</span>
+</span><span id="__span-0-44"><a id="__codelineno-0-44" name="__codelineno-0-44" href="#__codelineno-0-44"></a>    <span class="n">h5_database_name</span><span class="o">=</span><span class="n">gf_db</span><span class="p">,</span>
+</span><span id="__span-0-45"><a id="__codelineno-0-45" name="__codelineno-0-45" href="#__codelineno-0-45"></a>    <span class="n">scheme</span><span class="o">=</span><span class="s1">'tensor'</span><span class="p">,</span>
+</span><span id="__span-0-46"><a id="__codelineno-0-46" name="__codelineno-0-46" href="#__codelineno-0-46"></a>    <span class="c1"># Green's function database (receiver depths exact)</span>
+</span><span id="__span-0-47"><a id="__codelineno-0-47" name="__codelineno-0-47" href="#__codelineno-0-47"></a>    <span class="n">f_err</span><span class="o">=</span><span class="n">f_err</span><span class="p">,</span> <span class="n">freq_cut</span><span class="o">=</span><span class="mf">2.5</span> <span class="o">*</span> <span class="n">f_err</span><span class="p">,</span> <span class="n">dh_min</span><span class="o">=</span><span class="mf">0.040</span><span class="p">,</span>
+</span><span id="__span-0-48"><a id="__codelineno-0-48" name="__codelineno-0-48" href="#__codelineno-0-48"></a>    <span class="c1"># Core numerical parameters</span>
+</span><span id="__span-0-49"><a id="__codelineno-0-49" name="__codelineno-0-49" href="#__codelineno-0-49"></a>    <span class="n">dt</span><span class="o">=</span><span class="mf">0.005</span><span class="p">,</span> <span class="n">nfft</span><span class="o">=</span><span class="mi">2048</span><span class="o">*</span><span class="mi">2</span><span class="p">,</span> <span class="n">dk</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">tb</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">smth</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
+</span><span id="__span-0-50"><a id="__codelineno-0-50" name="__codelineno-0-50" href="#__codelineno-0-50"></a>    <span class="c1"># Stage 2: output</span>
+</span><span id="__span-0-51"><a id="__codelineno-0-51" name="__codelineno-0-51" href="#__codelineno-0-51"></a>    <span class="n">writer</span><span class="o">=</span><span class="n">writer</span><span class="p">,</span> <span class="n">writer_mode</span><span class="o">=</span><span class="s1">'progressive'</span><span class="p">,</span>
+</span><span id="__span-0-52"><a id="__codelineno-0-52" name="__codelineno-0-52" href="#__codelineno-0-52"></a>    <span class="n">verbose</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">debugMPI</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">showProgress</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+</span><span id="__span-0-53"><a id="__codelineno-0-53" name="__codelineno-0-53" href="#__codelineno-0-53"></a><span class="p">)</span>
 </span></code></pre></div>
 <p>Run it (one rank per core):</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a>mpirun<span class="w"> </span>-np<span class="w"> </span><span class="m">8</span><span class="w"> </span>python<span class="w"> </span>main_halfspace_surface.py
@@ -2556,34 +2604,32 @@ exactly why the next step matters.</p>
 <h3 id="4-the-model">4 · The model<a class="headerlink" href="#4-the-model" title="Permanent link">&para;</a></h3>
 <p><code>ShakerMaker(crust, fault, stations)</code> binds the three ingredients. Nothing is
 computed yet.</p>
-<h3 id="5-run_nearest-the-optimised-pipeline">5 · <code>run_nearest</code>: the optimised pipeline<a class="headerlink" href="#5-run_nearest-the-optimised-pipeline" title="Permanent link">&para;</a></h3>
+<h3 id="5-run_inter-interpolated-greens-functions">5 · <code>run_inter</code>: interpolated Green's functions<a class="headerlink" href="#5-run_inter-interpolated-greens-functions" title="Permanent link">&para;</a></h3>
 <p>With thousands of receivers, computing every (source, receiver) pair is
-wasteful: most pairs share the same <em>geometry</em> and therefore the same Green's
-functions. <code>run_nearest</code> exploits that in three stages
-(<a href="../../guides/running/#the-op-pipeline-run_nearest">full reference</a>):</p>
+wasteful: in a layered crust the Green's functions depend only on the
+<em>geometry</em> of a pair (horizontal distance, source depth, receiver depth).
+<code>run_inter</code> exploits that in two steps
+(<a href="../../guides/running/#many-receivers-run_inter">full reference</a>):</p>
 <ul>
-<li><strong>Stage 0</strong> clusters all pairs into unique-geometry <strong>slots</strong>. The
-  tolerances decide how close two pairs must be to count as one:
-  <code>delta_h</code> (horizontal distance), <code>delta_v_rec</code> (receiver depth),
-  <code>delta_v_src</code> (source depth). <em>Smaller</em> tolerances → more, stricter slots
-  (more exact, more kernel calls); <em>larger</em> → fewer slots (faster, more
-  reuse). <code>npairs_max</code> caps how many pairs are held in memory per batch.</li>
-<li><strong>Stage 1</strong> runs the FK kernel <strong>once per slot</strong>, saving the Green's
-  functions to <code>&lt;db&gt;_gf.h5</code>.</li>
-<li><strong>Stage 2</strong> assembles each station's seismogram (recombine mechanism +
-  azimuth, convolve the STF) and streams it to the <code>writer</code>.</li>
+<li><strong>Stages 0–1</strong> build the Green's function database: for every receiver
+  depth and source depth (both exact), the FK kernel on a set of distances
+  chosen by bisection, no finer than <code>dh_min</code> (km), until the interpolation
+  error is below tolerance in the band <code>f_err</code> (Hz). <code>freq_cut</code> stops the
+  kernel above 1.4 × <code>freq_cut</code>, so do not use the output above it.</li>
+<li><strong>Stage 2</strong> assembles each station's seismogram (interpolate in distance,
+  recombine mechanism + azimuth, convolve the STF) and streams it to the
+  <code>writer</code>.</li>
 </ul>
-<p><code>h5_database_name</code> is the <strong>root</strong>; the pipeline writes <code>&lt;root&gt;_map.h5</code> and
+<p><code>h5_database_name</code> is the <strong>root</strong>; <code>run_inter</code> writes <code>&lt;root&gt;_map.h5</code> and
 <code>&lt;root&gt;_gf.h5</code>. Because the Green's-function database persists, you can re-run
-<strong>only Stage 2</strong> (<code>stage=2</code>) later, e.g. to add stations or change the output
-window, without recomputing the kernel.</p>
+<strong>only Stage 2</strong> (<code>stage=2</code>) later, e.g. for another rupture with the same
+source positions or another output window, without recomputing the kernel.</p>
 <p><code>writer_mode='progressive'</code> flushes each station to the <code>.h5drm</code> and frees its
 memory immediately, so even a large box runs in O(1) RAM.</p>
-<p>The payoff is visible: for a 6×6 surface array, the pipeline computes the
-kernel fresh only where the geometry is new (orange) and <strong>reuses</strong> it
-everywhere a near-enough slot already exists (blue) — here 13 of 37 receivers
-are served from cache:</p>
-<p><img alt="Nearest method: computed-fresh vs reused Green's functions" src="../../assets/images/nearest_calc_vs_reuse.png" width="520" /></p>
+<p>Interpolation, unlike reusing one Green's function for nearby receivers, keeps
+neighbouring stations coherent, which is what a DRM boundary needs (see the
+<a href="../../guides/run_inter/">run_inter guide</a>). For a handful of stations,
+<code>model.run(...)</code> with the same core parameters computes every pair exactly.</p>
 <h2 id="what-you-get">What you get<a class="headerlink" href="#what-you-get" title="Permanent link">&para;</a></h2>
 <p>A file <code>Surface_10m.h5drm</code> with three-component velocity, displacement and
 acceleration at every station, plus the geometry, exactly the
@@ -2591,8 +2637,8 @@ acceleration at every station, plus the geometry, exactly the
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-7-1"><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a>h5ls<span class="w"> </span>-r<span class="w"> </span>DRM_shell/Surface_10m.h5drm
 </span></code></pre></div>
 <h2 id="checkpoint">Checkpoint<a class="headerlink" href="#checkpoint" title="Permanent link">&para;</a></h2>
-<p>You can choose a receiver geometry for the job, size it, and drive the OP
-pipeline to a ready-to-use <code>.h5drm</code>. This is the template for real DRM
+<p>You can choose a receiver geometry for the job, size it, and drive <code>run_inter</code>
+to a ready-to-use <code>.h5drm</code>. This is the template for real DRM
 production runs. Back to the <a href="../">exercise index</a>.</p>
 
 

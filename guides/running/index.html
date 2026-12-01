@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -1059,44 +1078,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-op-pipeline-run_nearest" class="md-nav__link">
+  <a href="#many-receivers-run_inter" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The OP pipeline (run_nearest)
+        Many receivers (run_inter)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="The OP pipeline (run_nearest)">
+    <nav class="md-nav" aria-label="Many receivers (run_inter)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#the-three-stages" class="md-nav__link">
+  <a href="#the-stages" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The three stages
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#stage-0-clustering-tolerances" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Stage-0 clustering tolerances
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#full-signature" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Full signature
+        The stages
       
     </span>
   </a>
@@ -1116,17 +1113,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#interpolated-greens-functions-run_inter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Interpolated Green's functions (run_inter)
-      
-    </span>
-  </a>
   
 </li>
       
@@ -2289,6 +2275,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2355,44 +2368,22 @@
 </li>
       
         <li class="md-nav__item">
-  <a href="#the-op-pipeline-run_nearest" class="md-nav__link">
+  <a href="#many-receivers-run_inter" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The OP pipeline (run_nearest)
+        Many receivers (run_inter)
       
     </span>
   </a>
   
-    <nav class="md-nav" aria-label="The OP pipeline (run_nearest)">
+    <nav class="md-nav" aria-label="Many receivers (run_inter)">
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
-  <a href="#the-three-stages" class="md-nav__link">
+  <a href="#the-stages" class="md-nav__link">
     <span class="md-ellipsis">
       
-        The three stages
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#stage-0-clustering-tolerances" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Stage-0 clustering tolerances
-      
-    </span>
-  </a>
-  
-</li>
-        
-          <li class="md-nav__item">
-  <a href="#full-signature" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Full signature
+        The stages
       
     </span>
   </a>
@@ -2412,17 +2403,6 @@
         
       </ul>
     </nav>
-  
-</li>
-      
-        <li class="md-nav__item">
-  <a href="#interpolated-greens-functions-run_inter" class="md-nav__link">
-    <span class="md-ellipsis">
-      
-        Interpolated Green's functions (run_inter)
-      
-    </span>
-  </a>
   
 </li>
       
@@ -2474,11 +2454,6 @@ receiver and computes the motion. Two engines remain: a single <code>run()</code
 for a few stations, and <code>run_inter()</code> (Green's functions interpolated in
 distance and source depth, MPI) for DRM boxes and other dense receiver sets
 whose neighbouring receivers must stay coherent.</p>
-<div class="admonition warning">
-<p class="admonition-title">Deprecated</p>
-<p><code>run_nearest()</code>, <code>gen_pairs()</code>, <code>compute_gf()</code> and <code>run_fast()</code> are scheduled for removal; use <code>run_inter(scheme='tensor')</code> for dense receiver sets and DRM boxes, <code>run()</code> for a few stations.
-Slot reuse is unfit for DRM boxes (see the <a href="../drm/">DRM guide</a>).</p>
-</div>
 <h2 id="input-run">Input: <code>run()</code><a class="headerlink" href="#input-run" title="Permanent link">&para;</a></h2>
 <div class="language-python highlight"><pre><span></span><code><span id="__span-0-1"><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="kn">from</span><span class="w"> </span><span class="nn">shakermaker.shakermaker</span><span class="w"> </span><span class="kn">import</span> <span class="n">ShakerMaker</span>
 </span><span id="__span-0-2"><a id="__codelineno-0-2" name="__codelineno-0-2" href="#__codelineno-0-2"></a>
@@ -2585,176 +2560,81 @@ the source-line citations, and the <code>check_parameters</code> pre-flight, see
 <p>After <code>run()</code>, each <code>Station</code> holds three velocity components and a time
 vector, read with <code>s.get_response()</code> (see <a href="../receivers/">Receivers</a>) or pass
 a <code>writer=</code> to stream to disk.</p>
-<h2 id="the-op-pipeline-run_nearest">The OP pipeline (<code>run_nearest</code>)<a class="headerlink" href="#the-op-pipeline-run_nearest" title="Permanent link">&para;</a></h2>
+<h2 id="many-receivers-run_inter">Many receivers (<code>run_inter</code>)<a class="headerlink" href="#many-receivers-run_inter" title="Permanent link">&para;</a></h2>
 <p><code>run()</code> computes every (source, receiver) pair independently, fine for a
 handful of stations, but a DRM box or surface grid has thousands of receivers
 and a finite fault has thousands of subfaults, so the naïve product explodes.</p>
-<p>The key observation: the FK kernel depends only on the <strong>geometry</strong> of a pair
-,  the horizontal distance, the source depth, and the receiver depth. Two pairs
-with (nearly) the same geometry produce the <strong>same</strong> Green's functions; only
-the azimuth and the mechanism differ afterwards. So instead of computing every
-pair, you compute every <em>unique geometry</em> once and reuse it. That is the
-"optimised" (OP) pipeline, exposed as <code>run_nearest</code>.</p>
-<h3 id="the-three-stages">The three stages<a class="headerlink" href="#the-three-stages" title="Permanent link">&para;</a></h3>
-<p><code>run_nearest</code> is the <strong>single canonical entry point</strong> for the optimised
-pipeline. Internally it orchestrates three stages, selected with the <code>stage</code>
-argument:</p>
+<p>The key observation: the FK kernel depends only on the <strong>geometry</strong> of a pair:
+the horizontal distance, the source depth, and the receiver depth. Two pairs
+with the same geometry produce the <strong>same</strong> Green's functions; only the
+azimuth and the mechanism differ afterwards. <code>run_inter(scheme='tensor')</code>
+computes the Green's functions once on a tensor grid (source-depth levels ×
+distances per receiver depth), keeps the receiver and source depths exact and
+interpolates the horizontal distance with 4-point Lagrange weights in reduced
+time, from nodes chosen by bisection; Stage 1 is streamed (constant memory)
+and the database is compressed and decimated. Interpolation keeps neighbouring
+receivers coherent, which a DRM box needs (see the <a href="../drm/">DRM guide</a>).</p>
+<h3 id="the-stages">The stages<a class="headerlink" href="#the-stages" title="Permanent link">&para;</a></h3>
 <table>
 <thead>
 <tr>
 <th><code>stage</code></th>
-<th>Stage(s) run</th>
 <th>What it does</th>
 <th>Writes</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td><code>0</code></td>
-<td>pair clustering</td>
-<td>groups all pairs into <em>unique-geometry slots</em></td>
-<td><code>&lt;db&gt;_map.h5</code></td>
-</tr>
-<tr>
-<td><code>1</code></td>
-<td>Green's functions</td>
-<td>runs the FK kernel <strong>once per slot</strong></td>
-<td><code>&lt;db&gt;_gf.h5</code></td>
-</tr>
-<tr>
-<td><code>2</code></td>
-<td>assembly</td>
-<td>per pair: recombine mechanism + azimuth, convolve the STF, accumulate</td>
-<td>the <code>writer</code> output</td>
-</tr>
-<tr>
-<td><code>'0_1'</code></td>
-<td>clustering + GFs</td>
-<td>stage 0 then 1 (build the GF database)</td>
+<td><code>0</code> or <code>1</code></td>
+<td>builds the Green's function database (Stages 0 and 1 run together)</td>
 <td><code>&lt;db&gt;_map.h5</code>, <code>&lt;db&gt;_gf.h5</code></td>
 </tr>
 <tr>
+<td><code>2</code></td>
+<td>per pair: interpolate in distance, recombine mechanism + azimuth, convolve the STF, accumulate</td>
+<td>the <code>writer</code> output</td>
+</tr>
+<tr>
 <td><code>'all'</code></td>
-<td>everything</td>
-<td>the whole pipeline end-to-end (default)</td>
+<td>everything end-to-end (default)</td>
 <td>all of the above</td>
 </tr>
 </tbody>
 </table>
-<p>You pass a single database root via <code>h5_database_name</code>; the pipeline appends
-<code>_map.h5</code> and <code>_gf.h5</code> itself.</p>
-<p><code>stage='all'</code> runs the three in sequence and is what you want most of the
-time. Running stages individually (<code>stage=0</code>, then <code>stage=1</code>, then <code>stage=2</code>,
-or <code>stage='0_1'</code> followed by <code>stage=2</code>) is for <strong>staged HPC workflows</strong>: build
-the GF database once on one job, then reuse it across many stage-2 assembly
-runs with different writers or time windows.</p>
-<div class="admonition note">
-<p class="admonition-title">Lower-level stage methods</p>
-<p>The three stages are also exposed as standalone methods —
-<code>gen_pairs(...)</code> (stage 0), <code>compute_gf(...)</code> (stage 1), and
-<code>run_fast(...)</code> (stage 2). These are the building blocks that
-<code>run_nearest</code> orchestrates for you; call them directly only if you need
-fine-grained control over an individual stage. For everything else,
-prefer <code>run_nearest</code>.</p>
-</div>
-<h3 id="stage-0-clustering-tolerances">Stage-0 clustering tolerances<a class="headerlink" href="#stage-0-clustering-tolerances" title="Permanent link">&para;</a></h3>
-<p>These control <em>how close</em> two pairs must be to share a slot, the central
-trade-off of the whole method:</p>
-<table>
-<thead>
-<tr>
-<th>Argument</th>
-<th>Groups by</th>
-<th>Effect</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td><code>delta_h</code></td>
-<td>horizontal distance</td>
-<td>larger → fewer slots, more reuse, faster</td>
-</tr>
-<tr>
-<td><code>delta_v_rec</code></td>
-<td>receiver depth</td>
-<td>how finely receiver depths are distinguished</td>
-</tr>
-<tr>
-<td><code>delta_v_src</code></td>
-<td>source depth</td>
-<td>how finely source depths are distinguished</td>
-</tr>
-<tr>
-<td><code>npairs_max</code></td>
-<td></td>
-<td>max pairs processed per batch (memory cap)</td>
-</tr>
-</tbody>
-</table>
-<p>Smaller tolerances mean more, more-exact slots (higher fidelity, more kernel
-calls); larger tolerances collapse near-identical geometries together (fewer
-kernel calls, faster). For a flat surface grid at a single depth, even a small
-<code>delta_h</code> already collapses thousands of receivers into a handful of distance
-rings.</p>
-<h3 id="full-signature">Full signature<a class="headerlink" href="#full-signature" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">ShakerMaker</span><span class="o">.</span><span class="n">run_nearest</span><span class="p">(</span>
-</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>    <span class="n">stage</span><span class="o">=</span><span class="s1">'all'</span><span class="p">,</span>                <span class="c1"># 0 | 1 | 2 | '0_1' | 'all'</span>
-</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a>    <span class="n">h5_database_name</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>      <span class="c1"># required: full path incl. .h5</span>
-</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>    <span class="c1"># Stage 0 — clustering tolerances</span>
-</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>    <span class="n">delta_h</span><span class="o">=</span><span class="mf">0.04</span><span class="p">,</span> <span class="n">delta_v_rec</span><span class="o">=</span><span class="mf">0.002</span><span class="p">,</span> <span class="n">delta_v_src</span><span class="o">=</span><span class="mf">0.2</span><span class="p">,</span> <span class="n">npairs_max</span><span class="o">=</span><span class="mi">200000</span><span class="p">,</span>
-</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>    <span class="c1"># Stages 1–2 — FK numerical parameters (same meaning as run())</span>
-</span><span id="__span-1-7"><a id="__codelineno-1-7" name="__codelineno-1-7" href="#__codelineno-1-7"></a>    <span class="n">dt</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">nfft</span><span class="o">=</span><span class="mi">4096</span><span class="p">,</span> <span class="n">tb</span><span class="o">=</span><span class="mi">1000</span><span class="p">,</span> <span class="n">smth</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">sigma</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">taper</span><span class="o">=</span><span class="mf">0.9</span><span class="p">,</span>
-</span><span id="__span-1-8"><a id="__codelineno-1-8" name="__codelineno-1-8" href="#__codelineno-1-8"></a>    <span class="n">wc1</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">wc2</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">pmin</span><span class="o">=</span><span class="mi">0</span><span class="p">,</span> <span class="n">pmax</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">dk</span><span class="o">=</span><span class="mf">0.3</span><span class="p">,</span> <span class="n">nx</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span> <span class="n">kc</span><span class="o">=</span><span class="mf">15.0</span><span class="p">,</span>
-</span><span id="__span-1-9"><a id="__codelineno-1-9" name="__codelineno-1-9" href="#__codelineno-1-9"></a>    <span class="c1"># Stage 2 — output</span>
-</span><span id="__span-1-10"><a id="__codelineno-1-10" name="__codelineno-1-10" href="#__codelineno-1-10"></a>    <span class="n">writer</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">writer_mode</span><span class="o">=</span><span class="s1">'progressive'</span><span class="p">,</span> <span class="n">tmin</span><span class="o">=</span><span class="mf">0.</span><span class="p">,</span> <span class="n">tmax</span><span class="o">=</span><span class="mi">100</span><span class="p">,</span>
-</span><span id="__span-1-11"><a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a>    <span class="c1"># General</span>
-</span><span id="__span-1-12"><a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a>    <span class="n">verbose</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">debugMPI</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span> <span class="n">showProgress</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-</span><span id="__span-1-13"><a id="__codelineno-1-13" name="__codelineno-1-13" href="#__codelineno-1-13"></a><span class="p">)</span>
-</span></code></pre></div>
+<p>You pass a single database root via <code>h5_database_name</code>; <code>run_inter</code> appends
+<code>_map.h5</code> and <code>_gf.h5</code> itself. Running <code>stage=1</code> then <code>stage=2</code> is for
+<strong>staged HPC workflows</strong>: build the database once, then reuse it for many
+ruptures with the same subfault positions, writers or time windows.</p>
 <h3 id="calling-it">Calling it<a class="headerlink" href="#calling-it" title="Permanent link">&para;</a></h3>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">model</span> <span class="o">=</span> <span class="n">ShakerMaker</span><span class="p">(</span><span class="n">crust</span><span class="p">,</span> <span class="n">fault</span><span class="p">,</span> <span class="n">stations</span><span class="p">)</span>
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a><span class="n">model</span><span class="o">.</span><span class="n">run_nearest</span><span class="p">(</span>
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    <span class="n">stage</span><span class="o">=</span><span class="s1">'all'</span><span class="p">,</span>
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    <span class="n">h5_database_name</span><span class="o">=</span><span class="s1">'./run/gf_database.h5'</span><span class="p">,</span>   <span class="c1"># writes _map.h5 and _gf.h5</span>
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    <span class="c1"># Stage 0: clustering</span>
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    <span class="n">delta_h</span><span class="o">=</span><span class="mf">2.5e-3</span><span class="p">,</span> <span class="n">delta_v_rec</span><span class="o">=</span><span class="mf">2.5e-3</span><span class="p">,</span> <span class="n">delta_v_src</span><span class="o">=</span><span class="mf">2.5e-3</span><span class="p">,</span> <span class="n">npairs_max</span><span class="o">=</span><span class="mi">100000</span><span class="p">,</span>
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>    <span class="c1"># Core numerical parameters (as in run())</span>
-</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>    <span class="n">dt</span><span class="o">=</span><span class="mf">0.005</span><span class="p">,</span> <span class="n">nfft</span><span class="o">=</span><span class="mi">4096</span><span class="p">,</span> <span class="n">dk</span><span class="o">=</span><span class="mf">0.05</span><span class="p">,</span> <span class="n">tb</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">smth</span><span class="o">=</span><span class="mi">1</span><span class="p">,</span>
-</span><span id="__span-2-10"><a id="__codelineno-2-10" name="__codelineno-2-10" href="#__codelineno-2-10"></a>    <span class="c1"># Stage 2: output</span>
-</span><span id="__span-2-11"><a id="__codelineno-2-11" name="__codelineno-2-11" href="#__codelineno-2-11"></a>    <span class="n">writer</span><span class="o">=</span><span class="n">writer</span><span class="p">,</span> <span class="n">writer_mode</span><span class="o">=</span><span class="s1">'progressive'</span><span class="p">,</span>
-</span><span id="__span-2-12"><a id="__codelineno-2-12" name="__codelineno-2-12" href="#__codelineno-2-12"></a>    <span class="n">showProgress</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-</span><span id="__span-2-13"><a id="__codelineno-2-13" name="__codelineno-2-13" href="#__codelineno-2-13"></a><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-1-1"><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="n">model</span> <span class="o">=</span> <span class="n">ShakerMaker</span><span class="p">(</span><span class="n">crust</span><span class="p">,</span> <span class="n">fault</span><span class="p">,</span> <span class="n">stations</span><span class="p">)</span>
+</span><span id="__span-1-2"><a id="__codelineno-1-2" name="__codelineno-1-2" href="#__codelineno-1-2"></a>
+</span><span id="__span-1-3"><a id="__codelineno-1-3" name="__codelineno-1-3" href="#__codelineno-1-3"></a><span class="n">model</span><span class="o">.</span><span class="n">run_inter</span><span class="p">(</span><span class="n">stage</span><span class="o">=</span><span class="s2">"all"</span><span class="p">,</span> <span class="n">h5_database_name</span><span class="o">=</span><span class="s2">"./gf/gf"</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"tensor"</span><span class="p">,</span>
+</span><span id="__span-1-4"><a id="__codelineno-1-4" name="__codelineno-1-4" href="#__codelineno-1-4"></a>                <span class="n">f_err</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">freq_cut</span><span class="o">=</span><span class="mf">12.5</span><span class="p">,</span> <span class="n">dh_min</span><span class="o">=</span><span class="mf">0.040</span><span class="p">,</span>
+</span><span id="__span-1-5"><a id="__codelineno-1-5" name="__codelineno-1-5" href="#__codelineno-1-5"></a>                <span class="n">dt</span><span class="o">=</span><span class="mf">0.005</span><span class="p">,</span> <span class="n">nfft</span><span class="o">=</span><span class="mi">4096</span><span class="p">,</span> <span class="n">dk</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">tb</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">tmin</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">tmax</span><span class="o">=</span><span class="mf">20.0</span><span class="p">,</span>
+</span><span id="__span-1-6"><a id="__codelineno-1-6" name="__codelineno-1-6" href="#__codelineno-1-6"></a>                <span class="n">writer</span><span class="o">=</span><span class="n">writer</span><span class="p">,</span> <span class="n">writer_mode</span><span class="o">=</span><span class="s2">"progressive"</span><span class="p">)</span>
 </span></code></pre></div>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">64</span><span class="w"> </span>python<span class="w"> </span>my_simulation.py<span class="w">    </span><span class="c1"># one rank per CPU core</span>
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>mpirun<span class="w"> </span>-n<span class="w"> </span><span class="m">64</span><span class="w"> </span>python<span class="w"> </span>my_simulation.py<span class="w">    </span><span class="c1"># one rank per CPU core</span>
 </span></code></pre></div>
+<p><code>f_err</code> is the band (Hz) where the interpolation error is controlled,
+<code>freq_cut</code> stops the FK core above 1.4 × <code>freq_cut</code>, and <code>dh_min</code> (km) is the
+finest distance spacing; values by band are in the
+<a href="../run_inter/">run_inter guide</a>. Receiver depths stay exact by default
+(<code>delta_v_rec</code> 1e-5 km). Stage 2 runs in time (<code>stage2='time'</code>) or in
+frequency (<code>stage2='freq'</code>, CPU or GPU); the resource plan picks one unless
+you set it.</p>
 <p><code>writer_mode='progressive'</code> flushes each station to disk and frees its memory
 immediately, so even a huge DRM box runs in O(1) RAM. The full workflow is
 walked through in
 <a href="../../exercises/07_receivers_pipeline/">Exercise 7</a>.</p>
 <p>MPI helpers: <code>enable_mpi(rank, nprocs)</code>, <code>mpi_is_master_process()</code>,
 <code>mpi_rank()</code>, <code>mpi_nprocs()</code>.</p>
-<h2 id="interpolated-greens-functions-run_inter">Interpolated Green's functions (<code>run_inter</code>)<a class="headerlink" href="#interpolated-greens-functions-run_inter" title="Permanent link">&para;</a></h2>
-<p>Reuse is exact only for pairs that fall on the same slot. Inside a DRM box two
-nodes one element apart often fall in different slots, or in the same slot
-while their true waveforms differ, and the DRM turns that difference into
-spurious forces. <code>run_inter(scheme='tensor')</code> computes the receiver and source
-depths exactly and interpolates the horizontal distance with 4-point Lagrange
-weights in reduced time, from nodes chosen by bisection; Stage 1 is streamed
-(constant memory) and the database is compressed and decimated.</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="n">model</span><span class="o">.</span><span class="n">run_inter</span><span class="p">(</span><span class="n">stage</span><span class="o">=</span><span class="s2">"all"</span><span class="p">,</span> <span class="n">h5_database_name</span><span class="o">=</span><span class="s2">"./gf/gf"</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s2">"tensor"</span><span class="p">,</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>                <span class="n">f_err</span><span class="o">=</span><span class="mf">20.0</span><span class="p">,</span> <span class="n">freq_cut</span><span class="o">=</span><span class="mf">25.0</span><span class="p">,</span> <span class="n">dh_min</span><span class="o">=</span><span class="mf">0.020</span><span class="p">,</span>
-</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>                <span class="n">dt</span><span class="o">=</span><span class="mf">0.0025</span><span class="p">,</span> <span class="n">nfft</span><span class="o">=</span><span class="mi">65536</span><span class="p">,</span> <span class="n">tb</span><span class="o">=</span><span class="mi">800</span><span class="p">,</span> <span class="n">dk</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">kc</span><span class="o">=</span><span class="mi">30</span><span class="p">,</span> <span class="n">tmin</span><span class="o">=</span><span class="mf">0.0</span><span class="p">,</span> <span class="n">tmax</span><span class="o">=</span><span class="mf">65.5</span><span class="p">,</span>
-</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>                <span class="n">writer</span><span class="o">=</span><span class="n">writer</span><span class="p">,</span> <span class="n">writer_mode</span><span class="o">=</span><span class="s2">"progressive"</span><span class="p">)</span>
-</span></code></pre></div>
 <p>How to use it and how not to: <a href="../run_inter/">run_inter guide</a>. The method and
 its validation: <a href="../../background/gf_interpolation/">Interpolated Green's functions</a>.</p>
 <div class="admonition note">
 <p class="admonition-title">Placement with a fraction of a sample</p>
-<p>Every Stage 2 path (<code>run_nearest</code> included) now adds each contribution at
-its real time, fraction of a sample included (4-point Lagrange taps); a
-contribution on the output grid is added exactly as before. Results are
-not bit-identical with runs made before this change.</p>
+<p>Stage 2 adds each contribution at its real time, fraction of a sample
+included (4-point Lagrange taps in time, an exact phase shift in
+frequency).</p>
 </div>
 <h2 id="diagnostic-checklist">Diagnostic checklist<a class="headerlink" href="#diagnostic-checklist" title="Permanent link">&para;</a></h2>
 <p>When the seismogram disagrees with expectation, the symptom points to the

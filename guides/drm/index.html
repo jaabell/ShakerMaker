@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2305,6 +2324,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2602,28 +2648,29 @@ large boxes are feasible.</p>
 <div class="admonition warning">
 <p class="admonition-title">Use <code>run_inter</code> for DRM boxes driven by many sources</p>
 <p>The DRM turns the difference between the two layers of nodes into
-effective forces, so the two layers must be coherent. Reusing Green's
-functions by slot (<code>run_nearest</code> with tolerances of tens of metres) leaves a
+effective forces, so the two layers must be coherent. Reusing one Green's
+function for nearby nodes (tolerances of tens of metres) leaves a
 staircase across the box that becomes spurious high-frequency input (a
-free-field model amplified 4.5–7 Hz by 7–12 times in one test). Build DRM
-boxes with <code>run_inter(scheme='tensor')</code>: see the
-<a href="../run_inter/">run_inter guide</a> and
+free-field model amplified 4.5–7 Hz by 7–12 times in one test). <code>run()</code>
+above is exact but costs one FK evaluation per pair; build production DRM
+boxes with <code>run_inter(scheme='tensor')</code>:</p>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a><span class="n">model</span><span class="o">.</span><span class="n">run_inter</span><span class="p">(</span><span class="n">stage</span><span class="o">=</span><span class="s1">'all'</span><span class="p">,</span> <span class="n">h5_database_name</span><span class="o">=</span><span class="s1">'./gf/drm'</span><span class="p">,</span> <span class="n">scheme</span><span class="o">=</span><span class="s1">'tensor'</span><span class="p">,</span>
+</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>                <span class="n">f_err</span><span class="o">=</span><span class="mf">10.0</span><span class="p">,</span> <span class="n">freq_cut</span><span class="o">=</span><span class="mf">25.0</span><span class="p">,</span> <span class="n">dh_min</span><span class="o">=</span><span class="mf">0.040</span><span class="p">,</span>
+</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>                <span class="n">dt</span><span class="o">=</span><span class="mf">0.005</span><span class="p">,</span> <span class="n">nfft</span><span class="o">=</span><span class="mi">4096</span><span class="p">,</span> <span class="n">tb</span><span class="o">=</span><span class="mi">500</span><span class="p">,</span> <span class="n">dk</span><span class="o">=</span><span class="mf">0.1</span><span class="p">,</span> <span class="n">writer</span><span class="o">=</span><span class="n">writer</span><span class="p">)</span>
+</span></code></pre></div>
+<p>See the <a href="../run_inter/">run_inter guide</a> and
 <a href="../../background/gf_interpolation/">Interpolated Green's functions</a>.</p>
 </div>
-<div class="admonition warning">
-<p class="admonition-title">Deprecated</p>
-<p><code>run_nearest()</code> and its stages are scheduled for removal; use <code>run_inter(scheme='tensor')</code> for dense receiver sets and DRM boxes, <code>run()</code> for a few stations.</p>
-</div>
 <h2 id="the-h5drm-file">The H5DRM file<a class="headerlink" href="#the-h5drm-file" title="Permanent link">&para;</a></h2>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-2-1"><a id="__codelineno-2-1" name="__codelineno-2-1" href="#__codelineno-2-1"></a>/DRM_Data
-</span><span id="__span-2-2"><a id="__codelineno-2-2" name="__codelineno-2-2" href="#__codelineno-2-2"></a>    xyz            (n_nodes, 3)        node positions (North, East, depth), km
-</span><span id="__span-2-3"><a id="__codelineno-2-3" name="__codelineno-2-3" href="#__codelineno-2-3"></a>    internal       (n_nodes,)  bool    interior vs boundary node
-</span><span id="__span-2-4"><a id="__codelineno-2-4" name="__codelineno-2-4" href="#__codelineno-2-4"></a>    data_location  (n_nodes,)  int32   first row of each node = 3·index
-</span><span id="__span-2-5"><a id="__codelineno-2-5" name="__codelineno-2-5" href="#__codelineno-2-5"></a>    velocity       (3·n_nodes, nt)     rows (East, North, down) per node
-</span><span id="__span-2-6"><a id="__codelineno-2-6" name="__codelineno-2-6" href="#__codelineno-2-6"></a>    displacement   (3·n_nodes, nt)     same rows
-</span><span id="__span-2-7"><a id="__codelineno-2-7" name="__codelineno-2-7" href="#__codelineno-2-7"></a>    acceleration   (3·n_nodes, nt)     same rows
-</span><span id="__span-2-8"><a id="__codelineno-2-8" name="__codelineno-2-8" href="#__codelineno-2-8"></a>/DRM_QA_Data       xyz (1, 3) and the same three datasets for the QA station
-</span><span id="__span-2-9"><a id="__codelineno-2-9" name="__codelineno-2-9" href="#__codelineno-2-9"></a>/DRM_Metadata      dt, tstart, tend, drmbox_x0 (box top centre), box bounds, h, ...
+<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>/DRM_Data
+</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>    xyz            (n_nodes, 3)        node positions (North, East, depth), km
+</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>    internal       (n_nodes,)  bool    interior vs boundary node
+</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>    data_location  (n_nodes,)  int32   first row of each node = 3·index
+</span><span id="__span-3-5"><a id="__codelineno-3-5" name="__codelineno-3-5" href="#__codelineno-3-5"></a>    velocity       (3·n_nodes, nt)     rows (East, North, down) per node
+</span><span id="__span-3-6"><a id="__codelineno-3-6" name="__codelineno-3-6" href="#__codelineno-3-6"></a>    displacement   (3·n_nodes, nt)     same rows
+</span><span id="__span-3-7"><a id="__codelineno-3-7" name="__codelineno-3-7" href="#__codelineno-3-7"></a>    acceleration   (3·n_nodes, nt)     same rows
+</span><span id="__span-3-8"><a id="__codelineno-3-8" name="__codelineno-3-8" href="#__codelineno-3-8"></a>/DRM_QA_Data       xyz (1, 3) and the same three datasets for the QA station
+</span><span id="__span-3-9"><a id="__codelineno-3-9" name="__codelineno-3-9" href="#__codelineno-3-9"></a>/DRM_Metadata      dt, tstart, tend, drmbox_x0 (box top centre), box bounds, h, ...
 </span></code></pre></div>
 <p>Positions and motion follow different orders on purpose; see
 <a href="../../background/conventions/#positions-and-motion-are-different-things">Coordinates &amp; conventions</a>.
@@ -2647,10 +2694,10 @@ already reordered: <code>T</code> turns the positions into the model frame, and 
 arrives in that frame by construction.</p>
 <h3 id="the-matrix-t-for-a-z-up-model">The matrix T for a Z-up model<a class="headerlink" href="#the-matrix-t-for-a-z-up-model" title="Permanent link">&para;</a></h3>
 <p>For a model built with X = East, Y = North, Z = up, the matrix is</p>
-<div class="language-text highlight"><pre><span></span><code><span id="__span-3-1"><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a>               North  East  depth     &lt;- file axes (columns)
-</span><span id="__span-3-2"><a id="__codelineno-3-2" name="__codelineno-3-2" href="#__codelineno-3-2"></a>model X     [    0     1     0  ]     X = East
-</span><span id="__span-3-3"><a id="__codelineno-3-3" name="__codelineno-3-3" href="#__codelineno-3-3"></a>model Y     [    1     0     0  ]     Y = North
-</span><span id="__span-3-4"><a id="__codelineno-3-4" name="__codelineno-3-4" href="#__codelineno-3-4"></a>model Z     [    0     0    -1  ]     Z = -depth = up
+<div class="language-text highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>               North  East  depth     &lt;- file axes (columns)
+</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a>model X     [    0     1     0  ]     X = East
+</span><span id="__span-4-3"><a id="__codelineno-4-3" name="__codelineno-4-3" href="#__codelineno-4-3"></a>model Y     [    1     0     0  ]     Y = North
+</span><span id="__span-4-4"><a id="__codelineno-4-4" name="__codelineno-4-4" href="#__codelineno-4-4"></a>model Z     [    0     0    -1  ]     Z = -depth = up
 </span></code></pre></div>
 <p>Each row says which file axis feeds each model axis: it swaps North and East
 and flips the depth. Its determinant is +1, a proper rotation. In STKO this is
@@ -2693,15 +2740,15 @@ model at X = 50 m, Y = 50 m, Z = −50 m.</em></p>
 <p><img alt="How each motion row reaches a Z-up model" src="../../assets/images/conventions/motion_in_opensees.png" /></p>
 <h3 id="command-syntax">Command syntax<a class="headerlink" href="#command-syntax" title="Permanent link">&para;</a></h3>
 <p>Tcl (all 18 values; <code>T</code> is read only when the 12 trailing values are present):</p>
-<div class="language-tcl highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="c"># pattern H5DRM tag file factor crd_scale distance_tolerance do_transform T00 T01 T02 T10 T11 T12 T20 T21 T22 x00 x01 x02</span>
-</span><span id="__span-4-2"><a id="__codelineno-4-2" name="__codelineno-4-2" href="#__codelineno-4-2"></a><span class="nv">pattern</span><span class="w"> </span>H5DRM<span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="s2">"motions.h5drm"</span><span class="w"> </span><span class="mf">1.0</span><span class="w"> </span><span class="mf">1000.0</span><span class="w"> </span><span class="mf">1.0</span>e-3<span class="w"> </span><span class="mi">1</span><span class="w">   </span><span class="mi">0</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="mi">0</span><span class="w">   </span><span class="mi">1</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="mi">0</span><span class="w">   </span><span class="mi">0</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="w">   </span><span class="mf">0.0</span><span class="w"> </span><span class="mf">0.0</span><span class="w"> </span><span class="mf">0.0</span>
+<div class="language-tcl highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="c"># pattern H5DRM tag file factor crd_scale distance_tolerance do_transform T00 T01 T02 T10 T11 T12 T20 T21 T22 x00 x01 x02</span>
+</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a><span class="nv">pattern</span><span class="w"> </span>H5DRM<span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="s2">"motions.h5drm"</span><span class="w"> </span><span class="mf">1.0</span><span class="w"> </span><span class="mf">1000.0</span><span class="w"> </span><span class="mf">1.0</span>e-3<span class="w"> </span><span class="mi">1</span><span class="w">   </span><span class="mi">0</span><span class="w"> </span><span class="mi">1</span><span class="w"> </span><span class="mi">0</span><span class="w">   </span><span class="mi">1</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="mi">0</span><span class="w">   </span><span class="mi">0</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">-</span><span class="mi">1</span><span class="w">   </span><span class="mf">0.0</span><span class="w"> </span><span class="mf">0.0</span><span class="w"> </span><span class="mf">0.0</span>
 </span></code></pre></div>
 <p>openseespy:</p>
-<div class="language-python highlight"><pre><span></span><code><span id="__span-5-1"><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="n">T</span>  <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-5-2"><a id="__codelineno-5-2" name="__codelineno-5-2" href="#__codelineno-5-2"></a>      <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
-</span><span id="__span-5-3"><a id="__codelineno-5-3" name="__codelineno-5-3" href="#__codelineno-5-3"></a>      <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]</span>          <span class="c1"># rows of T: X = East, Y = North, Z = up</span>
-</span><span id="__span-5-4"><a id="__codelineno-5-4" name="__codelineno-5-4" href="#__codelineno-5-4"></a><span class="n">x0</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]</span>     <span class="c1"># model position of the box top centre</span>
-</span><span id="__span-5-5"><a id="__codelineno-5-5" name="__codelineno-5-5" href="#__codelineno-5-5"></a><span class="n">ops</span><span class="o">.</span><span class="n">pattern</span><span class="p">(</span><span class="s1">'H5DRM'</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="s1">'motions.h5drm'</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1000.0</span><span class="p">,</span> <span class="mf">1.0e-3</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="o">*</span><span class="n">T</span><span class="p">,</span> <span class="o">*</span><span class="n">x0</span><span class="p">)</span>
+<div class="language-python highlight"><pre><span></span><code><span id="__span-6-1"><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="n">T</span>  <span class="o">=</span> <span class="p">[</span><span class="mi">0</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
+</span><span id="__span-6-2"><a id="__codelineno-6-2" name="__codelineno-6-2" href="#__codelineno-6-2"></a>      <span class="mi">1</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span>
+</span><span id="__span-6-3"><a id="__codelineno-6-3" name="__codelineno-6-3" href="#__codelineno-6-3"></a>      <span class="mi">0</span><span class="p">,</span> <span class="mi">0</span><span class="p">,</span> <span class="o">-</span><span class="mi">1</span><span class="p">]</span>          <span class="c1"># rows of T: X = East, Y = North, Z = up</span>
+</span><span id="__span-6-4"><a id="__codelineno-6-4" name="__codelineno-6-4" href="#__codelineno-6-4"></a><span class="n">x0</span> <span class="o">=</span> <span class="p">[</span><span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">,</span> <span class="mf">0.0</span><span class="p">]</span>     <span class="c1"># model position of the box top centre</span>
+</span><span id="__span-6-5"><a id="__codelineno-6-5" name="__codelineno-6-5" href="#__codelineno-6-5"></a><span class="n">ops</span><span class="o">.</span><span class="n">pattern</span><span class="p">(</span><span class="s1">'H5DRM'</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="s1">'motions.h5drm'</span><span class="p">,</span> <span class="mf">1.0</span><span class="p">,</span> <span class="mf">1000.0</span><span class="p">,</span> <span class="mf">1.0e-3</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="o">*</span><span class="n">T</span><span class="p">,</span> <span class="o">*</span><span class="n">x0</span><span class="p">)</span>
 </span></code></pre></div>
 <p>Pass the full argument list: the optional arguments are read only when more
 arguments follow them, so a call that stops at <code>do_transform</code> leaves the

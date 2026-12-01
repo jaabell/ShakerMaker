@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2266,6 +2285,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2562,8 +2608,9 @@ output of the Fortran <code>subgreen</code>:</p>
 <a href="../../examples/#12-validation"><code>examples/12_validation</code></a>.</em></p>
 <p>Crucially, these nine depend <strong>only on the geometry</strong> <span class="arithmatex">\((\Delta h, z_{\text{src}},
 z_{\text{rec}})\)</span>, not on the source mechanism or azimuth. That is why
-ShakerMaker stores them in geometry "slots" and reuses them, the foundation of
-the <a href="../../guides/running/#the-op-pipeline-run_nearest">OP pipeline</a>.</p>
+ShakerMaker computes them once on a grid of distances and depths and
+interpolates them for every pair, the foundation of
+<a href="../../guides/running/#many-receivers-run_inter"><code>run_inter</code></a>.</p>
 <p>Each of the three azimuthal modes is excited by one <strong>canonical faulting
 mechanism</strong>, and the corresponding source enters the depth ODE as a <em>jump</em> of
 the displacement–stress vector across the source horizon <span class="arithmatex">\(z_s\)</span>,</p>

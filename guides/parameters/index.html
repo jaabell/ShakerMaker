@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2367,6 +2386,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2626,7 +2672,7 @@
 
 <h1 id="fk-parameters">FK parameters<a class="headerlink" href="#fk-parameters" title="Permanent link">&para;</a></h1>
 <p>This page documents <strong>every numerical input</strong> of <code>ShakerMaker.run</code> (and of the
-identical core arguments in <code>compute_gf</code> / <code>run_fast</code> / <code>run_nearest</code>), what
+identical core arguments of <code>run_inter</code>), what
 each one controls in the Fortran FK kernel, the exact formula behind it, and
 the <strong>source line</strong> that implements it. It is the verbose companion to the
 shorter <a href="../running/">Running a simulation</a> page and to the theory in
@@ -3000,11 +3046,13 @@ and <code>coda</code> (fixed coda margin in seconds, internal — not an FK para
 band of use is usually much lower. With <code>freq_cut</code> (Hz) the FK core stops its
 frequency loop at 1.4 × <code>freq_cut</code>, with a cosine taper from <code>freq_cut</code>; every
 frequency is integrated on its own, so nothing changes below <code>freq_cut</code>.
-Recommended: 1.25 × the band of use. Measured with <code>nfft</code> 65 536 and <code>dt</code>
-0.0025 s: the core is 33, 57, 122 and 292 times faster for bands of 20, 15, 10
-and 5 Hz, with the band-limited traces equal to ~1e-5. Content above
+Default: 2.5 × <code>f_err</code> (<code>freq_cut=None</code>); <code>0</code> computes up to Nyquist, and a
+value below 2 × <code>f_err</code> prints a warning because the cut leaks into the band
+(see the <code>run_inter</code> guide, "The frequency cut in the band"). Measured with
+<code>nfft</code> 65 536 and <code>dt</code> 0.0025 s at the old recommendation, 1.25 × the band: the
+core is 33, 57, 122 and 292 times faster for bands of 20, 15, 10 and 5 Hz. Content above
 <code>freq_cut</code> is tapered and above 1.4 × <code>freq_cut</code> it is zero: do not use the
-output there. <code>freq_cut</code> is an argument of <code>run_inter</code>, <code>run_nearest</code> and <code>compute_gf</code>.</p>
+output there. <code>freq_cut</code> is an argument of <code>run_inter</code> (<code>run()</code> always integrates up to Nyquist).</p>
 <h2 id="full-parameter-map">Full parameter map<a class="headerlink" href="#full-parameter-map" title="Permanent link">&para;</a></h2>
 <table>
 <thead>
@@ -3116,7 +3164,7 @@ output there. <code>freq_cut</code> is an argument of <code>run_inter</code>, <c
 <p>Let <code>check_parameters</code> do steps 3–6 for you and print the ready-to-run call.</p>
 <h2 id="see-also">See also<a class="headerlink" href="#see-also" title="Permanent link">&para;</a></h2>
 <ul>
-<li><a href="../running/">Running a simulation</a> — the short version + the OP pipeline.</li>
+<li><a href="../running/">Running a simulation</a> — the short version + <code>run_inter</code>.</li>
 <li><a href="../../background/numerics/">Numerical solution</a> — the theory each parameter regularises.</li>
 <li><a href="../../background/fk_method/">The FK method</a> — the kernels <span class="arithmatex">\(U(\omega,k)\)</span>.</li>
 <li><a href="../../api/shakermaker/">ShakerMaker engine API</a> — full signatures.</li>

@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2299,6 +2318,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2489,10 +2535,11 @@
 
 
 <h1 id="interpolated-greens-functions-run_inter">Interpolated Green's functions: <code>run_inter</code><a class="headerlink" href="#interpolated-greens-functions-run_inter" title="Permanent link">&para;</a></h1>
-<p><code>run_inter(scheme='tensor')</code> is the pipeline for <strong>DRM boxes</strong> and any dense
-receiver set where neighbouring receivers must stay coherent with each other.
-It replaces the reuse of <code>run_nearest</code> by interpolation in distance: receiver
-and source depths are computed exactly and the horizontal distance is
+<p><code>run_inter(scheme='tensor')</code> is the engine for <strong>DRM boxes</strong> and any dense
+receiver set where neighbouring receivers must stay coherent with each other;
+the other engine, <code>run()</code>, computes every pair exactly. <code>run_inter</code> builds a
+Green's function database once and interpolates it in distance: receiver and
+source depths are computed exactly and the horizontal distance is
 interpolated with 4-point Lagrange weights in reduced time. The method, its
 validation and its limits are explained in
 <a href="../../background/gf_interpolation/">Interpolated Green's functions</a>.</p>
@@ -2514,16 +2561,12 @@ validation and its limits are explained in
 <td><strong><code>run_inter(scheme='tensor')</code></strong></td>
 </tr>
 <tr>
-<td>a few stations, validation, debugging</td>
+<td>finite fault with many subfaults, any number of stations</td>
+<td><strong><code>run_inter(scheme='tensor')</code></strong></td>
+</tr>
+<tr>
+<td>a few stations, validation, debugging, exact reference</td>
 <td><code>run()</code></td>
-</tr>
-<tr>
-<td>sparse surface stations, large tolerances acceptable</td>
-<td><code>run_nearest()</code></td>
-</tr>
-<tr>
-<td>reusing a database built with <code>run_nearest</code></td>
-<td><code>run_nearest()</code> (the databases are not interchangeable)</td>
 </tr>
 </tbody>
 </table>
@@ -2621,7 +2664,7 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 </tr>
 <tr>
 <td>core parameters</td>
-<td>as <code>run_nearest</code></td>
+<td>as <code>run()</code></td>
 <td><code>dt</code>, <code>nfft</code>, <code>tb</code>, <code>dk</code>, <code>kc</code>, <code>sigma</code>, <code>taper</code>, <code>pmin</code>, <code>pmax</code>, <code>smth</code></td>
 </tr>
 <tr>
@@ -3052,12 +3095,12 @@ receivers near the source depth it dips at 2 × band (0.83-0.89, against
   band). Keep the default.</li>
 <li><strong>Interpolating the source depth</strong> (<code>src_levels='interp'</code>). Above ~5 Hz the
   surface-reflected phases make it fail (10 % at 20 Hz with 80 m rows).</li>
-<li><strong>Mixing databases.</strong> A <code>run_nearest</code> database cannot be read by
-  <code>run_inter</code>, and a database built with one <code>dt</code>, <code>nfft</code>, band or receiver set
-  is only valid for that one.</li>
-<li><strong>Expecting bit-identical results with older runs.</strong> Every contribution is
-  now placed at its real time, fraction of a sample included, also in
-  <code>run_nearest</code>.</li>
+<li><strong>Mixing databases.</strong> A database built with one <code>dt</code>, <code>nfft</code>, band,
+  receiver set or set of source positions is only valid for that one, and
+  databases built with two core versions must not be mixed (see the
+  performance guide). Stage 2 needs the same source depths as Stage 1, within
+  1e-6 km: a database written under numpy 1.x is read with the depths a numpy 2
+  script computes (they differ by ~1e-7 km when derived from float32 data).</li>
 </ul>
 <h2 id="cost-and-size">Cost and size<a class="headerlink" href="#cost-and-size" title="Permanent link">&para;</a></h2>
 <p>A DRM box of 8 179 nodes driven by 32 768 point sources at 2.9–13 km (1 792

@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2333,6 +2352,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2712,9 +2758,9 @@ so a change of colour between two rows is a change of order, never of sign.</em>
    each distance and pair of depths: vertical, radial, and transverse
    responses to three elementary sources (DD, DS, SS), in the core's internal
    cylindrical frame. They do not depend on the mechanism or the azimuth, which
-   is why they can be reused; the OP pipeline stores them in <code>_gf.h5</code> under
-   <code>/tdata</code> with shape <code>(n_slots, nt, 9)</code>. <strong>They are not physical
-   components</strong>: use them only through <code>subfocal</code> / <code>subgreen2</code>.</li>
+   is why they can be computed once and interpolated; <code>run_inter</code> stores them
+   (the nodes of its tensor grid, compressed) in <code>&lt;root&gt;_gf.h5</code>. <strong>They are not
+   physical components</strong>: use them only through <code>subfocal</code> / <code>subgreen2</code>.</li>
 <li><strong>The station Green's function</strong>: <code>subfocal</code> combines the 9 functions with
    strike, dip, rake, and the station azimuth (from North towards East) and
    rotates the result to (down, East, North). With <code>metadata={"save_gf": True}</code>,

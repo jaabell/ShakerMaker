@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2323,6 +2342,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2541,7 +2587,7 @@
 
 <p>Writers stream simulation output to disk as the engine computes it. Pass an
 instance via the <code>writer=</code> argument of <code>ShakerMaker.run()</code> or
-<code>ShakerMaker.run_nearest()</code> so each station is flushed and freed as soon as
+<code>ShakerMaker.run_inter()</code> so each station is flushed and freed as soon as
 it is finished, keeping memory use bounded for large receiver sets.</p>
 <p><code>StationListWriter</code> is the abstract base; <code>HDF5StationListWriter</code> produces a
 plain HDF5 file of station traces, and <code>DRMHDF5StationListWriter</code> produces the

@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2628,6 +2647,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -3412,7 +3458,7 @@ the number of samples by one.</p>
     <div class="doc doc-contents ">
 
         <p>Release response arrays from memory after progressive write.</p>
-<p>Called by run_fast (Stage 2) in progressive writer_mode to keep
+<p>Called by Stage 2 of run_inter in progressive writer_mode to keep
 RAM usage constant regardless of the number of stations.
 After clear_response() the station can be re-initialized by the
 next add_to_response() call.</p>
@@ -3435,7 +3481,7 @@ next add_to_response() call.</p>
 <span class="normal"><a href="#shakermaker.station.Station.clear_response--source--__codelineno-0-252">252</a></span></pre></div></td><td class="code"><div><pre><span></span><code><span id="shakermaker.station.Station.clear_response--source--__span-0-240"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-240" name="shakermaker.station.Station.clear_response--source--__codelineno-0-240"></a><span class="k">def</span><span class="w"> </span><span class="nf">clear_response</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
 </span><span id="shakermaker.station.Station.clear_response--source--__span-0-241"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-241" name="shakermaker.station.Station.clear_response--source--__codelineno-0-241"></a><span class="w">    </span><span class="sd">"""Release response arrays from memory after progressive write.</span>
 </span><span id="shakermaker.station.Station.clear_response--source--__span-0-242"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-242" name="shakermaker.station.Station.clear_response--source--__codelineno-0-242"></a>
-</span><span id="shakermaker.station.Station.clear_response--source--__span-0-243"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-243" name="shakermaker.station.Station.clear_response--source--__codelineno-0-243"></a><span class="sd">    Called by run_fast (Stage 2) in progressive writer_mode to keep</span>
+</span><span id="shakermaker.station.Station.clear_response--source--__span-0-243"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-243" name="shakermaker.station.Station.clear_response--source--__codelineno-0-243"></a><span class="sd">    Called by Stage 2 of run_inter in progressive writer_mode to keep</span>
 </span><span id="shakermaker.station.Station.clear_response--source--__span-0-244"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-244" name="shakermaker.station.Station.clear_response--source--__codelineno-0-244"></a><span class="sd">    RAM usage constant regardless of the number of stations.</span>
 </span><span id="shakermaker.station.Station.clear_response--source--__span-0-245"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-245" name="shakermaker.station.Station.clear_response--source--__codelineno-0-245"></a><span class="sd">    After clear_response() the station can be re-initialized by the</span>
 </span><span id="shakermaker.station.Station.clear_response--source--__span-0-246"><a id="shakermaker.station.Station.clear_response--source--__codelineno-0-246" name="shakermaker.station.Station.clear_response--source--__codelineno-0-246"></a><span class="sd">    next add_to_response() call.</span>
@@ -4586,7 +4632,7 @@ metadata : dict, optional
 ...     drmbox_x0        = [6302.625, 359.909, 0.],
 ...     metadata         = {"name": "H1_s0"})
 model = ShakerMaker(crustal, fault, drmreceiver)
-model.run_fast_faster_op(...)</p>
+model.run_inter(h5_database_name='gf', writer=writer, ...)</p>
 </blockquote>
 </blockquote>
 </blockquote>

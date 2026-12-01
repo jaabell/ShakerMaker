@@ -348,6 +348,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2204,6 +2223,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2377,17 +2423,16 @@ three components:</p>
 </tr>
 </tbody>
 </table>
-<p>These three combine into a <code>ShakerMaker</code> instance and dispatch either via
-<code>.run()</code> (direct, pair-by-pair) or through the three-stage pipeline
-<code>.gen_pairs()</code> → <code>.compute_gf()</code> → <code>.run_fast()</code> — both MPI-parallel. The
-orchestrator <code>.run_nearest(stage=...)</code> drives the three stages from a single
-call (running any of stages <code>0</code>, <code>1</code>, <code>2</code>, <code>'0_1'</code>, or <code>'all'</code>), building a
-database of Green's functions that exploits the cylindrical symmetry of the
-elastic wave-propagation problem: source–receiver pairs are grouped under
-distance tolerances (<code>delta_h</code>, <code>delta_v_rec</code>, <code>delta_v_src</code>), so a Green's
-function computed for one pair is reused for any other pair close enough,
-avoiding redundant FK evaluations. Results are stored in each <code>Station</code> and
-optionally written to disk.</p>
+<p>These three combine into a <code>ShakerMaker</code> instance and dispatch through one of
+two engines, both MPI-parallel: <code>.run()</code> (exact, pair-by-pair, for a few
+stations) or <code>.run_inter(scheme='tensor')</code>, which builds a database of Green's
+functions that exploits the cylindrical symmetry of the elastic
+wave-propagation problem: the Green's functions are computed once on a grid of
+source depths × distances per receiver depth (depths exact) and interpolated
+in distance for every pair, avoiding redundant FK evaluations while keeping
+neighbouring receivers of a DRM box coherent (<code>stage</code> <code>1</code> builds the database,
+<code>2</code> sums the pairs, <code>'all'</code> does both). Results are stored in each <code>Station</code>
+and optionally written to disk.</p>
 <h2 id="a-minimal-simulation">A minimal simulation<a class="headerlink" href="#a-minimal-simulation" title="Permanent link">&para;</a></h2>
 <p>The SCEC <strong>LOH.1</strong> crust, a strike-slip point source at 2 km depth driven by a
 Gaussian source time function, and a single receiver at <code>(6, 8)</code> km, plotted

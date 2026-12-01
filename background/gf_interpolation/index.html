@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2244,6 +2263,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2384,18 +2430,18 @@ function for every (source, receiver) pair: a box of 8 179 nodes and a
 rupture of 32 768 subfaults is about 268 million pairs, almost all at a
 different horizontal distance. Computing them one by one is out of reach, so
 the engine computes a small set of Green's functions and builds every pair
-from them. <code>run_nearest</code> does it by <strong>reuse</strong>: one Green's function per slot of
-distance and depth. <code>run_inter</code> does it by <strong>interpolation</strong>: Green's
-functions on a grid of distances, combined with weights. This page explains
+from them. One way is <strong>reuse</strong>: one Green's function per slot of distance and
+depth (the slot-reuse engine of earlier versions). <code>run_inter</code> does
+it by <strong>interpolation</strong>: Green's functions on a grid of distances, combined
+with weights. This page explains
 why the difference matters for a DRM box, how the interpolation works, and
 where its limits are. How to call it is in the
 <a href="../../guides/run_inter/">run_inter guide</a>.</p>
 <h2 id="the-problem-a-staircase-across-the-drm-box">The problem: a staircase across the DRM box<a class="headerlink" href="#the-problem-a-staircase-across-the-drm-box" title="Permanent link">&para;</a></h2>
 <p>A layered (1D) crust makes the Green's function depend on three numbers only:
 the horizontal distance <span class="arithmatex">\(d_h\)</span>, the source depth <span class="arithmatex">\(z_s\)</span> and the receiver depth
-<span class="arithmatex">\(z_r\)</span>. <code>run_nearest</code> groups the pairs whose numbers fall within
-<code>delta_h</code>, <code>delta_v_rec</code>, <code>delta_v_src</code> into one slot and computes one Green's
-function per slot. Every pair of a slot gets the same waveform, placed at its
+<span class="arithmatex">\(z_r\)</span>. Reuse groups the pairs whose numbers fall within distance and depth
+tolerances into one slot and computes one Green's function per slot. Every pair of a slot gets the same waveform, placed at its
 own first arrival.</p>
 <p>That is harmless for a surface grid, but not for a DRM box. The DRM turns the
 <strong>difference between its two layers of nodes</strong>, one element apart (2.5 to 5 m),
@@ -2404,8 +2450,8 @@ identical waveforms (difference zero) and the waveform jumps at the slot edge
 (difference up to eight times the true one). The jumps become spurious
 high-frequency forces: a free-field finite element model fed with such a box
 amplifies 4.5 to 7 Hz by 7 to 12 times and lets 32 % of the energy leave the
-box. Lowering the tolerances does not remove it: with <code>delta_h</code> equal to the
-node spacing the error is still ~10 %, and with many subfaults it does not
+box. Lowering the tolerances does not remove it: with a distance tolerance
+equal to the node spacing the error is still ~10 %, and with many subfaults it does not
 average out, it grows (the true difference partly cancels between
 contributions, the errors of each copy do not).</p>
 <p><img alt="Neighbour difference, reduced-time interpolation and tensor grid" src="../../assets/images/run_inter/staircase_reduced_time_tensor_grid.png" width="640" /></p>
@@ -2510,7 +2556,10 @@ is usually 5 to 20 Hz. <code>freq_cut</code> stops the FK frequency loop at
 1.4 × <code>freq_cut</code> with a cosine taper from <code>freq_cut</code>. Every frequency is
 integrated on its own, so below <code>freq_cut</code> nothing changes; the core becomes 33,
 57, 122 and 292 times faster for bands of 20, 15, 10 and 5 Hz (<code>freq_cut</code> =
-1.25 × band), with traces in the band equal to ~1e-5.</p>
+1.25 × band, the earlier recommendation), with traces in the band equal to ~1e-5.
+The default is now 2.5 × <code>f_err</code>, about twice the frequencies of that measurement: the
+cut leaks into the band, by about 1e-2 of the peak at 1.25 × and 4e-3 at 2.5 × against the
+uncut run (see the <code>run_inter</code> guide, "The frequency cut in the band").</p>
 <p>Since a trace then has nothing above 1.4 × <code>freq_cut</code>, the database keeps only
 one sample every <span class="arithmatex">\(q\)</span> (the Nyquist of the stored samples is at least 1.1 × 1.4 ×
 <code>freq_cut</code>), plus the first samples at full rate (the damping correction

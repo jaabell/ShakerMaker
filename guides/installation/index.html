@@ -350,6 +350,25 @@
   
 
       
+        
+  
+  
+  
+  
+    <li class="md-tabs__item">
+      <a href="../../changelog/" class="md-tabs__link">
+        
+  
+  
+    
+  
+  Changelog
+
+      </a>
+    </li>
+  
+
+      
     </ul>
   </div>
 </nav>
@@ -2410,6 +2429,33 @@
   
 
     
+      
+      
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../changelog/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Changelog
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+    
   </ul>
 </nav>
                   </div>
@@ -2818,7 +2864,7 @@ ShakerMaker assumes 2 GB and works the same, only with smaller buffers.</p>
 compressed database: <code>pip install hdf5plugin</code>. Without it, <code>run_inter</code>
 raises a clear <code>ImportError</code> up front rather than hanging under MPI or
 failing obscurely later; pass <code>store='f32'</code> to avoid the dependency
-entirely. <code>run()</code> and <code>run_nearest()</code> never need it.</p>
+entirely. <code>run()</code> never needs it.</p>
 </div>
 <h3 id="4-build-install">4. Build &amp; install<a class="headerlink" href="#4-build-install" title="Permanent link">&para;</a></h3>
 <p>From the repository root:</p>
@@ -2861,10 +2907,10 @@ engine, DRM, SW4 export) does not depend on it.</p>
 </span></code></pre></div>
 <p>If both print cleanly, the Fortran extensions loaded.</p>
 <h3 id="7-run-with-mpi">7. Run with MPI<a class="headerlink" href="#7-run-with-mpi" title="Permanent link">&para;</a></h3>
-<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>mpirun<span class="w"> </span>-np<span class="w"> </span><span class="m">4</span><span class="w"> </span>python<span class="w"> </span>examples/06_nearest_method/nearest_all.py
+<div class="language-bash highlight"><pre><span></span><code><span id="__span-8-1"><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a>mpirun<span class="w"> </span>-np<span class="w"> </span><span class="m">4</span><span class="w"> </span>python<span class="w"> </span>-m<span class="w"> </span>tests.engine.mpi_run_inter_tensor<span class="w">     </span><span class="c1"># from the repository root, ~40 s</span>
 </span></code></pre></div>
 <p>One MPI rank per CPU core (the FK kernel is single-threaded within a rank, see
-<a href="../running/#the-op-pipeline-run_nearest">the pipeline</a>).</p>
+<a href="../running/#many-receivers-run_inter"><code>run_inter</code></a>).</p>
 <h3 id="8-optional-gpu-backend-of-run_inter">8. Optional: GPU backend of <code>run_inter</code><a class="headerlink" href="#8-optional-gpu-backend-of-run_inter" title="Permanent link">&para;</a></h3>
 <p>The frequency-domain Stage 2 of <code>run_inter</code> can run on an NVIDIA GPU through
 <a href="https://cupy.dev">CuPy</a> (<code>run_inter(..., stage2='freq', backend='gpu')</code>, see
