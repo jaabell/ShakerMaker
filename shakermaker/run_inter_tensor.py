@@ -145,6 +145,9 @@ class _Core:
     def __init__(self, model, fk, xmax_of, nkeep, f_err, q=1, nstore=None, nhead=0):
         self.m, self.fk, self.xmax_of, self.nkeep, self.f_err = model, fk, xmax_of, nkeep, f_err
         self.q, self.nstore, self.nhead = q, nstore or nkeep, nhead
+        # samples the core returns: the leading ones this call keeps (stored traces,
+        # spectra and head all start at sample 0)
+        self.ntout = int(min(2 * fk["nfft"], max(self.nkeep, self.nstore, self.nhead)))
 
     def __call__(self, zs, zr, xs, xmax=None):
         from shakermaker import core
@@ -157,7 +160,7 @@ class _Core:
             fk["pmin"], fk["pmax"], fk["dk"], fk["kc"], fk["taper"], np.asarray(xs, dtype=np.float64),
             0.0, np.pi / 2, 0.0, 0.0, 0.0, float(xs[0]), 0.0,
             float(self.xmax_of(zr) if xmax is None else xmax),
-            float(fk.get("freq_cut", 0.0) or 0.0))
+            float(fk.get("freq_cut", 0.0) or 0.0), ntout=self.ntout)
         td = np.asarray(tdata[:, :, :self.nkeep], dtype=np.float32)          # (nx, 9, nkeep)
         sp = np.fft.rfft(td[:, COMPS, :].astype(np.float64), n=2 * self.nkeep, axis=-1)
         f = np.fft.rfftfreq(2 * self.nkeep, fk["dt"])
@@ -165,6 +168,59 @@ class _Core:
         if self.q > 1 or self.nstore != self.nkeep:
             td = np.ascontiguousarray(np.asarray(tdata[:, :, :self.nstore:self.q], dtype=np.float32))
         return td, np.asarray(t0, dtype=np.float64), sp[..., f <= self.f_err].astype(np.complex64), head
+
+
+def _jtop(fk):
+    """Frequencies the core computes (subfk.f: nfft/2, or up to 1.4 freq_cut)."""
+    nfft2 = fk["nfft"] // 2
+    fcut = float(fk.get("freq_cut", 0.0) or 0.0)
+    if fcut <= 0:
+        return nfft2
+    jc = int(fcut * fk["nfft"] * fk["dt"]) + 1
+    je = max(int(1.4 * fcut * fk["nfft"] * fk["dt"]) + 1, jc + 1)
+    return min(nfft2, je)
+
+
+def _nk_max(fk, crust, zs, zr, xmax_max):
+    """Upper bound of the wavenumber count of subfk (its Bessel table), with a 25 % margin.
+
+    subfk counts n = (sqrt(kc'^2 + (pmax' w)^2) - dk'/2) / dk' with kc' = kc/hs
+    (hs = |zs - zr|, at least the 50 m of subgreen), pmax' = pmax/vs and dk' =
+    dk*pi/xmax, where subgreen's xmax is at least the total finite thickness. vs is
+    the Vs just below the source depth, or just above it when the receiver is deeper
+    (subgreen flips the model), raised to 1e-4 as subgreen does. Evaluated for every
+    (zs, zr) pair at the highest computed frequency and the largest xmax.
+    """
+    zs, zr = np.meshgrid(np.asarray(zs, dtype=np.float64), np.asarray(zr, dtype=np.float64))
+    thick = np.asarray(crust.d, dtype=np.float64)
+    tops = np.cumsum(thick)[:-1]
+    b = np.maximum(np.asarray(crust.b, dtype=np.float64), 1e-4)
+    layer = np.where(zr > zs, np.searchsorted(tops, zs - 1e-9, side="right"),
+                     np.searchsorted(tops, zs + 1e-9, side="right"))
+    vs = b[np.minimum(layer, len(b) - 1)]
+    xmax_max = max(xmax_max, float(thick.sum()))
+    w_top = (_jtop(fk) - 1) * 2 * np.pi / (fk["nfft"] * fk["dt"])
+    kc = fk["kc"] / np.maximum(np.abs(zs - zr), 0.05)
+    dk = fk["dk"] * np.pi / xmax_max
+    n = (np.sqrt(kc ** 2 + (fk["pmax"] / vs * w_top) ** 2) - dk / 2) / dk
+    return int(1.25 * max(float(n.max()), 1.0)) + 1
+
+
+def calls_max_from_memory(fk, ntout, nk_max, ranks_per_node=1, fallback=64):
+    """Distances per core call that fit in half the available memory of one rank.
+
+    Per distance a call holds its spectra over the computed band (9 complex
+    jtop), the returned traces (9 float32 ntout), the Python-side copies
+    (about 9 float32 2*nfft) and its share of the Bessel table (4 float32 per
+    wavenumber, nk_max from _nk_max). Without psutil the fallback is returned.
+    """
+    try:
+        import psutil
+        avail = psutil.virtual_memory().available
+    except ImportError:
+        return fallback
+    per = 9 * (_jtop(fk) * 8 + ntout * 4 + 2 * fk["nfft"] * 4) + 16 * nk_max
+    return max(1, int(0.5 * avail / max(ranks_per_node, 1) // per))
 
 
 _KERNEL2 = [None]
@@ -294,7 +350,7 @@ def _rel(a, b):
 
 def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=0.32, dh0=0.04,
                    dz_src_min=0.04, dh_min=0.02, eps_v=0.01, eps_s=0.05, f_err=20.0, order=3,
-                   store="zstd", calls_max=64, src_levels="exact", decimate=True,
+                   store="zstd", calls_max=None, src_levels="exact", decimate=True,
                    eps_bands=((0.0, 1.0), (0.5, 1.0)), showProgress=True):
     """Stages 0 and 1 of the tensor scheme (rank 0 coordinates and writes; the others compute).
 
@@ -358,6 +414,23 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
     # cannot rebuild the first half-length of samples from the coarse ones
     nhead = 0 if q == 1 else min(nkeep, len(fir) // 2 + 2 * q)
     core_call = _Core(model, fk, lambda z: xmax[float(z)], nkeep, f_err, q=q, nstore=nstore, nhead=nhead)
+    if calls_max is None:
+        # as many distances per core call as half the memory of a rank holds; a level
+        # whose candidates all fit is then computed in one call (each call pays the
+        # fixed cost of the wavenumber kernel once)
+        per_node = 1
+        if use_mpi and nprocs > 1:
+            node = comm.Split_type(smod.MPI.COMM_TYPE_SHARED)
+            per_node = node.Get_size()
+            node.Free()
+        nk_max = _nk_max(fk, model._crust, np.unique(np.round(sx[:, 2], 9)), zr_lev, max(xmax.values()))
+        calls_max = calls_max_from_memory(fk, core_call.ntout, nk_max, per_node)
+        if use_mpi and nprocs > 1:
+            # rank 0 sizes the tasks, the workers run them: the smallest value fits every rank
+            calls_max = comm.allreduce(calls_max, op=smod.MPI.MIN)
+        if rank == 0 and showProgress:
+            print(f"[Stage 1 tensor] up to {calls_max} distances per core call "
+                  f"(half the available memory of each of {per_node} ranks per node)", flush=True)
 
     # ---------------- worker side -----------------------------------------
     if use_mpi and nprocs > 1 and rank > 0:

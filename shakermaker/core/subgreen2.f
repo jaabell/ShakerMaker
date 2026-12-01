@@ -96,7 +96,7 @@ C       enddo
 C       write(*,*)"subfocal"
       j = 1
 C       call subfocal(pf,df,lf,tdata,j,sx,sy,sz,rx,ry,rz,zz,ee,nn)
-      call subfocal(pf,df,lf,tdata,j,nx,nfft,
+      call subfocal(pf,df,lf,tdata,j,nx,2*nfft,
      &  sx,sy,rx,ry,zz,ee,nn)
 C       write(*,*)"donesies"
       return

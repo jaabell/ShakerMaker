@@ -1,21 +1,23 @@
 C     xmaxin (optional, 0 = previous behaviour): distance (km) that sets the
 C     wavenumber step dk*pi/xmax when larger than every x and than hstot, so
 C     that calls for different distances of one (zs, zr) share one k grid.
+C     ntout (optional, default 2*nfft): samples of tdata returned, the leading
+C     ones of the full trace; zz, ee, nn keep 2*nfft samples, zero after ntout.
       subroutine subgreen(mb,src,rcv,stype,updn,d,a,b,rho,qa,qb,
      & dt,nfft,tb,nx,sigma,smth,wc1,wc2,pmin,pmax,dk,
      & kc,taper,x,pf,df,lf,tdata,sx,sy,rx,ry,
-     & zz,ee,nn,t0,xmaxin,fcutin)
+     & zz,ee,nn,t0,xmaxin,fcutin,ntout)
       IMPLICIT NONE
       include 'constants.h'
       include 'model.h'
-      integer i,j,nfft,ix,nx
+      integer i,j,nfft,ix,nx,ntout
       integer nCom,wc1,wc2,tb,smth,idx0,flip
       real dt,dk,sigma,hs,xmax,vs,taper
       real hsmin,hstot
       parameter(hsmin=0.05)
       real pmin,pmax,kc
       real qa(mb),qb(mb),a(mb),b(mb),x(nx),t0(nx)
-      real tdata(nx,9,2*nfft)
+      real tdata(nx,9,ntout)
       real tt0
       real zz(2*nfft),ee(2*nfft),nn(2*nfft)
       real pf,df,lf,sx,sy,rx,ry
@@ -118,7 +120,8 @@ C         if (xmax .LT. x(ix)) xmax=x(ix)+hs ! OJO!!!
 C       write(*,*) "xmax=", xmax
       call subfk(mb,stype,src,rcv,a,b,qa,qb,d,rho,mu,xi,si,
      &  vs,hs,xmax,flip,updn,
-     &  nfft,dt,smth,sigma,pmin,pmax,dk,kc,taper,nx,x,t0,tdata,fcutin)
+     &  nfft,dt,smth,sigma,pmin,pmax,dk,kc,taper,nx,x,t0,tdata,fcutin,
+     &  ntout)
 C       write(*,*)"pre-subfocal"
 C       do i=1,2*nt
 C         write(*,*) i, tdata(j,1,i)
@@ -126,8 +129,13 @@ C       enddo
 C       write(*,*)"subfocal"
       j = 1
 C       call subfocal(pf,df,lf,tdata,j,sx,sy,sz,rx,ry,rz,zz,ee,nn)
-      call subfocal(pf,df,lf,tdata,j,nx,nfft,
+      call subfocal(pf,df,lf,tdata,j,nx,ntout,
      &  sx,sy,rx,ry,zz,ee,nn)
+      do i = ntout+1, 2*nfft
+         zz(i) = 0.
+         ee(i) = 0.
+         nn(i) = 0.
+      enddo
 C       write(*,*)"donesies"
       return
 

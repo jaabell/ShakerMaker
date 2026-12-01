@@ -1,33 +1,41 @@
       subroutine subfk(mb,stype,src,rcv,
      &  a,b,qa,qb,d,rho,mu,xi,si,
      &  vs,hs,xmax,flip,updn,
-     &  nfft,dt,smth,sigma,pmin,pmax,dk,kc,taper,nx,x,t0,tdata,fcut)
+     &  nfft,dt,smth,sigma,pmin,pmax,dk,kc,taper,nx,x,t0,tdata,fcut,
+     &  ntout)
 C     fcut (Hz, 0 = previous behaviour): frequencies above 1.4*fcut are not
 C     computed (left zero) and a cosine taper from fcut to 1.4*fcut multiplies
 C     the usual filter; below fcut every operation is the same as without it,
 C     since every frequency is integrated on its own.
+C     ntout: samples of tdata returned (2*nfft = every sample); the leading
+C     ntout samples are the same as with the full length.
       implicit none
       include 'constants.h'
       include 'model.h'
       integer i,j,l,nfft,nfft2,nfft3,n,ix,nx
       integer nCom,wc,smth,idx0,flip
-      integer jc,je,jtop
+      integer jc,je,jtop,ntout,nmax
       real fcut
       real k,omega,dt,dk,dw,sigma,const,phi,hs,xmax,vs
       real dfac,pmin,pmax,kc,taper,filter
       real x(nx),t0(nx)
       real qa(mb),qb(mb),a(mb),b(mb)
       complex w,att,nf,u(3,3)
-      real aj0,aj1,aj2,z,tdata(nx,9,2*nfft)
+      real aj0,aj1,aj2,z,tdata(nx,9,ntout)
       complex data(2*nfft)
 C     sum is on the heap: with nx distances per call (several slots in one
-C     call) an automatic array would overflow the default stack.
+C     call) an automatic array would overflow the default stack. It holds
+C     only the computed band, jtop frequencies (nfft/2 without fcut).
       complex, allocatable :: sum(:,:,:)
+C     Bessel table: the wavenumbers are dk/2 + (i-1)*dk for every frequency,
+C     so J0, J1, J2 at z = k*x are evaluated once per (k, x) instead of once
+C     per (frequency, k, x). The terms below use the stored values in the
+C     same operations as before (tdata is bit-identical).
+      real, allocatable :: tj0(:,:),tj1(:,:),tj2(:,:),tz(:,:)
       complex ka_local(mb), kb_local(mb) 
 
       nCom = 3 + 3*stype
       idx0 = 47
-      allocate(sum(nx,9,2*nfft))
 C       write(*,*) "mb=", mb
 C       write(*,*) "stype=", stype
 C       write(*,*) "src=", src
@@ -94,7 +102,29 @@ c*************** do wavenumber integration for each frequency
 !      write(0,1001)'dk =',dk,'kmax =',kc,'pmax =',pmax
 !1001  format(a6,f9.5,a8,f6.2,a8,f6.4,a8,i9)
       kc = kc*kc
-      do j=1,nfft2
+      allocate(sum(nx,9,jtop))
+C     largest wavenumber count over the computed band
+      nmax = 0
+      do j=1,jtop
+         omega = (j-1)*dw
+         k=dk/2
+         n = int((sqrt(kc+(pmax*omega)**2)-k)/dk)
+         if (n .GT. nmax) nmax = n
+      enddo
+      allocate(tj0(nx,nmax),tj1(nx,nmax),tj2(nx,nmax),tz(nx,nmax))
+      k=dk/2
+      do i=1,nmax
+         do ix=1,nx
+            z = k*x(ix)
+            call besselFn(z,aj0,aj1,aj2)
+            tz(ix,i) = z
+            tj0(ix,i) = aj0
+            tj1(ix,i) = aj1
+            tj2(ix,i) = aj2
+         enddo
+         k = k+dk
+      enddo
+      do j=1,jtop
          do ix = 1,nx
             do l =1,nCom
                sum(ix,l,j) = 0.
@@ -125,8 +155,10 @@ C          !k = omega*pmin + 0.5*dk
          do i=1,n               ! start k-loop
             call kernel(k,u,mb,stype,src,rcv,updn,ka_local,kb_local,d,rho,mu,xi,si)
             do ix=1,nx
-               z = k*x(ix)
-               call besselFn(z,aj0,aj1,aj2)
+               z = tz(ix,i)
+               aj0 = tj0(ix,i)
+               aj1 = tj1(ix,i)
+               aj2 = tj2(ix,i)
 c n=0
                sum(ix,1,j) = sum(ix,1,j) + u(1,1)*aj0*flip
                sum(ix,2,j) = sum(ix,2,j) - u(1,2)*aj1
@@ -195,19 +227,19 @@ C       write(*,*) "subfk 4"
             !iblank = index(fout(ix),' ')
             !fout(ix)(iblank+1:iblank+1) = char(0)
             do l=1,nCom
-               do j=1,nfft2
+               do j=1,jtop
                   data(j) = sum(ix,l,j)
                enddo
-               do j=nfft2+1,nfft3
+               do j=jtop+1,nfft3
                   data(j) = 0.
                enddo
                call fftr(data,nfft3,-dt)
                z = exp(sigma*t0(ix)) ! removing damping due sigma. Damping is w.r.t t=0
 C                write(*,*) "l=", l, "/(1)"
-               do j=1,nfft3
-                  tdata(ix,l,2*j-1) = real(data(j))*z
+               do j=1,min(nfft3,(ntout+1)/2)
+                  if (2*j-1 .LE. ntout) tdata(ix,l,2*j-1) = real(data(j))*z
                   z = z*dfac
-                  tdata(ix,l,2*j) = aimag(data(j))*z
+                  if (2*j .LE. ntout) tdata(ix,l,2*j) = aimag(data(j))*z
                   z = z*dfac
                enddo
 C                write(*,*) "l=", l, "(2)"
@@ -218,6 +250,6 @@ C                write(*,*) "l=", l, "(2)"
       enddo
 !$OMP END PARALLEL DO
       nfft=nfft/smth
-      deallocate(sum)
+      deallocate(sum,tj0,tj1,tj2,tz)
       return 
       end
