@@ -41,16 +41,23 @@ method and writes Domain Reduction Method (DRM) input motions (H5DRM format).
 ## Build & run
 
 ```bash
-pip install numpy scipy h5py mpi4py numba matplotlib  # gfortran + MPI required
-python setup.py build_ext --inplace               # compiles shakermaker.core via numpy.distutils/f2py
-python examples/example1_simple.py                # smoke test
-mpirun -np 4 python examples/example2_drm.py      # parallel run
+pip install -r requirements-dev.txt                # numpy>=2.0, meson, ninja, scipy, h5py, ...
+python setup.py build_ext --inplace                # compiles shakermaker.core (required) and
+                                                    # shakermaker.ffsp.ffsp_core (optional) via f2py's meson backend
+python examples/example1_simple.py                 # smoke test
+mpirun -np 4 python examples/example2_drm.py       # parallel run
 ```
 
-`setup.py` depends on `numpy.distutils`, which is removed in NumPy ≥ 1.26 /
-Python ≥ 3.12. If a build fails for that reason, report it rather than
-silently rewriting the build system — migrating (e.g. to meson-python) is a
-deliberate project decision.
+`setup.py` builds both Fortran extensions with NumPy's f2py `--backend
+meson` (needs `numpy>=2.0`, `meson`, `ninja` and a Fortran compiler —
+`gfortran` on Linux/macOS, Intel `ifx` + MSVC on Windows; see
+`docs/web/guides/installation.md`). This replaced the old
+`numpy.distutils`-based build (numpy.distutils was removed in NumPy 2.0 /
+Python 3.12) as of the run_inter frequency/GPU Stage 2 release — a
+deliberate migration, not something to repeat casually if a build fails for
+some other reason. `shakermaker.ffsp.ffsp_core` (only `FFSPSource` needs it)
+is optional: a failed build warns and continues rather than failing the
+whole command, same as `mpi4py` and `numba` at runtime.
 
 ## Conventions
 

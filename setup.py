@@ -85,7 +85,20 @@ class F2pyBuildExt(build_ext):
     def run(self):
         if self.extensions:
             check_toolchain()
+        self._failed_optional = set()
         build_ext.run(self)
+
+    def copy_extensions_to_source(self):
+        # the --inplace copy step (run() above, after build_extensions()) iterates every
+        # extension and expects a build artifact for each; an extension build_extension()
+        # warned-and-skipped (ffsp_core when it fails) has none, so exclude it here instead
+        # of letting distutils' copy_file error out over a file that was never built.
+        good = [e for e in self.extensions if e.name not in self._failed_optional]
+        saved, self.extensions = self.extensions, good
+        try:
+            build_ext.copy_extensions_to_source(self)
+        finally:
+            self.extensions = saved
 
     def build_extension(self, ext):
         src_dir, pyf, sources, fflags, deps = f2py_modules[ext.name]
@@ -114,8 +127,16 @@ class F2pyBuildExt(build_ext):
         built = [f for f in os.listdir(build_dir)
                  if f.startswith(module + ".") and f.endswith((".so", ".pyd"))]
         if result.returncode != 0 or not built:
-            sys.exit(f"setup.py: f2py failed to build {ext.name} (exit {result.returncode}); "
-                     "read the compiler errors above")
+            msg = f"setup.py: f2py failed to build {ext.name} (exit {result.returncode})"
+            if ext.name == "shakermaker.core":
+                # required: every pipeline (run, run_inter) needs the FK kernel.
+                sys.exit(f"{msg}; read the compiler errors above")
+            # optional: only FFSPSource needs ffsp_core; don't fail the whole build/install
+            # over it once shakermaker.core (built first, see f2py_modules) already succeeded.
+            print(f"[ffsp] WARNING: {msg}; shakermaker.core built fine, only FFSPSource "
+                  "is unavailable. Read the compiler errors above.", flush=True)
+            self._failed_optional.add(ext.name)
+            return
         target = self.get_ext_fullpath(ext.name)
         os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
         shutil.copy2(os.path.join(build_dir, built[0]), target)
