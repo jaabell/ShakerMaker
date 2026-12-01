@@ -286,6 +286,9 @@ np_setup(
         "Topic :: Scientific/Engineering :: Physics",
     ],
     python_requires = ">=3.8,<3.12",
+    # Optional: psutil sizes Stage 2 buffers from the available RAM
+    # (2 GB is assumed without it).
+    extras_require = {"perf": ["psutil"]},
     package_dir = {'shakermaker': 'shakermaker'},
     packages = [
         "shakermaker",

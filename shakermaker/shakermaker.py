@@ -2497,124 +2497,222 @@ class ShakerMaker:
                     if use_mpi and nprocs > 1:
                         comm.Abort()
 
-        for i_station in (range(nstations) if _s2split is False else []):
-            owner = i_station % nprocs
+        # Green-function slots kept in RAM per rank (H8): stations that reuse a
+        # slot read it from HDF5 once. Budget = 30 % of the available RAM split
+        # over the ranks; slots beyond it are read every time, as before.
+        _tdata_cache = {}
+        _tdata_used = [0]
+        try:
+            import psutil
+            _avail = psutil.virtual_memory().available
+        except ImportError:
+            _avail = 2 * 1024**3
+        _tdata_budget = int(0.30 * _avail / max(nprocs, 1))
 
-            # ----------------------------------------------------------------
-            # Owner rank: compute this station (inner loop over all sources)
-            # ----------------------------------------------------------------
-            if rank == owner:
-                station    = self._receivers.get_station_by_id(i_station)
-                tstart_sta = perf_counter()
+        def _tdata(k):
+            a = _tdata_cache.get(k)
+            if a is None:
+                a = _read_tdata(hfile_gf['/tdata'], k, _nt_full)
+                if _tdata_used[0] + a.nbytes <= _tdata_budget:
+                    _tdata_cache[k] = a
+                    _tdata_used[0] += a.nbytes
+            return a
 
-                # slot_to_sources = {}
-                # for i_psource, psource in enumerate(self._source):
-                #     k = int(pair_to_slot[i_station * nsources + i_psource])
-                #     if k not in slot_to_sources:
-                #         slot_to_sources[k] = []
-                #     slot_to_sources[k].append((i_psource, psource))
+        def _compute_station(i_station):
+            """Owner-side work of one station: every source through its slot, FK core,
+            STF convolution and add_to_response. Returns the station (response filled)."""
+            station    = self._receivers.get_station_by_id(i_station)
+            tstart_sta = perf_counter()
 
-                slot_to_sources = {}
-                for i_psource, k in enumerate(slot_matrix[i_station]):
-                    k = int(k)
-                    if k not in slot_to_sources:
-                        slot_to_sources[k] = []
-                    slot_to_sources[k].append((i_psource, source_list_cache[i_psource]))
+            # slot_to_sources = {}
+            # for i_psource, psource in enumerate(self._source):
+            #     k = int(pair_to_slot[i_station * nsources + i_psource])
+            #     if k not in slot_to_sources:
+            #         slot_to_sources[k] = []
+            #     slot_to_sources[k].append((i_psource, psource))
 
-                # Pre-build crustal models for each unique (z_src, z_rec) pair
-                # that this station needs. deepcopy+split is the dominant Python
-                # overhead in Stage 2 (79% of non-Fortran time). The number of
-                # unique depth combinations is O(n_unique_z_src) -- typically
-                # O(100) for a fault plane -- not O(nsources).
-                z_rec = station.x[2]
-                # _crust_cache = {}
+            slot_to_sources = {}
+            for i_psource, k in enumerate(slot_matrix[i_station]):
+                k = int(k)
+                if k not in slot_to_sources:
+                    slot_to_sources[k] = []
+                slot_to_sources[k].append((i_psource, source_list_cache[i_psource]))
 
-                for k, source_list in slot_to_sources.items():
-                    # O(1) lookup: one HDF5 chunk read per unique slot.
-                    # tdata is stored as float32 and passed directly to
-                    # _call_core_fast. The Fortran subgreen2 routine declares
-                    # tdata as 'real' (float32), so f2py accepts float32 without
-                    # # any cast. Keeping float32 avoids a full-array copy.
-                    # tdata = hfile_gf['/tdata'][k]   # float32, shape (nt, 9)
+            # Pre-build crustal models for each unique (z_src, z_rec) pair
+            # that this station needs. deepcopy+split is the dominant Python
+            # overhead in Stage 2 (79% of non-Fortran time). The number of
+            # unique depth combinations is O(n_unique_z_src) -- typically
+            # O(100) for a fault plane -- not O(nsources).
+            z_rec = station.x[2]
+            # _crust_cache = {}
 
-                    # tdata: float64 (original layout) or float32 (compact layout), shape (nt, 9)
+            for k, source_list in slot_to_sources.items():
+                # O(1) lookup: one HDF5 chunk read per unique slot.
+                # tdata is stored as float32 and passed directly to
+                # _call_core_fast. The Fortran subgreen2 routine declares
+                # tdata as 'real' (float32), so f2py accepts float32 without
+                # # any cast. Keeping float32 avoids a full-array copy.
+                # tdata = hfile_gf['/tdata'][k]   # float32, shape (nt, 9)
+
+                # tdata: float64 (original layout) or float32 (compact layout), shape (nt, 9)
+                try:
+                    t1 = perf_counter()
+                    tdata = _tdata(k)
+                    c['read'] += perf_counter() - t1
+                except Exception:
+                    traceback.print_exc()
+                    if use_mpi and nprocs > 1:
+                        comm.Abort()
+
+                for i_psource, psource in source_list:
+                    # MPI robustness: a single try/except around the whole
+                    # per-source unit of work (crust split, FK core call,
+                    # STF convolution, response accumulation) -- not just
+                    # add_to_response() -- so an exception anywhere in here
+                    # aborts the whole run instead of silently killing this
+                    # rank and hanging every other rank in _print_perf_stats.
                     try:
+                        # All sources sharing the same depth pair reuse the
+                        # same pre-split CrustModel.
+                        z_src = psource.x[2]
+                        z_t0 = _z_t0(k, z_rec)
+                        aux_crust = _crust_for(z_src, z_t0)
+
+                        if verbose:
+                            print(f"  rank={rank} sta={i_station} "
+                                  f"src={i_psource} slot={k}")
+
                         t1 = perf_counter()
-                        tdata = _read_tdata(hfile_gf['/tdata'], k, _nt_full)
-                        c['read'] += perf_counter() - t1
+                        z, e, n, t0 = self._call_core_fast(
+                            tdata, dt, nfft, tb, nx, sigma, smth,
+                            wc1, wc2, pmin, pmax, dk, kc,
+                            taper, aux_crust, psource, _AtDepth(station, z_t0), verbose)
+                        c['core'] += perf_counter() - t1
+
+                        t1    = perf_counter()
+                        t_arr = np.arange(0, len(z) * dt, dt) + psource.tt + t0
+                        if _s2conv == "fast":
+                            # keep what add_to_response can write (+2 samples of margin).
+                            # mu is the real placement offset add_to_response/add_shifted
+                            # use (t_arr[0] - tmin, in samples) -- not t_arr[0] alone, which
+                            # undercounted keep by tmin/dti whenever tmin > 0.
+                            dti = t_arr[1] - t_arr[0]
+                            nbuf = (len(station._t) if station._initialized
+                                    else len(np.arange(tmin, tmax, dti)))
+                            mu = (t_arr[0] - tmin) / dti
+                            keep = min(len(z), max(int(np.floor(nbuf - mu)) + 2, 0))
+                            z_stf, e_stf, n_stf = _conv3(_stf_cache, psource.stf, z, e, n,
+                                                         dti, keep)
+                        else:
+                            z_stf = psource.stf.convolve(z, t_arr)
+                            e_stf = psource.stf.convolve(e, t_arr)
+                            n_stf = psource.stf.convolve(n, t_arr)
+                        c['conv'] += perf_counter() - t1
+
+                        t1 = perf_counter()
+                        station.add_to_response(z_stf, e_stf, n_stf,
+                                                t_arr, tmin, tmax)
+                        c['add'] += perf_counter() - t1
                     except Exception:
                         traceback.print_exc()
                         if use_mpi and nprocs > 1:
                             comm.Abort()
 
-                    for i_psource, psource in source_list:
-                        # MPI robustness: a single try/except around the whole
-                        # per-source unit of work (crust split, FK core call,
-                        # STF convolution, response accumulation) -- not just
-                        # add_to_response() -- so an exception anywhere in here
-                        # aborts the whole run instead of silently killing this
-                        # rank and hanging every other rank in _print_perf_stats.
-                        try:
-                            # All sources sharing the same depth pair reuse the
-                            # same pre-split CrustModel.
-                            z_src = psource.x[2]
-                            z_t0 = _z_t0(k, z_rec)
-                            aux_crust = _crust_for(z_src, z_t0)
+                    if showProgress and i_psource % 1000 == 0:
+                        elapsed = perf_counter() - tstart_sta
+                        print(f"  rank={rank} sta={i_station} "
+                              f"src={i_psource}/{nsources} "
+                              f"({i_psource/nsources*100:.1f}%)  "
+                              f"ETA={_eta_str(elapsed, i_psource+1, nsources)}")
 
-                            if verbose:
-                                print(f"  rank={rank} sta={i_station} "
-                                      f"src={i_psource} slot={k}")
-
-                            t1 = perf_counter()
-                            z, e, n, t0 = self._call_core_fast(
-                                tdata, dt, nfft, tb, nx, sigma, smth,
-                                wc1, wc2, pmin, pmax, dk, kc,
-                                taper, aux_crust, psource, _AtDepth(station, z_t0), verbose)
-                            c['core'] += perf_counter() - t1
-
-                            t1    = perf_counter()
-                            t_arr = np.arange(0, len(z) * dt, dt) + psource.tt + t0
-                            if _s2conv == "fast":
-                                # keep what add_to_response can write (+2 samples of margin).
-                                # mu is the real placement offset add_to_response/add_shifted
-                                # use (t_arr[0] - tmin, in samples) -- not t_arr[0] alone, which
-                                # undercounted keep by tmin/dti whenever tmin > 0.
-                                dti = t_arr[1] - t_arr[0]
-                                nbuf = (len(station._t) if station._initialized
-                                        else len(np.arange(tmin, tmax, dti)))
-                                mu = (t_arr[0] - tmin) / dti
-                                keep = min(len(z), max(int(np.floor(nbuf - mu)) + 2, 0))
-                                z_stf, e_stf, n_stf = _conv3(_stf_cache, psource.stf, z, e, n,
-                                                             dti, keep)
-                            else:
-                                z_stf = psource.stf.convolve(z, t_arr)
-                                e_stf = psource.stf.convolve(e, t_arr)
-                                n_stf = psource.stf.convolve(n, t_arr)
-                            c['conv'] += perf_counter() - t1
-
-                            t1 = perf_counter()
-                            station.add_to_response(z_stf, e_stf, n_stf,
-                                                    t_arr, tmin, tmax)
-                            c['add'] += perf_counter() - t1
-                        except Exception:
-                            traceback.print_exc()
-                            if use_mpi and nprocs > 1:
-                                comm.Abort()
-
-                        if showProgress and i_psource % 1000 == 0:
-                            elapsed = perf_counter() - tstart_sta
-                            print(f"  rank={rank} sta={i_station} "
-                                  f"src={i_psource}/{nsources} "
-                                  f"({i_psource/nsources*100:.1f}%)  "
-                                  f"ETA={_eta_str(elapsed, i_psource+1, nsources)}")
-
-                # All sources done for this station
+            # All sources done for this station
+            if showProgress:
                 elapsed_sta = perf_counter() - tstart_sta
                 nsta_left   = (nstations - i_station - 1) // nprocs
                 print(f"  rank={rank} sta {i_station+1}/{nstations} "
                       f"({(i_station+1)/nstations*100:.1f}%)  "
                       f"sta_time={elapsed_sta:.1f}s  "
                       f"ETA_total={_eta_str(elapsed_sta*nsta_left,1,2)}")
+            return station
+
+        # ------------------------------------------------------------------
+        # Batched path (>= 4 ranks): rank 0 only receives and writes; ranks
+        # 1..P-1 compute blocks of contiguous stations and send one message
+        # per block (isend, up to 4 blocks in flight), so workers run ahead of
+        # the writer instead of waiting for it station by station. Rank 0
+        # takes the blocks in arrival order (the tag is the block id), so a
+        # slow rank does not hold back the writer. The block size comes from
+        # the record length (about 4 MB per message, at least 4 blocks per
+        # worker), so it needs no setting. SM_S2_BATCH=0 keeps the original
+        # per-station lockstep loop.
+        # ------------------------------------------------------------------
+        # Needs >= 4 ranks (with 3, a dedicated writer costs a third of the compute)
+        # and >= 8 stations per rank (few stations with many sources stay on the
+        # per-station loop, which keeps every rank computing).
+        _s2batch = (use_mpi and nprocs >= 4 and nstations >= 8 * nprocs
+                    and _s2split is False
+                    and os.environ.get("SM_S2_BATCH", "1") != "0")
+        if _s2batch:
+            nworkers = nprocs - 1
+            nt_out = int(np.ceil((tmax - tmin) / dt)) + 2
+            bsz = int(max(1, min(4 * 1024**2 // (32 * nt_out),
+                                 -(-nstations // (4 * nworkers)))))
+            # block ids are message tags: keep them under the MPI tag bound
+            tag_ub = comm.Get_attr(MPI.TAG_UB) or 32767
+            bsz = max(bsz, -(-nstations // tag_ub))
+            nblocks = -(-nstations // bsz)
+            if rank == 0:
+                print(f"  Stage 2 batched: {nblocks} blocks of {bsz} stations, "
+                      f"rank 0 writes, {nworkers} ranks compute", flush=True)
+            try:
+                if rank > 0:
+                    pending = []
+                    for b in range(rank - 1, nblocks, nworkers):
+                        out = []
+                        for i_station in range(b * bsz, min((b + 1) * bsz, nstations)):
+                            st = _compute_station(i_station)
+                            out.append(st.get_response())
+                            st.clear_response()      # workers never own the writer
+                        t1 = perf_counter()
+                        pending.append(comm.isend(out, dest=0, tag=b))   # pickled now
+                        while len(pending) > 4:
+                            pending.pop(0).wait()
+                        c['send'] += perf_counter() - t1
+                    t1 = perf_counter()
+                    for r in pending:
+                        r.wait()
+                    c['send'] += perf_counter() - t1
+                else:
+                    status = MPI.Status()
+                    for i_block in range(nblocks):
+                        t1 = perf_counter()
+                        out = comm.recv(source=MPI.ANY_SOURCE, tag=MPI.ANY_TAG,
+                                        status=status)
+                        b = status.Get_tag()
+                        c['recv'] += perf_counter() - t1
+                        for j, (z_r, e_r, n_r, t_r) in enumerate(out):
+                            i_station = b * bsz + j
+                            sta = self._receivers.get_station_by_id(i_station)
+                            sta.set_response(z_r, e_r, n_r, t_r)
+                            if writer:
+                                _timed_write(writer, sta, i_station, c, perf_time_begin)
+                            if writer_mode == 'progressive' and writer:
+                                sta.clear_response()
+                        if showProgress:
+                            print(f"  [rank=0] written block {b + 1} "
+                                  f"({i_block + 1}/{nblocks})", flush=True)
+            except Exception:
+                traceback.print_exc()
+                comm.Abort()
+
+        for i_station in (range(nstations) if (_s2split is False and not _s2batch) else []):
+            owner = i_station % nprocs
+
+            # ----------------------------------------------------------------
+            # Owner rank: compute this station (inner loop over all sources)
+            # ----------------------------------------------------------------
+            if rank == owner:
+                station = _compute_station(i_station)
 
                 try:
                     if use_mpi and nprocs > 1 and rank > 0:
@@ -2661,9 +2759,9 @@ class ShakerMaker:
                     c['recv'] += perf_counter() - t1
                     printMPI(f"rank=0 recv sta={i_station} from owner={owner}")
 
-                    sta.add_to_response(
-                        data[:, 0], data[:, 1], data[:, 2], data[:, 3],
-                        tmin, tmax)
+                    # the owner's response and grid as they are (re-adding them
+                    # would rebuild the grid from t[1] - t[0])
+                    sta.set_response(data[:, 0], data[:, 1], data[:, 2], data[:, 3])
 
                     if writer:
                         _timed_write(writer, sta, i_station, c, perf_time_begin)
@@ -2713,7 +2811,16 @@ class ShakerMaker:
 
         if rank == 0 and writer:
             t_wc = perf_counter()
-            writer.close()
+            # close() writes the last block (and, in legacy mode, everything):
+            # a failure there must abort every rank, not leave them waiting in
+            # the reductions below
+            try:
+                writer.close()
+            except Exception:
+                traceback.print_exc()
+                if use_mpi and nprocs > 1:
+                    comm.Abort(1)
+                raise
             c['wclose'] += perf_counter() - t_wc
             _dbg("closed writer")
 

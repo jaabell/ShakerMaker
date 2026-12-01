@@ -1,3 +1,4 @@
+from shakermaker.slw_extensions import hdf5stationlistwriter as _hw
 from shakermaker.slw_extensions.hdf5stationlistwriter import HDF5StationListWriter
 from shakermaker.sl_extensions import DRMBox
 from shakermaker.station import Station
@@ -25,10 +26,16 @@ class DRMHDF5StationListWriter(HDF5StationListWriter):
 
     Supports two writing modes:
 
-    - **'progressive'** (default / recommended): writes each station to disk
-      immediately after ``write_station()`` is called.  Requires ``tmin``,
-      ``tmax``, ``dt``.  RAM usage is O(1) per station -- essential for
-      large DRM meshes (8 000+ stations).
+    - **'progressive'** (default / recommended): stations are interpolated
+      onto the output grid as they arrive and written in blocks of rows (one
+      write per dataset and one flush per block; the block size comes from the
+      available RAM, see ``hdf5stationlistwriter._block_stations``).  Requires
+      ``tmin``, ``tmax``, ``dt``.  RAM is bounded by the block, not by the
+      number of stations -- essential for large DRM meshes (8 000+ stations).
+      The QA station is written to ``/DRM_QA_Data`` as soon as it arrives.
+      ``/DRM_Data.attrs['n_written']`` counts the boundary stations written so
+      far (a count, not a row position: rows past it are unwritten zeros only
+      when the stations arrived in index order).
 
     - **'legacy'**: accumulates all responses in RAM and writes at
       ``close()``.  Compatible with JAA workflows.
@@ -147,18 +154,23 @@ class DRMHDF5StationListWriter(HDF5StationListWriter):
                     grp_metadata.create_dataset(key, data=value)
 
             # Pre-allocate velocity / displacement / acceleration datasets.
-            # chunks=(3, ns): one chunk per station for efficient row writes.
+            # /DRM_Data: chunks of whole stations, about 64 KB each (see
+            # _chunk_rows); the QA station keeps its single (3, ns) chunk.
             for grp, nrows in [(grp_drm_data, self.nstations),
                                (grp_drm_qa_data, 1)]:
-                grp.create_dataset("velocity",
-                                   (3 * nrows, ns), dtype=np.double,
-                                   chunks=(3, ns))
-                grp.create_dataset("displacement",
-                                   (3 * nrows, ns), dtype=np.double,
-                                   chunks=(3, ns))
-                grp.create_dataset("acceleration",
-                                   (3 * nrows, ns), dtype=np.double,
-                                   chunks=(3, ns))
+                crow = _hw._chunk_rows(ns, nrows)
+                for name in ("velocity", "displacement", "acceleration"):
+                    grp.create_dataset(name,
+                                       (3 * nrows, ns), dtype=np.double,
+                                       chunks=(crow, ns))
+
+            # Boundary stations are buffered and written in blocks of rows.
+            self._block = _hw._block_stations(ns, max(self.nstations, 1))
+            self._buf_idx = np.empty(self._block, dtype=np.int64)
+            self._buf_xyz = np.empty((self._block, 3))
+            self._buf_int = np.empty(self._block, dtype=bool)
+            self._buf_vel = np.empty((self._block, 3, ns))
+            self._nbuf = 0
 
         else:
             # Legacy: signal datasets created at close()
@@ -205,6 +217,11 @@ class DRMHDF5StationListWriter(HDF5StationListWriter):
         zz, ee, nn, t = station.get_response()
         is_QA = (station.metadata.get("name") == "QA")
 
+        if self._progressive_mode and not is_QA:
+            # geometry and signals go to the block buffer
+            self._buffer_station(index, station, zz, ee, nn, t)
+            return
+
         if not is_QA and index < self.nstations:
             self._h5file['DRM_Data/xyz'][index, :]   = station.x
             self._h5file['DRM_Data/internal'][index] = station.is_internal
@@ -212,7 +229,7 @@ class DRMHDF5StationListWriter(HDF5StationListWriter):
             self._h5file['DRM_QA_Data/xyz'][0, :] = station.x
 
         if self._progressive_mode:
-            self._write_station_progressive_drm(index, zz, ee, nn, t, is_QA)
+            self._write_qa_progressive(zz, ee, nn, t)
         else:
             self._velocities[index] = (zz, ee, nn, t, is_QA)
             self._tstart = min(t[0],  self._tstart)
@@ -220,45 +237,69 @@ class DRMHDF5StationListWriter(HDF5StationListWriter):
             self._dt     = t[1] - t[0]
 
     # -------------------------------------------------------------------------
-    # _write_station_progressive_drm  (internal)
+    # progressive mode  (internal)
     # -------------------------------------------------------------------------
 
-    def _write_station_progressive_drm(self, index, zz, ee, nn, t, is_QA):
-        """Interpolate, derive, integrate and write one DRM station."""
+    def _on_grid(self, t, y):
+        """y(t) on the output grid: a copy when t is already that grid, else
+        np.interp with the end values held (the rule of _interpolate)."""
+        tf = self._t_final
+        if t.shape == tf.shape and np.array_equal(t, tf):
+            return y
+        return np.interp(tf, t, y, left=y[0], right=y[-1])
 
-        t_final = self._t_final
-        dt      = self._dt
+    def _buffer_station(self, index, station, zz, ee, nn, t):
+        """Put one boundary station, on the output grid, into the block buffer.
 
-        ve = _interpolate(t, ee, t_final)
-        vn = _interpolate(t, nn, t_final)
-        vz = _interpolate(t, zz, t_final)
+        The buffer holds its own copy, so the caller may clear the station's
+        response right after this call.
+        """
+        k = self._nbuf
+        self._buf_idx[k] = index
+        self._buf_xyz[k] = station.x
+        self._buf_int[k] = station.is_internal
+        for c, y in enumerate((ee, nn, zz)):            # rows 3i, 3i+1, 3i+2 = E, N, Z
+            self._buf_vel[k, c] = self._on_grid(t, y)
+        self._nbuf += 1
+        if self._nbuf == self._block:
+            self._flush_block()
 
-        Nt = len(ve)
-        ae = np.zeros(Nt); ae[1:] = (ve[1:] - ve[:-1]) / dt
-        an = np.zeros(Nt); an[1:] = (vn[1:] - vn[:-1]) / dt
-        az = np.zeros(Nt); az[1:] = (vz[1:] - vz[:-1]) / dt
+    def _flush_block(self):
+        """Write the buffered boundary stations to /DRM_Data: one slice per
+        dataset for every run of contiguous indices, then one flush."""
+        n = self._nbuf
+        if n == 0:
+            return
+        idx = self._buf_idx[:n]
+        order = np.argsort(idx, kind='stable')
+        idx = idx[order]
+        vel = self._buf_vel[:n][order]                   # (n, 3, nt)
+        nt = vel.shape[2]
+        acc, dis = _hw._derive(vel.reshape(3 * n, nt), self._t_final, self._dt)
+        acc = acc.reshape(n, 3, nt); dis = dis.reshape(n, 3, nt)
+        xyz = self._buf_xyz[:n][order]; internal = self._buf_int[:n][order]
+        d = self._h5file['DRM_Data']
+        breaks = np.flatnonzero(np.diff(idx) != 1) + 1
+        for a, b in zip(np.r_[0, breaks], np.r_[breaks, n]):
+            i0, i1 = int(idx[a]), int(idx[b - 1]) + 1
+            d['xyz'][i0:i1] = xyz[a:b]
+            d['internal'][i0:i1] = internal[a:b]
+            d['velocity'][3 * i0:3 * i1] = vel[a:b].reshape(-1, nt)
+            d['displacement'][3 * i0:3 * i1] = dis[a:b].reshape(-1, nt)
+            d['acceleration'][3 * i0:3 * i1] = acc[a:b].reshape(-1, nt)
+        # boundary stations written so far (a count, not a row position)
+        d.attrs['n_written'] = int(d.attrs.get('n_written', 0)) + n
+        self._h5file.flush()
+        self._nbuf = 0
 
-        de = cumulative_trapezoid(ve, t_final, initial=0.)
-        dn = cumulative_trapezoid(vn, t_final, initial=0.)
-        dz = cumulative_trapezoid(vz, t_final, initial=0.)
-
-        if not is_QA:
-            row = 3 * index
-            grp = self._h5file['DRM_Data']
-        else:
-            row = 0
-            grp = self._h5file['DRM_QA_Data']
-
-        grp['velocity'][row,     :] = ve
-        grp['velocity'][row + 1, :] = vn
-        grp['velocity'][row + 2, :] = vz
-        grp['displacement'][row,     :] = de
-        grp['displacement'][row + 1, :] = dn
-        grp['displacement'][row + 2, :] = dz
-        grp['acceleration'][row,     :] = ae
-        grp['acceleration'][row + 1, :] = an
-        grp['acceleration'][row + 2, :] = az
-
+    def _write_qa_progressive(self, zz, ee, nn, t):
+        """Interpolate, derive, integrate and write the QA station."""
+        vel = np.array([self._on_grid(t, y) for y in (ee, nn, zz)])
+        acc, dis = _hw._derive(vel, self._t_final, self._dt)
+        grp = self._h5file['DRM_QA_Data']
+        grp['velocity'][...] = vel
+        grp['displacement'][...] = dis
+        grp['acceleration'][...] = acc
         self._h5file.flush()
 
     # -------------------------------------------------------------------------
@@ -268,11 +309,12 @@ class DRMHDF5StationListWriter(HDF5StationListWriter):
     def close(self):
         """Finalize and close the DRM HDF5 file.
 
-        Progressive: all data already written -- just close.
+        Progressive: write the last, partial block and close.
         Legacy: interpolate/integrate all accumulated data in batch.
         """
         if self._progressive_mode:
-            print("[WRITER] Progressive mode: closing file (all data already written)")
+            self._flush_block()
+            print("[WRITER] Progressive mode: closing file (all data written)")
             self._h5file.close()
             return
 

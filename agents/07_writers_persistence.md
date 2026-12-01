@@ -80,10 +80,10 @@ class HDF5StationListWriter(StationListWriter):
 
 | | `writer_mode='legacy'` (default) | `writer_mode='progressive'` |
 |---|---|---|
-| When each station is written | Accumulated in an in-RAM dict; everything is interpolated/integrated/written only at `close()` | Immediately on `write_station()`, followed by `h5file.flush()` |
-| RAM | O(nstations) — grows with station count | O(1) per station — critical for DRM with thousands of stations |
+| When each station is written | Accumulated in an in-RAM dict; everything is interpolated/integrated/written only at `close()` | Interpolated on `write_station()` into a block buffer; one slice per dataset and one `h5file.flush()` per block (and at `close()` for the last, partial block) |
+| RAM | O(nstations) — grows with station count | One block: `_block_stations` = min(256 MB, 5 % of the available RAM) / (9·nt·8 B) stations — critical for DRM with thousands of stations |
 | Extra `initialize()` args required | None (uses `num_samples`) | `tmin`, `tmax`, `dt` — missing any raises an explicit `ValueError` |
-| Crash resilience | If the job dies before `close()`, everything is lost | Each already-written station survives a later crash |
+| Crash resilience | If the job dies before `close()`, everything is lost | Each already-flushed block survives a later crash; `/Data.attrs['n_written']` counts the stations written |
 | Final time grid | `t_final = arange(tstart_real, tend_real + dt/2, dt)` — built from what actually arrived | `t_final = arange(tmin, tmax, dt)` — fixed, defined up front |
 
 **On-disk schema (identical in both modes)**:
@@ -106,6 +106,20 @@ Row layout for station index `i`: `row = 3*i` → `row`=E, `row+1`=N,
 `Data/data_location[i] == 3*i`. Note that `xyz` is (North, East, depth) while
 the motion rows are (East, North, down) — on purpose; see
 `12_coordinates_and_conventions.md`.
+
+Progressive-mode internals (`hdf5stationlistwriter.py`): `_buffer_station`
+interpolates with `np.interp(t_final, t, y, left=y[0], right=y[-1])` (same
+rule as the legacy `interp1d` with clamped ends) or copies when
+`t == t_final`; `_flush_block` sorts the buffer by station index and writes
+one slice per run of contiguous indices, so non-contiguous and out-of-order
+indices (the batched Stage 2 delivers blocks in arrival order) are fine.
+Signal datasets are chunked in `(_chunk_rows(nt, nstations), nt)`: whole
+stations, about 64 KB (5x faster writes than one station per chunk, same
+single-station read time; 1 MB chunks exceed HDF5's default chunk cache and
+make single-station reads about 36x slower). `n_written` is a **count of stations
+written, not a row position**: rows past it are unwritten zeros only when the
+blocks were written in index order. Legacy mode is unchanged (chunks
+`(3, nt)`, `interp1d`).
 
 `acceleration` and `displacement` are derived from `velocity` inside the
 writer itself (not by the engine): backward finite difference for
@@ -139,6 +153,12 @@ class DRMHDF5StationListWriter(HDF5StationListWriter):
   be RAM-prohibitive.
 - `self.nstations = station_list.nstations - 1` — **excludes the QA
   station** (always the last in the list) from the `/DRM_Data` count.
+- Progressive mode uses the same block buffer, `np.interp`/direct copy and
+  64 KB chunks as the generic writer (helpers `_block_stations`,
+  `_chunk_rows`, `_derive` of `hdf5stationlistwriter.py`) for `/DRM_Data`
+  only, rows E, N, Z (down) at `3*i`; `/DRM_Data.attrs['n_written']` counts
+  boundary stations. The QA station never enters the buffer: it is written to
+  `/DRM_QA_Data` (one `(3, nt)` chunk) as soon as it arrives.
 - The QA station is identified by
   `station.metadata.get("name") == "QA"` — any DRM receiver (`DRMBox`,
   `SurfaceGrid`, `PointCloudDRMReceiver`) must automatically append that

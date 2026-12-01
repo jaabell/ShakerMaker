@@ -35,6 +35,16 @@ It checks properties that only show up under MPI:
 12. Grouped Stage 2 (SM_S2_GROUP=1, several chunks) gives the per-station
    path's motions to its single-precision round-off (1e-5), on the fault (few
    stations) and on the DRM box, with the same time grid.
+13. Batched Stage 2 (>= 4 ranks, >= 8 stations per rank: rank 0 writes, the
+   other ranks send blocks of stations, received in arrival order) gives the
+   one-rank motions bit for bit, for HDF5StationListWriter and
+   DRMHDF5StationListWriter, 'progressive' and 'legacy', with every rank, with
+   4 ranks when more are running (5 ranks make unequal blocks), with rank 1
+   slowed down (the blocks then reach the writer out of order), and with
+   SM_S2_BATCH=0. The one- and four-rank runs use a sub-communicator; run the
+   contract with -n 5 as well to cover five ranks. Also with tmin = 0.25 and
+   no writer (run_fast): the responses rank 0 holds are those of one rank,
+   time grid included, batched and per-station.
 
 Prints ENGINE_MPI_CONTRACT_PASS on rank 0 when everything holds. Work files go
 to SM_TEST_WORKDIR (default ./_engine_contract_work, removed at the end); it
@@ -69,7 +79,7 @@ TMIN, TMAX = 0.0, 8.0
 SLOW_CLOSE = float(os.environ.get("SM_TEST_SLOW_CLOSE", "35"))
 ENV_KEYS = ("SM_GF_STATIC", "SM_GF_RANK0_COMPUTE", "SM_S2_SPLIT", "SM_GF_BATCH", "SM_GF_F32",
             "SM_S2_CONV", "SM_S0_LEGACY", "SM_S2_GROUP", "SM_S2_ORDER", "SM_S2_CHUNK",
-            "SM_S2_FUSED")
+            "SM_S2_FUSED", "SM_S2_BATCH")
 
 WORK = os.path.abspath(os.environ.get("SM_TEST_WORKDIR", "_engine_contract_work"))
 
@@ -345,6 +355,120 @@ def main():
                 check(v.shape == ref.shape and max_rel(v, ref) < 1e-5,
                       f"stage 2 grouped vs per-station ({tag}), {k}: max rel diff "
                       f"{max_rel(v, ref) if v.shape == ref.shape else 'shape mismatch'}")
+    with_env()
+
+    # ---------------------------------------------------------------- 13
+    import shakermaker.shakermaker as sm_mod
+
+    def on_ranks(n, fn):
+        """Call fn() with the engine seeing only world ranks 0..n-1 (the others wait)."""
+        sub = comm.Split(0 if rank < n else MPI.UNDEFINED, rank)
+        saved = (sm_mod.comm, sm_mod.rank, sm_mod.nprocs)
+        try:
+            if sub != MPI.COMM_NULL:
+                sm_mod.comm, sm_mod.rank, sm_mod.nprocs = sub, sub.rank, sub.size
+                fn()
+        finally:
+            sm_mod.comm, sm_mod.rank, sm_mod.nprocs = saved
+            if sub != MPI.COMM_NULL:
+                sub.Free()
+        comm.Barrier()
+
+    order = []
+
+    def recording(cls):
+        class Recording(cls):
+            def write_station(self, station, index):
+                order.append(index)
+                super().write_station(station, index)
+        return Recording
+
+    orig_fast = ShakerMaker._call_core_fast
+
+    def slow_rank1(self, *a, **k):
+        # the first core call of engine rank 1 waits, so its first block arrives last
+        if sm_mod.rank == 1 and not getattr(slow_rank1, "done", False):
+            slow_rank1.done = True
+            time.sleep(1.0)
+        return orig_fast(self, *a, **k)
+
+    def grid_stations():
+        # 48 surface stations: batched with up to 6 ranks
+        return StationList([Station([2.0 + 1.0 * i, -3.0 + 1.2 * j, 0.0], metadata={"name": f"g{i}{j}"})
+                            for i in range(8) for j in range(6)], {})
+
+    fields = ["velocity", "displacement", "acceleration"]
+    for tag, grp, w_cls, mk in (
+            ("grid", "Data", HDF5StationListWriter,
+             lambda: ShakerMaker(SCEC_LOH_1(), fault_sources(), grid_stations())),
+            ("drm", "DRM_Data", DRMHDF5StationListWriter,
+             lambda: ShakerMaker(SCEC_LOH_1(), fault_sources(),
+                                 DRMBox([6.0, 8.0, 0.0], [4, 4, 2], [0.005] * 3, metadata={"name": "b"})))):
+        with_env()
+        db = p(f"gf_s2b_{tag}.h5")
+        m = mk()
+        run_stage(m, 0, db, **STAGE0)
+        run_stage(m, 1, db)
+        groups = [grp, "DRM_QA_Data"] if grp == "DRM_Data" else [grp]
+        for mode in ("progressive", "legacy"):
+            runs = [("1 rank", 1, {}, False), (f"{nprocs} ranks", nprocs, {}, False),
+                    (f"{nprocs} ranks, rank 1 slowed", nprocs, {}, True),
+                    (f"{nprocs} ranks, SM_S2_BATCH=0", nprocs, {"SM_S2_BATCH": 0}, False)]
+            if nprocs > 4:
+                runs.insert(1, ("4 ranks", 4, {}, False))
+            res, orders = {}, {}
+            for label, n, env, slow in runs:
+                with_env(**env)
+                out = p(f"s2b_{tag}_{mode}_{len(res)}.h5")
+                order.clear()
+                slow_rank1.done = False
+                ShakerMaker._call_core_fast = slow_rank1 if slow else orig_fast
+
+                def go():
+                    mk().run_nearest(stage=2, h5_database_name=db, showProgress=False,
+                                     writer=recording(w_cls)(out), writer_mode=mode,
+                                     tmin=TMIN, tmax=TMAX, **FK)
+                on_ranks(n, go)
+                ShakerMaker._call_core_fast = orig_fast
+                if rank == 0:
+                    res[label] = read(out, groups, fields)
+                    orders[label] = list(order)
+            if rank == 0:
+                ref = res["1 rank"]
+                for label, v in res.items():
+                    if label == "1 rank":
+                        continue
+                    check(len(v) == len(ref) and all(np.array_equal(v[k], ref[k]) for k in ref),
+                          f"stage 2 {label} == 1 rank bit for bit ({tag}, {mode})")
+                if nprocs >= 4:
+                    slowed = orders[f"{nprocs} ranks, rank 1 slowed"]
+                    check(slowed != sorted(slowed),
+                          f"stage 2 batched writer took blocks out of order with rank 1 slowed "
+                          f"({tag}, {mode}; first station written {slowed[0]})")
+    # tmin != 0 and no writer: rank 0 keeps every response in memory
+    db = p("gf_s2b_grid.h5")
+    resp = {}
+    for label, n, env in (("1 rank", 1, {}), (f"{nprocs} ranks", nprocs, {}),
+                          (f"{nprocs} ranks, SM_S2_BATCH=0", nprocs, {"SM_S2_BATCH": 0})):
+        with_env(**env)
+        holder = {}
+
+        def go_none():
+            m_ = ShakerMaker(SCEC_LOH_1(), fault_sources(), grid_stations())
+            m_.run_fast(h5_database_name=db, writer=None, tmin=0.25, tmax=TMAX, showProgress=False, **FK)
+            holder["m"] = m_
+        on_ranks(n, go_none)
+        if rank == 0:
+            rr = holder["m"]._receivers
+            resp[label] = [rr.get_station_by_id(i).get_response() for i in range(rr.nstations)]
+    if rank == 0:
+        ref = resp["1 rank"]
+        for label, v in resp.items():
+            if label == "1 rank":
+                continue
+            same = all(len(a) == len(b) and all(x.shape == y.shape and np.array_equal(x, y) for x, y in zip(a, b))
+                       for a, b in zip(v, ref))
+            check(same, f"stage 2 tmin=0.25, no writer: {label} == 1 rank (responses and time grid)")
     with_env()
 
     # ---------------------------------------------------------------- 11

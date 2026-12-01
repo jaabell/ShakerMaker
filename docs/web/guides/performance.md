@@ -278,6 +278,71 @@ Green's functions.
 
 The crust cache alone is bit-identical and saves ~10 %.
 
+### Many receivers: batched Stage 2 and block writes
+
+With many receivers and few sources the useful work per receiver is small and
+Stage 2 was bound by writing. On a cube of 132 651 receivers every 20 m
+(LOH.1, one point source, 250 samples of 0.01 s, 4 743 Green's functions)
+with 10 ranks, the computation (FK core, STF convolution, database reads)
+added up to about 15 s, but the stage took 339.5 s: rank 0 spent 312 s in
+`write_station` and the other ranks 321 s waiting to send. Four causes:
+
+- the progressive writer made 11 h5py writes and one file flush per station
+  and built three `interp1d` objects per station;
+- each station sat in its own `(3, nt)` chunk, so the chunk index grew with
+  the receivers;
+- the per-station loop sends in lockstep: the `Send` of station `i` waits
+  until rank 0, which also computes its own share, reaches `i`;
+- every receiver read and decompressed its slot again (132 651 reads for
+  4 743 slots).
+
+What changed, without new settings (sizes come from the available RAM, the
+number of ranks and the record length):
+
+- **block writes**: both progressive writers (`HDF5StationListWriter`,
+  `DRMHDF5StationListWriter`) buffer stations and write one slice per dataset
+  and one flush per block of min(256 MB, 5 % of the available RAM). They
+  interpolate with `np.interp` (same end clamping as before) and copy a
+  station that is already on the output grid. `/Data.attrs['n_written']`
+  (`/DRM_Data` for DRM) counts the stations written;
+- **chunks of whole stations of about 64 KB**. In a serial profile of
+  the writer for that cube, writing took 14.9 s with one station per chunk,
+  3.1 s with 64 KB, 4.2 s with 256 KB and 8.6 s with 1 MB; reading one
+  station at random took 0.02 ms with one station per chunk, 0.019 ms with
+  64 KB and 0.72 ms with 1 MB (above HDF5's default 1 MB chunk cache);
+- **batched messages with a dedicated writer**: with at least 4 ranks and 8
+  stations per rank, rank 0 only receives and writes, and ranks 1..P-1
+  compute blocks of contiguous stations and send one message per block
+  (about 4 MB, at least 4 blocks per rank, up to 4 messages in flight). Rank
+  0 takes the blocks in arrival order, so a slow rank does not hold back the
+  others. Below those thresholds, or with `SM_S2_BATCH=0`, the per-station
+  loop is used (few stations with many sources keep every rank computing);
+- **Green's function slots kept in RAM** per rank, up to 30 % of the
+  available RAM split over the ranks, so receivers that share a slot read it
+  once.
+
+`psutil` gives the available RAM; without it 2 GB is assumed. The motions are
+bit-identical to the previous code for both writers, `progressive` and
+`legacy`, with 1, 2, 4, 5 and 10 ranks (on a station on the output grid the
+values are copied; elsewhere `np.interp` and `interp1d` agree on every case
+measured, though they could differ by one ulp at an exact grid node).
+
+Stage 2 of the cube above, 10 ranks:
+
+| Step | Stage 2 |
+|---|---|
+| previous code | 339.5 s |
+| block writes | 52.3 s |
+| + `np.interp` | 37.0 s |
+| + batched messages (`SM_S2_BATCH=0`: 35.9-37.1 s) | 28.6-32.0 s |
+| + slot cache and 64 KB chunks | **18.7-19.6 s** |
+
+A fault of 400 sources and 60 stations stays on the per-station loop and
+takes the same time as before (3.9 s, now 4.0 s with 10 ranks). The
+existing grouped path (`SM_S2_GROUP=1`) also writes station by station and
+gains from the new writer (393 s to 55 s on the cube), but in this regime it
+is slower than the batched path because it reduces each chunk to rank 0.
+
 ### Grouped Stage 2 (`SM_S2_GROUP=1`)
 
 For one source, `subfocal` combines the components of the slot's Green's

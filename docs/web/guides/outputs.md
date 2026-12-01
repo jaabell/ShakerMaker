@@ -122,10 +122,10 @@ Both writers accept `writer_mode=` and behave very differently in memory:
 
 | | `legacy` (default) | `progressive` |
 |---|---|---|
-| When data is written | all at once in `close()` | each station, immediately |
-| Memory | holds every response until the end | **O(1)** — one station at a time |
+| When data is written | all at once in `close()` | in blocks of stations as they arrive |
+| Memory | holds every response until the end | **bounded** — one block (min(256 MB, 5 % of the free RAM)) |
 | Time grid | inferred from the responses | you give `tmin`, `tmax`, `dt` up front |
-| Crash safety | lose everything if it dies | file flushed after every station |
+| Crash safety | lose everything if it dies | file flushed after every block |
 | Use it for | small runs, legacy workflows | large DRM runs (thousands of nodes) |
 
 ```python
@@ -135,8 +135,22 @@ model.run(dt=0.025, nfft=2048, tb=1000, dk=0.1, tmax=30,
 ```
 
 Progressive mode pre-allocates the datasets to `nt = len(arange(tmin, tmax, dt))`
-samples, interpolates each station onto that grid, and flushes — which is why it
-needs the time window in `initialize()`.
+samples, interpolates each station onto that grid (a station already on it is
+copied), and writes and flushes once per block of stations — which is why it
+needs the time window in `initialize()`. The QA station of the DRM writer is
+written as soon as it arrives.
+
+**Chunks.** In progressive mode the signal datasets are chunked in whole
+stations of about 64 KB (`3·k` rows, `k = 64 KB / (3·nt·8 B)`), instead of one
+station per chunk. Readers see the same rows and values; writing many
+receivers is several times faster and reading one station costs the same.
+
+**`n_written`.** `/Data.attrs['n_written']` (`/DRM_Data.attrs['n_written']` for
+the DRM writer, boundary stations only) is the number of stations written so
+far, updated at every block. It is a count, not a row position: if a run
+dies, the rows past it are unwritten zeros only when the stations arrived in
+index order, which the batched MPI Stage 2 does not guarantee (it writes
+blocks as they arrive). A complete file has `n_written == nstations`.
 
 ### Writing a custom format
 

@@ -61,6 +61,14 @@ needed even for a minimal install:
 pip install "setuptools<60.0" "numpy<2.0" wheel scipy h5py mpi4py matplotlib pandas
 ```
 
+Optional: `psutil` lets Stage 2 size its write blocks and its in-memory cache
+of Green's functions from the RAM actually available; without it ShakerMaker
+assumes 2 GB and works the same, only with smaller buffers.
+
+```bash
+pip install psutil          # or, at install time: pip install ".[perf]" --no-build-isolation
+```
+
 `setuptools<60` keeps the classic `setup.py`/`numpy.distutils` path working
 (later setuptools shadows the stdlib `distutils` and breaks it). No prebuilt
 `.so`/`.pyd` files ship in the repository — they're build artifacts and are
