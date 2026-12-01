@@ -35,3 +35,6 @@ examples/10_ffsp/ffsp.h5
 examples/13_shakermaker_sw4/compare_*.png
 examples/**/_output/
 examples/16_run_inter/*.png
+
+# Per-machine overrides of the Windows build template
+shakermaker_windows_compilation_files/SCRIPTS/shakermaker.local.cfg

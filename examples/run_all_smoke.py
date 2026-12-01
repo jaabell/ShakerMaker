@@ -13,6 +13,7 @@
 
 import glob
 import os
+import shlex
 import shutil
 import subprocess
 import sys
@@ -64,7 +65,8 @@ def main():
     timeout = float(arg_value("--timeout", 1800))
     nmpi = int(arg_value("--mpi", 0))
     nslow = int(arg_value("--np", 6))
-    launcher = os.environ.get("SM_MPIRUN") or shutil.which("mpirun") or shutil.which("mpiexec")
+    # SM_MPIRUN may carry flags, e.g. "mpirun --oversubscribe"
+    launcher = shlex.split(os.environ.get("SM_MPIRUN") or shutil.which("mpirun") or shutil.which("mpiexec") or "")
     # Make the repo root importable so examples run from a source checkout
     # without `pip install` (shakermaker resolves to the local package tree).
     env = dict(os.environ)
@@ -81,7 +83,7 @@ def main():
         rel = os.path.relpath(s, HERE)
         cmd = [sys.executable, s]
         if rel.split(os.sep)[0] in SLOW_DIRS and launcher:
-            cmd = [launcher, "-n", str(nslow)] + cmd
+            cmd = launcher + ["-n", str(nslow)] + cmd
             rel += f" (-n {nslow})"
         code, out = run(cmd, os.path.dirname(s), env, timeout)
         if code == 0:
@@ -101,11 +103,11 @@ def main():
         contracts = sorted(glob.glob(os.path.join(REPO_ROOT, "tests", "*", "mpi_*.py")))
         for c in contracts:
             name = os.path.relpath(c, REPO_ROOT)
-            if launcher is None:
+            if not launcher:
                 report(name, "SKIP")
                 continue
             module = os.path.splitext(name)[0].replace(os.sep, ".")
-            code, out = run([launcher, "-n", str(nmpi), sys.executable, "-m", module],
+            code, out = run(launcher + ["-n", str(nmpi), sys.executable, "-m", module],
                             REPO_ROOT, env, timeout)
             ok = code == 0 and "_PASS" in out
             report(f"{name} (mpirun -n {nmpi})", "PASS" if ok else "FAIL", out)

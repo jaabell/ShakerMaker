@@ -222,6 +222,25 @@ class PostInstallCommand(_install):
 class InplaceBuildExt(_build_ext):
     """build_ext that also compiles FFSP when building in place (setup.py build_ext --inplace)."""
 
+    def initialize_options(self):
+        _build_ext.initialize_options(self)
+        if sys.platform == 'win32':
+            # numpy's CPU-dispatch probing is useless here (no SIMD sources) and, with MSVC,
+            # every probe appends the whole INCLUDE path again to the compiler: on a clean
+            # build the cl.exe command line grows past the 32767-character Windows limit
+            # and the first build dies with "[WinError 206] The filename or extension is
+            # too long" (a second run only worked because the probes were then cached).
+            self.disable_optimization = True
+
+    def build_extension(self, ext):
+        if sys.platform == 'win32':
+            # Belt and braces for the same WinError 206: drop repeated include directories.
+            for holder in (self.compiler, type(self.compiler)):
+                dirs = getattr(holder, 'include_dirs', None)
+                if isinstance(dirs, list):
+                    dirs[:] = list(dict.fromkeys(dirs))
+        _build_ext.build_extension(self, ext)
+
     def run(self):
         _build_ext.run(self)
         if self.inplace and not on_rtd:

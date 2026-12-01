@@ -80,7 +80,8 @@ COMPILER_DIR        = C:\shakermaker_compiler
 
 # Full path to your ShakerMaker source repository
 # This path may contain spaces — the junction script handles it
-SHAKERMAKER_SOURCE  = C:\path\to\your\ShakerMaker
+# OPTIONAL - when omitted, the repository that contains these scripts is used
+# SHAKERMAKER_SOURCE  = C:\path\to\your\ShakerMaker
 
 # Python packages to install in the virtual environment
 # Add any additional packages you need here
@@ -142,6 +143,8 @@ For a fresh installation on a new machine, choose **[4] Run All Steps in Order**
 
 The single source of truth for all scripts. All paths, version numbers, virtual environment names, and Python dependencies are defined here. No other file needs to be edited.
 
+Personal values (for example `SHAKERMAKER_SOURCE`) can go in an optional `SCRIPTS\shakermaker.local.cfg`, which is ignored by git and overrides the template. The junction script writes the validated source path there, so the tracked `shakermaker.cfg` stays unmodified.
+
 ---
 
 ### `00_shakermaker_common.ps1` — Shared Functions
@@ -177,10 +180,10 @@ The ShakerMaker source repository may live inside a path with spaces (for exampl
 
 **What it does:**
 
-- **STEP 1** — Checks if a junction already exists at `COMPILER_DIR\ShakerMaker`. If it does, asks whether to replace it (Enter = Yes)
-- **STEP 2** — If `SHAKERMAKER_SOURCE` is defined in `shakermaker.cfg`, offers to use it directly. Otherwise asks the user to enter the path interactively. Validates that the path exists and contains `setup.py`
+- **STEP 1** — Locates the source: `SHAKERMAKER_SOURCE` from `shakermaker.cfg` if it points to a valid repo, otherwise the repository these scripts live in. Only asks for a path when neither works
+- **STEP 2** — Checks the junction at `COMPILER_DIR\ShakerMaker`. If it already points to the source nothing is done; if it points elsewhere it is replaced
 - **STEP 3** — Creates the `COMPILER_DIR` folder if it does not exist, then creates the junction using `mklink /J`
-- **STEP 4** — Saves the validated source path back to `shakermaker.cfg` so the build script can find it automatically
+- **STEP 4** — Saves the source path to `shakermaker.local.cfg` (ignored by git) only when it was typed by hand
 - **STEP 5** — Verifies the junction is a valid reparse point and that `setup.py` is reachable through it
 
 **Result:** `C:\shakermaker_compiler\ShakerMaker\` → your actual repository
@@ -191,9 +194,9 @@ The ShakerMaker source repository may live inside a path with spaces (for exampl
 
 **What it does:**
 
-- **STEP 1** — Pre-build checks: verifies junction, virtual environment, Visual Studio, and Intel `ifx` compiler are all present
+- **STEP 1** — Pre-build checks: verifies junction, virtual environment, Visual Studio, and Intel `ifx` compiler are all present, and that the installed `.pyd` files are not locked by a running Python/Jupyter session
 - **STEP 2** — Creates the `ifort.bat` wrapper — Intel oneAPI 2025.x ships `ifx.exe` but NumPy's f2py looks for `ifort.exe`; this wrapper redirects `ifort` calls to `ifx`
-- **STEP 3** — Launches a CMD subprocess with the full build environment initialized (VsDevCmd + setvars + venv + Intel paths) and runs `python setup.py install`. If the first attempt fails due to Windows path-length limits (`WinError 206`), automatically retries using the compilation cache
+- **STEP 3** — Launches a CMD subprocess with the full build environment initialized (VsDevCmd + setvars + venv + Intel paths) and runs `python setup.py install`. A failed attempt is retried once
 - **STEP 4** — Cleans any stale `sitecustomize.py` files and writes a fresh one to both the venv and the Python base site-packages. This file sets Intel MPI environment variables (`I_MPI_FABRICS`, `FI_PROVIDER`) and DLL paths so ShakerMaker can be imported from Jupyter, VS Code, or any launcher without manual setup
 - **STEP 4b** — Adds Intel compiler and MPI paths to the Windows system PATH permanently. This allows `mpiexec` to be called from any CMD window without running `setvars.bat` first. **Requires Administrator rights**
 - **STEP 5** — Smoke test: runs `from shakermaker import core` inside an initialized CMD to verify the build succeeded
@@ -202,7 +205,7 @@ The ShakerMaker source repository may live inside a path with spaces (for exampl
 
 `VsDevCmd.bat` and `setvars.bat` modify PATH and environment variables of the calling shell. This only works correctly in CMD. The script launches a temporary `.bat` file as a subprocess to handle this.
 
-> **Note on first-time compilation:** If the virtual environment name is long, the first build attempt may fail with `WinError 206`. The script detects this automatically and retries — the second attempt uses the compilation cache and succeeds.
+> **Note on first-time compilation:** two causes used to make the first build of a session fail or hang, and both are fixed. (1) `WinError 206`: NumPy's CPU-feature probing repeated the whole `INCLUDE` path on the `cl.exe` command line until it exceeded the Windows limit; `setup.py` now disables that probing on Windows. (2) The script appeared frozen after compiling because `Start-Process -Wait` also waits for `vctip.exe`, a telemetry process the MSVC compiler leaves running; the scripts now wait only for the build itself.
 
 ---
 
@@ -265,7 +268,11 @@ Step 3 was not run as Administrator so the Intel MPI path was not added to the s
 
 ### Build fails with `WinError 206: The filename or extension is too long`
 
-The script retries automatically. If it still fails, use a shorter virtual environment name in `shakermaker.cfg` (e.g. `sm_venv`).
+This should no longer happen (see the note in the build section). If it does, check that `setup.py` is up to date, delete the `build` folder of the repository and run Step 3 again.
+
+### Build stops with "ShakerMaker is loaded by a running Python process"
+
+Windows cannot overwrite a `.pyd` that is in use. Close the Jupyter kernels and Python sessions that imported `shakermaker`, then run Step 3 again.
 
 ### `DLL load failed while importing core`
 

@@ -1671,7 +1671,7 @@ class ShakerMaker:
         # original round-robin loop.
         _dyn = use_mpi and nprocs > 1 and os.environ.get("SM_GF_STATIC", "0") != "1"
         if _dyn:
-            import zlib, threading, queue, time as _time
+            import zlib, queue, time as _time
             TAG_TASK, TAG_HDR, TAG_T0, TAG_DATA = 7101, 7102, 7103, 7104
             STOP = np.array([-1], dtype=np.int64)
 
@@ -3350,6 +3350,7 @@ class ShakerMaker:
         from shakermaker import run_inter as _ri
         if h5_database_name is None:
             raise ValueError("run_inter needs h5_database_name")
+        _NODE_MONITOR.start()
         core_kw = dict(dt=dt, nfft=nfft, tb=tb, smth=smth, sigma=sigma, taper=taper, wc1=wc1, wc2=wc2,
                        pmin=pmin, pmax=pmax, dk=dk, nx=nx, kc=kc, verbose=verbose, debugMPI=debugMPI,
                        showProgress=showProgress)
