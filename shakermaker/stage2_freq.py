@@ -500,8 +500,22 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
                                + "; ".join(f"rank {r}: {f}" for r, f in failures))
         gpu_kernel = _gpu_kernel(cupy)
         # node spectra of the current level: one buffer of the largest level, allocated once (the preflight
-        # counts one level, so two must never be on the device at the same time); none without own receivers
-        d_level = cupy.empty((level_rows, 8, nf), np.complex64) if n_own else None
+        # counts one level, so two must never be on the device at the same time); none without own receivers.
+        # gpu_device(need)'s preflight above reads free memory before any rank has allocated anything, so two
+        # ranks sharing one card can each see enough free memory and both pass, then race for it here: agree
+        # again after the actual allocation, the same way as the preflight, instead of letting one rank's
+        # cupy.cuda.memory.OutOfMemoryError diverge the ranks into a hang at the next collective call.
+        try:
+            d_level = cupy.empty((level_rows, 8, nf), np.complex64) if n_own else None
+            failure = None
+        except Exception as exc:
+            d_level, failure = None, str(exc)
+        every = comm.allgather(failure) if use_mpi and nprocs > 1 else [failure]
+        failures = [(r, f) for r, f in enumerate(every) if f]
+        if failures:
+            hm.close(); hg.close()
+            raise RuntimeError("backend='gpu' ran out of device memory on allocation: "
+                               + "; ".join(f"rank {r}: {f}" for r, f in failures))
         b_kf = np.full((GPU_BATCH, n_own), -1, np.int32)
         b_w = np.zeros((GPU_BATCH, n_own, 4), np.float32)
         b_coef = np.zeros((GPU_BATCH, n_own, 7), np.float32)
@@ -569,7 +583,18 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     if ckpt_every > 0 and first < len(levels):
         os.makedirs(ckpt_dir, exist_ok=True)
     if backend == 'gpu':
-        d_u = cupy.asarray(big_u[0])                       # zeros, or the checkpoint (one rupture)
+        # same race as d_level above: agree after allocating, not just at the earlier preflight.
+        try:
+            d_u = cupy.asarray(big_u[0])                    # zeros, or the checkpoint (one rupture)
+            failure = None
+        except Exception as exc:
+            d_u, failure = None, str(exc)
+        every = comm2.allgather(failure) if mpi else [failure]
+        failures = [(r, f) for r, f in enumerate(every) if f]
+        if failures:
+            hm.close(); hg.close()
+            raise RuntimeError("backend='gpu' ran out of device memory on allocation: "
+                               + "; ".join(f"rank {r}: {f}" for r, f in failures))
         del big_u
 
     crust_cache, trav = {}, {}

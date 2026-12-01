@@ -354,19 +354,33 @@ def plan(problem, resources, policy):
     gpu = resources["gpu"] if policy["device"] != "cpu" else None
     if policy["device"] == "gpu" and gpu is None:
         raise ValueError(f"policy asks for the GPU but none is usable ({resources['sources']['gpu']})")
+    # ranks sharing one device divide its memory between them; this process's own count
+    # of visible devices is the only information available here (no cross-rank gather --
+    # detect_resources() runs once per rank), so processes-per-node / devices-per-node
+    # is an estimate, not a guarantee the launcher actually spreads ranks evenly over them.
+    ranks_per_gpu = max(1, procs_per_node // max(1, gpu["count"])) if gpu else 1
     if gpu is None:
         backend, why = "cpu", resources["sources"]["gpu"]
-    elif u_bytes > GPU_U_FRACTION * gpu["mem_bytes"]:
+    elif u_bytes > GPU_U_FRACTION * gpu["mem_bytes"] / ranks_per_gpu:
         backend = "cpu"
-        why = f"U {u_bytes / GB:.1f} GB does not fit in the {gpu['name']} ({gpu['mem_bytes'] / GB:.0f} GB)"
+        why = (f"U {u_bytes / GB:.1f} GB does not fit in the {gpu['name']} "
+               f"({gpu['mem_bytes'] / GB:.0f} GB, ~{ranks_per_gpu} process(es) sharing it)")
     else:
         backend, why = "gpu", gpu["name"]
     receivers_per_proc = -(-problem["n_receivers"] // procs)
     u_proc = receivers_per_proc * 3 * problem["nf"] * item
+    # the CPU path of stage2='freq' needs numba (no NumPy fallback exists for its kernel,
+    # unlike the time-domain path's); the GPU path doesn't. An explicit request that can't
+    # be met raises, like the device='gpu' checks above; auto-selection just skips it.
+    from shakermaker.stage2_freq import numba_available
+    freq_cpu_ok = backend == "gpu" or numba_available()
     if policy["stage2"] != "auto":
         scheme = policy["stage2"]
+        if scheme == "freq" and not freq_cpu_ok:
+            raise ValueError("resources stage2='freq' on the CPU needs the optional 'numba' package "
+                             "(pip install numba); use stage2='time' or backend='gpu' instead")
     else:
-        scheme = "freq" if backend == "gpu" or u_proc <= budget else "time"
+        scheme = "freq" if (backend == "gpu" or u_proc <= budget) and freq_cpu_ok else "time"
     if scheme == "time" and backend == "gpu":
         if policy["device"] == "gpu":
             raise ValueError("policy asks for the GPU with stage2='time'; the GPU backend is frequency only")
