@@ -516,7 +516,98 @@ A DRM box of 8 179 nodes and 32 768 point sources (1 792 levels, `dt` 0.005 s,
 next cost is reading and rebuilding the decimated traces that are not in the
 per-rank cache.
 
-## 9. Open items
+## 9. How ShakerMaker chooses its resources
+
+`run_inter` starts with a resource plan (`shakermaker/planner.py`). The user
+fixes the physics (`dt`, band, `freq_cut`, `tmax`, sources, box, tolerances);
+the planner detects what the machine or the job offers, applies an optional
+policy and prints one line on rank 0 (here the N2_s2 box, 8 179 receivers and
+4 096 subfaults at 25 Hz, on one Slurm node of 16 processes and 58 GB):
+
+```
+[plan] stage1: calls_max=465 threads=2 | stage2: backend=cpu scheme=time procs=16 threads=2 U=1.22 GB block=1547 x 6 | writer: rank0 | sources: detected(procs=mpi shared-memory split, cores=sched_getaffinity + /proc/cpuinfo, scheduler=SLURM_JOB_ID, memory=SLURM_MEM_PER_NODE, bandwidth=256 MB copy, gpu=slurm job without gpus) policy(defaults)
+```
+
+**Detection** (once per run, a fraction of a second, the 256 MB copy
+dominates; every value keeps its source):
+
+| Value | How | If it fails |
+|---|---|---|
+| processes per machine, machines | MPI shared-memory split (`Split_type`) | 1 and 1 |
+| logical and physical cores | `os.sched_getaffinity`, `/proc/cpuinfo` | `os.cpu_count()` |
+| memory of the tightest machine | smallest of `SLURM_MEM_PER_NODE` (or `SLURM_MEM_PER_CPU` x `SLURM_CPUS_ON_NODE`), the cgroup limit (v2 `memory.max`, v1 `memory.limit_in_bytes`), the HTCondor slot (`_CONDOR_MACHINE_AD`), `/proc/meminfo` `MemAvailable` or `psutil`; the minimum over machines | 2 GB per process |
+| memory bandwidth | one 256 MB copy per machine | 20 GB/s |
+| GPU | `CuPy` device count and properties, only if the policy allows it and the job has a GPU (`SLURM_JOB_GPUS`, `CUDA_VISIBLE_DEVICES`); a Slurm job without GPUs never touches CuPy | none |
+| scheduler | `SLURM_*`, `_CONDOR_*`, `PBS_*` | `none` |
+
+**Policy**, from the highest precedence down: the `resources=` argument of
+`run_inter` (a dict), `shakermaker.toml` in the working directory, then
+`~/.config/shakermaker/shakermaker.toml` (a `[resources]` table in both; read
+with `tomllib` or `tomli`, skipped with a warning when neither is installed),
+then the environment, then the defaults (everything `auto`):
+
+| Key | Environment | Values | Meaning |
+|---|---|---|---|
+| `device` | `SM_DEVICE` | `auto`, `cpu`, `gpu` | `cpu` never imports CuPy; `gpu` fails if no GPU is usable |
+| `procs_per_node` | `SM_PROCS_PER_NODE` | integer | processes per machine, for the memory and thread split |
+| `threads` | `SM_THREADS` | integer | OpenMP threads of Stage 1 and threads of Stage 2 per process |
+| `mem_gb` | `SM_MEM_GB` | GB | memory per machine available to the job |
+| `stage2` | `SM_STAGE2` | `auto`, `time`, `freq` | Stage 2 scheme |
+| `precision` | - | `complex64`, `complex128` | precision of the Stage 2 spectra `U` |
+
+```toml
+# shakermaker.toml
+[resources]
+device = "cpu"
+threads = 2
+```
+
+**Decisions** (`planner.plan`), with the memory per process = memory of the
+machine / processes per machine, and half of it as the budget of each stage:
+
+1. Stage 1: `calls_max` = all candidate distances of a level when
+   `nx x 9 x (jtop x 8 B + ntout x 4 B)` fits in the budget (one call per
+   level), else as many as fit; OpenMP threads = logical cores / processes per
+   machine (the rule of section 2).
+2. Stage 2: `backend = gpu` when a GPU is present, allowed by the policy and
+   the job, and the receiver spectra `U` (receivers x 3 x `nf` x 8 B) fit in
+   75 % of its memory; else `cpu`. `scheme = freq` when the policy says so,
+   when the GPU is used (its kernel is in frequency) or when the frequency
+   path is validated for the band; else `time`. `complex64` unless the policy
+   says otherwise.
+3. Receivers are owned by process, all sources per process; one block when
+   `U` per process fits in the budget, else blocks of receivers (sources are
+   never repeated). The time-domain path blocks on its output buffers instead:
+   2 x 3 x (`nout` + 4) x 8 B per receiver (the block buffer and its reduced
+   copy on rank 0). This replaces the fixed 1 GiB rule of `stage2_tensor`;
+   `SM_S2_CHUNK` still overrides the block.
+4. Writer on rank 0; partial files per machine allowed when there is more
+   than one machine.
+5. Ruptures per pass = min(requested, budget / `U` per process).
+
+What a later version provides (frequency Stage 2, GPU backend) is decided
+already; until it exists the line says so, for example
+`backend=cpu scheme=time (decided gpu/freq, not available yet)`, and
+`run_inter` runs the time-domain path on the CPU.
+
+**Dry run.** `run_inter(..., dry_run=True)` prints the plan and a time
+estimate and returns the plan dict without computing anything (same case):
+
+```
+[plan] estimate: stage1 ~ 6.79 h (1792 levels, 1 call(s) of 465 distances each) | stage2 ~ 0.17 h (3.35e+07 pairs, time on cpu) | bandwidth 21.3 GB/s (factor 0.94)
+```
+
+The estimate uses the constants measured on one thread of the reference PC
+(1.19 s per core call plus 0.056 s per distance at `nfft` 4096, `dt`
+0.0025 s and `freq_cut` 31.25 Hz, linear in `nfft x dt` and quadratic in the
+band; 0.33 ms per pair of 28 480 samples in the time-domain sum; 240 us per
+pair of 7 168 bins in frequency on the CPU, 9.3 us on an RTX 4050), scaled
+by the measured bandwidth. It is a lower bound: reading the nodes and
+writing the output are not included, and in the time-domain Stage 2 of today
+they are most of the time (this box took 13 300 s on 4 nodes in production;
+the pure sum above is 0.17 h on one node).
+
+## 10. Open items
 
 - With the fixed core, the station at Rrup 6.7 km shows a small pulse at
   1.0-1.7 s (5-10 % of the PGV) that neither SW4 nor the old core has. It is

@@ -63,6 +63,8 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 | `delta_v_rec` | 1e-5 km (default) | receiver depths closer than this share a level |
 | core parameters | as `run_nearest` | `dt`, `nfft`, `tb`, `dk`, `kc`, `sigma`, `taper`, `pmin`, `pmax`, `smth` |
 | `stage` | `'all'`, `1` or `2` | `1` builds the database; `2` convolves with an existing one |
+| `resources` | `None` (default) | resource policy dict (`device`, `procs_per_node`, `threads`, `mem_gb`, `stage2`, `precision`), above `shakermaker.toml` and the `SM_*` variables |
+| `dry_run` | `False` (default) | `True` prints the plan and the time estimate and returns without computing |
 
 **Time step.** `dt` is the time step of the output and is set by the model
 that reads it (for a finite element model, its stability limit). For a 20 Hz
@@ -73,6 +75,16 @@ avoid a few percent of error near 20 Hz.
 **Window.** Keep `nfft × dt` well above `tmax` (wrap-around) and `tb × dt` of a
 second or two before the first arrival. The database stores only the samples
 up to `tmax`.
+
+**Resources.** Before computing, `run_inter` detects the machine or the
+job (processes per machine, cores, memory, bandwidth, GPU, scheduler), prints
+one `[plan] ...` line and takes from it the Stage 1 `calls_max` and the Stage
+2 receiver block. Nothing has to be set; a policy can force the device, the
+threads or the memory (`resources=dict(device="cpu")`, a `shakermaker.toml`
+file or `SM_DEVICE=cpu`). `dry_run=True` prints the plan and an estimate of
+both stages without running anything, so the plan can be checked on the
+login node or on the PC before a job is launched. The rules are in
+[How ShakerMaker chooses its resources](performance.md#9-how-shakermaker-chooses-its-resources).
 
 ## One database, many ruptures
 
