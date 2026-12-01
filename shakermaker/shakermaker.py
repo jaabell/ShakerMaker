@@ -81,7 +81,9 @@ from shakermaker.faultsource import FaultSource
 from shakermaker.stationlist import StationList
 from shakermaker.stationlistwriter import StationListWriter
 from shakermaker.station import add_shifted, lagrange4_taps
-from shakermaker import core
+from shakermaker.extension_check import load_extension
+
+core = load_extension("shakermaker.core")
 
 # Windows change: the default Windows thread stack is ~1 MB, which is not
 # enough for the Fortran FK core with large nfft (e.g. 16384 needs ~4 MB).
@@ -162,14 +164,16 @@ def _perf_dump(stage, c, total):
     """Write this rank's counters for one stage to SM_PERF_JSON (if set)."""
     if not _PERF_JSON_DIR:
         return
-    import json, resource, socket
+    import json, socket
     try:
         os.makedirs(_PERF_JSON_DIR, exist_ok=True)
         rec = {"stage": stage, "rank": rank, "nprocs": nprocs,
                "host": socket.gethostname(), "wall_s": total,
                "counters_s": {k: float(v[0]) for k, v in c.items()},
-               "maxrss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0,
                "omp_num_threads": os.environ.get("OMP_NUM_THREADS")}
+        if os.name != "nt":            # the resource module does not exist on Windows
+            import resource
+            rec["maxrss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
         rec.update({k: v for k, v in _PERF_EXTRA.items()})
         with open(os.path.join(_PERF_JSON_DIR, f"{stage}_rank{rank:04d}.json"), "w") as f:
             json.dump(rec, f)
@@ -214,7 +218,8 @@ class _NodeMonitor:
 
     def start(self):
         interval = float(os.environ.get("SM_NODE_MONITOR", "0") or 0)
-        if interval <= 0 or not _PERF_JSON_DIR or self._started:
+        # The sampler reads /proc, so it is Linux only; on Windows SM_NODE_MONITOR is ignored.
+        if interval <= 0 or not _PERF_JSON_DIR or self._started or os.name == "nt":
             return
         self._started = True
         local = comm.Split_type(MPI.COMM_TYPE_SHARED) if (use_mpi and nprocs > 1) else None

@@ -14,14 +14,14 @@ in [Installation & compilation](installation.md).
 Quick version once the toolchain is in place:
 
 ```bash
-pip install "setuptools<60.0" "numpy<2.0" wheel scipy h5py mpi4py matplotlib  # numpy 1.x: build-from-source only
+pip install -r requirements-dev.txt        # the tested pins: numpy 2.2.6, meson, ninja, ...
 pip install . --no-build-isolation
 python -c "import shakermaker; print('ok')"   # Fortran core loaded
 ```
 
 | Package | Required | For |
 |---|---|---|
-| `numpy` | yes | arrays (runs on 2.x; only the build-from-source needs 1.x) |
+| `numpy` | yes | arrays; numpy >= 2.0, the same version builds and runs the Fortran extensions |
 | `scipy` | yes | signal processing, interpolation |
 | `h5py` | yes | HDF5 output (incl. the DRM layout) |
 | `matplotlib` | no | plotting |

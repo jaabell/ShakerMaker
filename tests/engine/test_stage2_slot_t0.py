@@ -14,6 +14,7 @@ import shutil
 
 import h5py
 import numpy as np
+from scipy.integrate import trapezoid
 import pytest
 
 import shakermaker.shakermaker as sm
@@ -57,7 +58,7 @@ def model_and_db(tmp_path_factory):
     crust.add_layer(0.0, 7.00, 4.00, 2.67, 1000.0, 1000.0)
     t = np.arange(0, 0.1, 0.005)
     svf = np.sin(np.pi * t / 0.1)
-    svf /= np.trapz(svf, dx=0.005)
+    svf /= trapezoid(svf, dx=0.005)
     src = PointSource([0.0, 0.0, 2.858], [358.0, 28.0, 88.0], tt=0.0, stf=Discrete(svf, t))
     box = DRMBox([6.59, 0.0, 0.0], [2, 2, 12], [0.0025] * 3, {"name": "box"})
     model = sm.ShakerMaker(crust, FaultSource([src], {"name": "f"}), box)

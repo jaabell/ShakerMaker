@@ -327,14 +327,8 @@ class FFSPSource:
             return None
         
         # Import Fortran wrapper module
-        try:
-            from shakermaker.ffsp import ffsp_core
-        except ImportError:
-            # Fallback: add ffsp directory to path
-            import sys
-            ffsp_dir = os.path.join(os.path.dirname(__file__), 'ffsp')
-            sys.path.insert(0, ffsp_dir)
-            import ffsp_core
+        from shakermaker.extension_check import load_extension
+        ffsp_core = load_extension("shakermaker.ffsp.ffsp_core")
         
         result = ffsp_core.ffsp_run_wrapper(
             self.params['id_sf_type'],

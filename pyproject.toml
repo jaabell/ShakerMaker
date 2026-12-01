@@ -1,0 +1,7 @@
+# Build requirements of the two f2py extensions (see setup.py). The tested versions of the
+# whole stack are pinned in requirements-dev.txt; build with `pip install -e .
+# --no-build-isolation` inside an environment made from it, so the extensions are built
+# against the numpy that will run them.
+[build-system]
+requires = ["setuptools>=64", "wheel", "numpy>=2.0", "meson>=1.1", "ninja"]
+build-backend = "setuptools.build_meta"

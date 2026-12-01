@@ -19,6 +19,7 @@ import os
 import tempfile
 
 import numpy as np
+from scipy.integrate import trapezoid
 
 from shakermaker import shakermaker
 from shakermaker.crustmodel import CrustModel
@@ -61,7 +62,7 @@ def make_model():
             tr = 0.2 + 0.1 * rng.random()
             t = np.linspace(0, tr, int(tr / 0.005))
             svf = np.sin(np.pi * t / tr)
-            svf /= np.trapz(svf, dx=0.005)
+            svf /= trapezoid(svf, dx=0.005)
             sources.append(PointSource([1.0 + 0.4 * i, 2.0 + 0.3 * j, 1.5 + 0.25 * j],
                                        [350 + 20 * rng.random(), 35 + 10 * rng.random(), 80 + 40 * rng.random()],
                                        tt=0.05 * i + 0.03 * j, stf=Discrete(svf * (0.5 + rng.random()), t)))

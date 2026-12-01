@@ -177,7 +177,8 @@ REF_NFFT, REF_DT = 1024, 0.01
 REF_SETS = {1: np.array([1.2]), 7: np.array([0.0, 0.05, 0.35, 1.2, 2.2, 3.7, 4.4])}
 REF_NFFTS = (512, 2048)
 REF_OUTPUTS = ("tdata", "zz", "ee", "nn", "t0")
-REF_TOL = 2e-5
+# 4e-5 off Linux: the Windows build (ifx) rounds differently from gfortran, 2.5e-5 measured on 2026-11-29
+REF_TOL = 2e-5 if sys.platform.startswith("linux") else 4e-5
 NX7_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "subgreen_reference_nx7.npz")
 NX7_SAMPLES = 1024
 NX7_TOL = 1e-6 if sys.platform.startswith("linux") else 4e-5

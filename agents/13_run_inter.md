@@ -200,6 +200,7 @@ current directory):
 
 ```python
 import numpy as np
+from scipy.integrate import trapezoid
 from shakermaker.shakermaker import ShakerMaker
 from shakermaker.crustmodel import CrustModel
 from shakermaker.faultsource import FaultSource
@@ -218,7 +219,7 @@ def fault(seed):                       # same positions, own mechanism, rupture 
     rng = np.random.default_rng(seed); src = []
     for k in range(4):
         tr = 0.2 + 0.2 * rng.random(); t = np.linspace(0, tr, 40)
-        svf = np.sin(np.pi * t / tr) ** 2; svf /= np.trapz(svf, dx=t[1] - t[0])
+        svf = np.sin(np.pi * t / tr) ** 2; svf /= trapezoid(svf, dx=t[1] - t[0])
         src.append(PointSource([1.5 + 0.2 * k, 0.5, 1.5], [360 * rng.random(), 60, 90], tt=0.2 * k * rng.random(),
                                stf=Discrete(svf, t)))
     return FaultSource(src, {"name": f"rupture{seed}"})
@@ -254,8 +255,10 @@ paths; without CuPy everything else runs as before.
    Install the CuPy wheel of that major version into the venv that runs
    ShakerMaker: `pip install cupy-cuda13x` (a CUDA 13 driver, e.g. a laptop RTX 4050
    or Blackwell nodes) or `pip install cupy-cuda12x` (CUDA 12). CuPy 14 needs
-   `numpy >= 2` (the project venvs have 2.2); with numpy 1.x pin
-   `cupy-cuda13x==13.6.0`. No CUDA toolkit is needed on the machine.
+   `numpy >= 2`, which is the project's pinned stack (numpy 2.2.6,
+   `requirements-dev.txt`, `agents/11_mpi_and_hpc.md` "Build toolchain"); only an
+   old numpy 1.x venv needs `cupy-cuda13x==13.6.0`. No CUDA toolkit is needed on
+   the machine.
 2. **Runtime libraries without a toolkit.** CuPy loads `libnvrtc`,
    `libcudart` and `libcufft` from the `nvidia-*` wheels (`nvidia-cuda-nvrtc`,
    `nvidia-cuda-runtime`, `nvidia-cufft`, `nvidia-nvjitlink` for CUDA 13; the

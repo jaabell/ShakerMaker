@@ -6,6 +6,7 @@ clear (ENV), a writer that keeps the responses in memory (_Capture) and the
 relative-error helpers (_rel, _rel_diff)."""
 
 import numpy as np
+from scipy.integrate import trapezoid
 
 import shakermaker.shakermaker as sm
 from shakermaker.crustmodel import CrustModel
@@ -46,7 +47,7 @@ def _model():
             tr = 0.2 + 0.1 * rng.random()
             t = np.linspace(0, tr, int(tr / 0.005))
             svf = np.sin(np.pi * t / tr)
-            svf /= np.trapz(svf, dx=0.005)
+            svf /= trapezoid(svf, dx=0.005)
             src.append(PointSource([1.0 + 0.4 * i, 2.0 + 0.3 * j, 1.5 + 0.25 * j],
                                    [350 + 20 * rng.random(), 35 + 10 * rng.random(), 80 + 40 * rng.random()],
                                    tt=0.05 * i + 0.03 * j, stf=Discrete(svf * (0.5 + rng.random()), t)))

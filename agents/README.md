@@ -43,7 +43,7 @@ it's grounded in; re-verify against that when in doubt.
 | [`08_drm_workflow.md`](08_drm_workflow.md) | How the DRM pieces fit together end to end: sizing, QA station, known bugs |
 | [`09_sw4_export.md`](09_sw4_export.md) | Export to SW4, coordinate convention, running SW4 externally, rebuilding `.h5drm` after |
 | [`10_plotting.md`](10_plotting.md) | `ZENTPlot`, `StationPlot`, `SourcePlot` |
-| [`11_mpi_and_hpc.md`](11_mpi_and_hpc.md) | MPI parallelism, SLURM patterns, GPU nodes for `run_inter`, known hangs (one fixed, one still partially open — documented in the source itself) |
+| [`11_mpi_and_hpc.md`](11_mpi_and_hpc.md) | MPI parallelism, SLURM patterns, GPU nodes for `run_inter`, build toolchain and pinned numpy stack (`requirements-dev.txt`, `linux_env.sh`, `cluster_env.sh`, Windows), known hangs (one fixed, one still partially open — documented in the source itself) |
 | [`12_coordinates_and_conventions.md`](12_coordinates_and_conventions.md) | Positions vs motion, component order and signs of every output, SW4 frame, the OpenSees `H5DRMLoadPattern` matrix `T` |
 | [`13_run_inter.md`](13_run_inter.md) | `run_inter`: Green's functions interpolated in distance for coherent DRM boxes — parameters by band, near-field limit and warning, one database for many ruptures; Stage 2 in the frequency domain (`stage2='freq'`, `shakermaker/stage2_freq.py`: receiver ownership per MPI rank, checkpoints and `resume`, several ruptures per pass with `ruptures=`, and how to run it on a GPU with `backend='gpu'`) |
 | [`14_validation_suite.md`](14_validation_suite.md) | `validation/`: the seven cases V1-V7 of `run` and `run_inter` against SW4 and the exact engine, `cases.toml`, thresholds, how to run and read it |

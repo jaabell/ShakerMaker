@@ -303,14 +303,57 @@ Launch MPI with `mpiexec -n N python script.py` (Intel MPI has no `mpirun`).
 Commands sent to a Windows machine through ssh are split again on the Windows
 side: a path with spaces needs **inner single quotes inside double quotes**
 (`"'C:/path with spaces/ShakerMaker'"`); without them git exits 129 and Python
-sees several arguments. The first `setup.py build_ext` of a clean tree can fail
-once and succeed the second time (numpy CPU-dispatch cache).
+sees several arguments. `tools/dev/accept.sh` runs from Git
+Bash and uses `mpiexec` there by default (`SM_MPIRUN` overrides). `SM_PERF_JSON`
+works on Windows without `maxrss_mb`; `SM_NODE_MONITOR` is ignored there (Linux
+`/proc` only).
+
+## Build toolchain (one stack on Linux, Windows and a cluster)
+
+- **Pins:** `requirements-dev.txt` at the repository root: numpy 2.2.6, scipy 1.15.3,
+  h5py 3.16.0, numba 0.67.0, mpi4py 4.1.2, meson 1.12.1, ninja 1.13.2, setuptools
+  80.9.0. Python 3.10 on every machine (numpy 2.2.6 and scipy 1.15.3 are the last
+  releases for it); 3.12 is tested too. The Windows `shakermaker.cfg` `PYTHON_DEPS`
+  carries the same pins.
+- **Build:** `python setup.py build_ext --inplace` (or `pip install -e .
+  --no-build-isolation`) builds `shakermaker.core` and `shakermaker.ffsp.ffsp_core`
+  with f2py's meson backend: gfortran on Linux, `ifx` + `cl.exe` on Windows
+  (`FC` overrides). `numpy.distutils` is not used any more. Missing meson, ninja,
+  compiler or numpy < 2 stops the build with one `setup.py: ...` line; a failed
+  build keeps the previous `.so`/`.pyd`.
+- **Import check:** `shakermaker.extension_check.load_extension` imports both
+  extensions and raises `ImportError: shakermaker.core was built with numpy X, the
+  running numpy is Y; rebuild it ...` when the numpy major versions differ (an f2py
+  module's `__version__` is the numpy it was built with), or `... is not built`.
+- **Environments:**
+  - Linux PC: `tools/dev/linux_env.sh <worktree> <venv>` (fresh venv from the pins,
+    in-place build; `PY=` picks the interpreter).
+  - Cluster: on the login node, `tools/dev/cluster_env.sh <repo> <venv>` (pins,
+    `mpi4py` compiled against the cluster MPI with `--no-binary mpi4py`, in-place
+    build); in the job, `source <venv>/bin/activate` and, when the nodes need extra libraries,
+    `export LD_LIBRARY_PATH=<LIB_STACK>/lib:$LD_LIBRARY_PATH` (`LIB_STACK` is the variable of the script; the script prints the line).
+    Never run it on the production venv.
+  - Windows: `shakermaker_windows_compilation_files/` scripts (steps 1 and 3), or
+    `pip install -r requirements-dev.txt` and `python -m pip install .
+    --no-build-isolation` in a CMD with VsDevCmd + setvars.
+    ifx needs `/names:lowercase /assume:underscore` (in `setup.py`; without them the
+    link misses `subgreen_`, `fftr_`), and the core header is `cmplx_local.h`, because
+    a `Complex.h` shadows the system `complex.h` on case-insensitive Windows and breaks
+    numpy's headers. `import shakermaker` adds `%ONEAPI_ROOT%\compiler\latest\bin` to
+    the DLL search path (Python >= 3.8 ignores `PATH` for extension DLLs), but in a bare
+    environment the import is still intermittent: known limit of 2.2.0, keep the oneAPI
+    compiler `bin` on `PATH` or run `setvars.bat`. `mpiexec` from Git Bash needs
+    `I_MPI_ROOT` (set by `setvars.bat`). An in-place build needs a `.pth` to the clone in
+    the venv for scripts run outside it.
+- **Tests** integrate with `scipy.integrate.trapezoid` (same on numpy 1.x and 2.x;
+  `np.trapz` is deprecated in numpy 2 and `np.trapezoid` does not exist in 1.x).
 
 ## Linux development environment
 
 To test MPI code on a Linux PC without touching an installed venv, build a
 throw-away worktree + venv with `tools/dev/linux_env.sh <worktree> <venv>` and run
 `tools/dev/accept.sh` (pytest, every `tests/*/mpi_*.py` under
-`mpirun --oversubscribe -n 4`, and `examples/run_all_smoke.py --pytest --mpi 4`).
+`$SM_MPIRUN -n 4`, default `mpirun --oversubscribe`, and
+`examples/run_all_smoke.py --pytest --mpi 4`).
 Local `mpirun` needs `--oversubscribe` when ranks exceed physical cores. See
 `docs/web/guides/development.md`.

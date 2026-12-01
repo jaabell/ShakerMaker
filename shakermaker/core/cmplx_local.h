@@ -1,5 +1,5 @@
 /*********************************************************
-*                       Complex.h
+*                       cmplx_local.h
 *  header file for complex data type. Source codes are in
 *  Complex.c and fft.c
 *  

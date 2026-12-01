@@ -21,8 +21,15 @@ for arg in "$@"; do
 done
 PYTHON=${PYTHON:-python}
 export OMP_NUM_THREADS=1 HDF5_USE_FILE_LOCKING=FALSE SHAKERMAKER_NO_BANNER=1 MPLBACKEND=Agg
-# run_all_smoke.py relaunches the MPI contracts through this launcher
-export SM_MPIRUN="mpirun --oversubscribe"
+# MPI launcher of every item, also read by run_all_smoke.py. Intel MPI on Windows (Git Bash) has
+# only mpiexec, which rejects --oversubscribe; set SM_MPIRUN to override (e.g. srun).
+if [ -z "${SM_MPIRUN:-}" ]; then
+    case "$(uname -s)" in
+        MINGW*|MSYS*|CYGWIN*) SM_MPIRUN=mpiexec ;;
+        *) SM_MPIRUN="mpirun --oversubscribe" ;;
+    esac
+fi
+export SM_MPIRUN
 cd "$ROOT"
 
 LOGDIR=$(mktemp -d "${TMPDIR:-/tmp}/sm_accept.XXXXXX")
@@ -44,15 +51,15 @@ run_item() {                      # run_item <label> <command...>
 
 run_item "pytest tests -q" "$PYTHON" -m pytest tests -q
 for f in tests/*/mpi_*.py; do
-    run_item "mpirun -n $NP $f" mpirun --oversubscribe -n "$NP" "$PYTHON" "$f"
+    run_item "mpirun -n $NP $f" $SM_MPIRUN -n "$NP" "$PYTHON" "$f"
 done
 # The engine contract has a path that only runs with 5 ranks.
 run_item "mpirun -n 5 tests/engine/mpi_engine_contract.py" \
-    mpirun --oversubscribe -n 5 "$PYTHON" tests/engine/mpi_engine_contract.py
+    $SM_MPIRUN -n 5 "$PYTHON" tests/engine/mpi_engine_contract.py
 run_item "run_all_smoke.py --pytest --mpi $NP" "$PYTHON" examples/run_all_smoke.py --pytest --mpi "$NP"
 if [ -n "$VALIDATION" ]; then
     run_item "validation cases ($VALIDATION)" bash -c \
-        "mpirun --oversubscribe -n $NP '$PYTHON' validation/run_case.py --tier $VALIDATION && '$PYTHON' validation/report.py --tier $VALIDATION"
+        "$SM_MPIRUN -n $NP '$PYTHON' validation/run_case.py --tier $VALIDATION && '$PYTHON' validation/report.py --tier $VALIDATION"
 fi
 
 echo

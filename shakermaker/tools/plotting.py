@@ -6,7 +6,6 @@ matplotlib.
 
 """
 
-import imp
 import numpy as np
 import matplotlib.pyplot as plt
 from shakermaker.station import Station

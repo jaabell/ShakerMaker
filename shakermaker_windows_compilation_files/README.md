@@ -37,7 +37,7 @@ Before running anything, make sure your machine has internet access and enough d
 | Visual Studio 2022 Community | 17.x | C++ compiler (`cl.exe`) |
 | Intel oneAPI Base Toolkit | 2025.x | Math Kernel Library (MKL) |
 | Intel oneAPI HPC Toolkit | 2025.x | Fortran compiler (`ifx`) and Intel MPI |
-| NumPy | 1.26.4 | Build dependency — do NOT use 2.x |
+| NumPy | 2.2.6 | Build and runtime; the same pins as `requirements-dev.txt` (with meson and ninja, which build the Fortran extensions) |
 
 ---
 
@@ -85,7 +85,7 @@ COMPILER_DIR        = C:\shakermaker_compiler
 
 # Python packages to install in the virtual environment
 # Add any additional packages you need here
-PYTHON_DEPS = numpy==1.26.4 setuptools wheel h5py mpi4py matplotlib scipy pandas
+PYTHON_DEPS = numpy==2.2.6 scipy==1.15.3 h5py==3.16.0 numba==0.67.0 mpi4py==4.1.2 meson==1.12.1 ninja==1.13.2 setuptools==80.9.0 wheel psutil pytest pandas matplotlib
 ```
 
 > **Important:** Keep `VENV_NAME` short (e.g. `sm_venv`, `shaker`). Long names cause Windows command-line length errors during compilation.
@@ -195,8 +195,8 @@ The ShakerMaker source repository may live inside a path with spaces (for exampl
 **What it does:**
 
 - **STEP 1** — Pre-build checks: verifies junction, virtual environment, Visual Studio, and Intel `ifx` compiler are all present, and that the installed `.pyd` files are not locked by a running Python/Jupyter session
-- **STEP 2** — Creates the `ifort.bat` wrapper — Intel oneAPI 2025.x ships `ifx.exe` but NumPy's f2py looks for `ifort.exe`; this wrapper redirects `ifort` calls to `ifx`
-- **STEP 3** — Launches a CMD subprocess with the full build environment initialized (VsDevCmd + setvars + venv + Intel paths) and runs `python setup.py install`. A failed attempt is retried once
+- **STEP 2** — Creates the `ifort.bat` wrapper (`ifort` → `ifx`). It was needed by the old `numpy.distutils` build; the meson build calls `ifx` directly (`setup.py` sets `FC=ifx`), so the wrapper is now only kept for older checkouts
+- **STEP 3** — Launches a CMD subprocess with the full build environment initialized (VsDevCmd + setvars + venv + Intel paths) and runs `python -m pip install . --no-build-isolation`: `setup.py` builds `shakermaker.core` and `shakermaker.ffsp.ffsp_core` with f2py's meson backend (`ifx` for Fortran, `cl.exe` for C) against the venv's numpy. A failed attempt is retried once
 - **STEP 4** — Cleans any stale `sitecustomize.py` files and writes a fresh one to both the venv and the Python base site-packages. This file sets Intel MPI environment variables (`I_MPI_FABRICS`, `FI_PROVIDER`) and DLL paths so ShakerMaker can be imported from Jupyter, VS Code, or any launcher without manual setup
 - **STEP 4b** — Adds Intel compiler and MPI paths to the Windows system PATH permanently. This allows `mpiexec` to be called from any CMD window without running `setvars.bat` first. **Requires Administrator rights**
 - **STEP 5** — Smoke test: runs `from shakermaker import core` inside an initialized CMD to verify the build succeeded
@@ -205,7 +205,7 @@ The ShakerMaker source repository may live inside a path with spaces (for exampl
 
 `VsDevCmd.bat` and `setvars.bat` modify PATH and environment variables of the calling shell. This only works correctly in CMD. The script launches a temporary `.bat` file as a subprocess to handle this.
 
-> **Note on first-time compilation:** two causes used to make the first build of a session fail or hang, and both are fixed. (1) `WinError 206`: NumPy's CPU-feature probing repeated the whole `INCLUDE` path on the `cl.exe` command line until it exceeded the Windows limit; `setup.py` now disables that probing on Windows. (2) The script appeared frozen after compiling because `Start-Process -Wait` also waits for `vctip.exe`, a telemetry process the MSVC compiler leaves running; the scripts now wait only for the build itself.
+> **Note on first-time compilation:** two causes used to make the first build of a session fail or hang. (1) `WinError 206`: the old `numpy.distutils` build repeated the whole `INCLUDE` path on the `cl.exe` command line until it exceeded the Windows limit; the meson build does not use `numpy.distutils`. (2) The script appeared frozen after compiling because `Start-Process -Wait` also waits for `vctip.exe`, a telemetry process the MSVC compiler leaves running; the scripts now wait only for the build itself.
 
 ---
 
@@ -237,6 +237,31 @@ mpiexec -n 10 python your_script.py
 ```
 
 After Step 3, `mpiexec` is available from any CMD window without needing `setvars.bat` or `VsDevCmd.bat`.
+
+**From Git Bash** (e.g. `tools/dev/accept.sh`), Intel MPI's `mpiexec` also needs `I_MPI_ROOT`, which `setvars.bat` sets.
+Start Git Bash from a CMD where `setvars.bat` ran, or set it in Git Bash before `mpiexec`:
+
+```bash
+export I_MPI_ROOT="/c/Program Files (x86)/Intel/oneAPI/mpi/latest"
+```
+
+### A development copy built in place (tests, a branch clone)
+
+`python setup.py build_ext --inplace` builds the extensions inside the clone but does not install it, so scripts run
+outside the clone (`python tests\engine\mpi_engine_contract.py`, `mpiexec ... python script.py`) cannot import
+`shakermaker`. Put the clone first on the venv's path with a `.pth` file (or use `pip install -e . --no-build-isolation`):
+
+```cmd
+python -c "import site; print(site.getsitepackages()[-1])"
+echo C:\path\to\the\clone> <that folder>\00_dev.pth
+```
+
+`import shakermaker` adds the Intel runtime folder (`%ONEAPI_ROOT%\compiler\latest\bin`, by default
+`C:\Program Files (x86)\Intel\oneAPI\compiler\latest\bin`) to the DLL search path.
+
+**Known limit (2.2.0):** in a bare environment (no `setvars.bat`, that folder not on `PATH`) `import shakermaker.core`
+still fails now and then with `DLL load failed`, even with that call. Until this is understood, keep the oneAPI
+compiler `bin` folder on `PATH` (Step 3 adds it to the system PATH) or run `setvars.bat` first.
 
 ---
 
@@ -276,11 +301,18 @@ Windows cannot overwrite a `.pyd` that is in use. Close the Jupyter kernels and 
 
 ### `DLL load failed while importing core`
 
-Run Step 3 again — it recreates `sitecustomize.py` automatically.
+Put the oneAPI compiler `bin` folder on `PATH` (Step 3 adds it to the system PATH) or run `setvars.bat` in that
+window: `import shakermaker` also adds the folder to the DLL search path, but in a bare environment that alone is not
+reliable yet (known limit). If oneAPI is installed elsewhere, set `ONEAPI_ROOT` to its folder. Run Step 3 again to
+recreate `sitecustomize.py`.
 
-### `CompilerNotFound: intelvem`
+### `setup.py: 'ifx' not found on PATH` (or `'meson'`, `'ninja'`, `numpy ... found`)
 
-The `ifort.bat` wrapper is missing. Run Step 3 again.
+`setup.py` checks the toolchain before building and names what is missing. `ifx`: run the build from the CMD that Step 3 prepares (VsDevCmd + setvars). `meson`, `ninja` or a wrong numpy: install the pins of `PYTHON_DEPS` (Step 1).
+
+### `ImportError: shakermaker.core was built with numpy X, the running numpy is Y`
+
+The `.pyd` was compiled in another environment. Run Step 3 again in the venv that runs ShakerMaker.
 
 ### `The input line is too long` in CMD
 
@@ -307,5 +339,5 @@ Run Step 3 again. It recompiles, reinstalls, and recreates `sitecustomize.py` au
 | Visual Studio 2022 Community | 17.14.28 |
 | Intel oneAPI Base Toolkit | 2025.x |
 | Intel oneAPI HPC Toolkit | 2025.x |
-| NumPy | 1.26.4 |
+| NumPy | 1.26.4 with the `numpy.distutils` build; 2.2.6 with the f2py meson build (`ifx` + `cl.exe`), validated on Windows |
 | ShakerMaker | 1.0 (branch: optimize_process) |

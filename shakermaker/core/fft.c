@@ -43,7 +43,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <float.h>
-#include "Complex.h"
+#include "cmplx_local.h"
 
 /*---------------------------------------------------------------
 *   fft()

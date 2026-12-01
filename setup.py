@@ -1,16 +1,15 @@
-# NOTE: the Fortran/C extensions are built with f2py via numpy.distutils,
-# which was removed from Python's packaging tooling in Python 3.12. This
-# setup.py therefore only works on Python 3.8-3.11; building on Python >= 3.12
-# requires migrating to meson-python / scikit-build.
-from setuptools import setup
-from numpy.distutils.core import Extension, setup as np_setup
+# The two Fortran extensions, shakermaker.core (FK engine) and shakermaker.ffsp.ffsp_core (FFSP
+# rupture generator), are built the same way: numpy's f2py with its meson backend. That needs
+# numpy >= 2.0, meson, ninja and a Fortran compiler (gfortran on Linux/macOS, Intel ifx with
+# MSVC on Windows); the pinned versions are in requirements-dev.txt and the steps in
+# docs/web/guides/installation.md. Python 3.10 to 3.12 are tested.
+from setuptools import Extension, setup
+from setuptools.command.build_ext import build_ext
 import os
 import sys
 import shutil
+import sysconfig
 import subprocess
-
-from setuptools.command.install import install as _install
-from numpy.distutils.command.build_ext import build_ext as _build_ext
 
 on_rtd = os.environ.get('READTHEDOCS') == 'True'
 
@@ -25,239 +24,107 @@ version = _version_globals["shakermaker_version"]
 release = "0.01"
 author  = "Jose A. Abell, Jorge Crempien D., and Matias Recabarren"
 
-profile = False
+here = os.path.dirname(os.path.abspath(__file__))
+numpy_min = (2, 0)
 
-srcdir = "shakermaker/core/"
-ffiles = [
-    "subgreen.f", "subgreen2.f", "subfocal.f", "subfk.f", "subtrav.f",
-    "tau_p.f", "kernel.f", "prop.f", "source.f", "bessel.f", "haskell.f",
-    "fft.c", "Complex.c",
-]
-srcs = [srcdir + "core.pyf"] + [srcdir + f for f in ffiles]
-
-if on_rtd:
-    ext_modules = []
+if sys.platform == 'win32':
+    fortran_compiler = os.environ.get("FC", "ifx")
+    # ifx emits upper-case names without the trailing underscore that the f2py wrappers and fft.c call
+    # (subgreen_, fftr_); numpy.distutils passed these two flags as well
+    core_fflags = ["/extend-source:132", "/names:lowercase", "/assume:underscore"]
+    ffsp_fflags = ["/names:lowercase", "/assume:underscore"]
 else:
-    if profile:
-        ext1 = Extension(
-            name='shakermaker.core',
-            sources=srcs,
-            extra_f77_compile_args=[
-                "-ffixed-line-length-132", "-Wno-tabs",
-                "-Wno-unused-dummy-argument", "-pg", "-fopenmp",
-            ],
-            extra_link_args=["-pg", "-fopenmp"],
-        )
-    else:
-        # Windows change: Intel ifx compiler flags (via intelvem f2py backend)
-        if sys.platform == 'win32':
-            f77_args     = ["/Qopenmp", "/extend-source:132"]
-            link_args    = ["/Qopenmp", "/F67108864"]
-            compile_args = ["-DNPY_NO_DEPRECATED_API=NPY_1_7_API_VERSION"]
-        else:
-            f77_args     = [
-                "-ffixed-line-length-132", "-Wno-tabs",
-                "-Wno-unused-dummy-argument", "-fPIC", "-fopenmp",
-            ]
-            link_args    = ["-fopenmp"]
-            compile_args = ["-DNPY_NO_DEPRECATED_API=NPY_1_7_API_VERSION"]
+    fortran_compiler = os.environ.get("FC", "gfortran")
+    core_fflags = ["-ffixed-line-length-132", "-Wno-tabs", "-Wno-unused-dummy-argument"]
+    # without -std=legacy gfortran >= 10 rejects the argument type mismatches of ffsp_tool.f
+    ffsp_fflags = ["-std=legacy"]
 
-        ext1 = Extension(
-            name='shakermaker.core',
-            sources=srcs,
-            extra_f77_compile_args=f77_args,
-            extra_compile_args=compile_args,
-            extra_link_args=link_args,
-        )
-
-    ext_modules = [ext1]
+# module name -> (source directory, signature file, sources, Fortran flags, meson dependencies)
+f2py_modules = {
+    "shakermaker.core": (
+        "shakermaker/core", "core.pyf",
+        ["subgreen.f", "subgreen2.f", "subfocal.f", "subfk.f", "subtrav.f", "tau_p.f",
+         "kernel.f", "prop.f", "source.f", "bessel.f", "haskell.f", "fft.c", "Complex.c"],
+        core_fflags, ["openmp"]),
+    "shakermaker.ffsp.ffsp_core": (
+        "shakermaker/ffsp", "ffsp.pyf",
+        ["ffsp_wrapper.f90", "ffsp_comm.f90", "spfield_n.f90", "dcf_subs_1.f90",
+         "slip_rate.f90", "ffsp_tool.f"],
+        ffsp_fflags, []),
+}
 
 
-# =============================================================================
-# FFSP compilation support
-# =============================================================================
+def _which(tool):
+    """tool on PATH or next to the running interpreter (a venv called by its full path)."""
+    return shutil.which(tool) or shutil.which(tool, path=os.path.dirname(sys.executable))
 
-def _f2py_backend_args():
-    """f2py's ``-c`` compile mode only grew a ``--backend`` flag in NumPy
-    1.26, when the legacy distutils backend started being phased out
-    (NumPy 2.0 removes it outright, requiring ``--backend meson``). Earlier
-    f2py versions don't recognise the flag at all -- it gets swallowed as a
-    positional source argument instead, so passing it unconditionally
-    breaks the build on NumPy < 1.26, which is what this project's own
-    build currently requires (numpy.distutils for shakermaker.core; see
-    docs/web/guides/installation.md). Only ask for meson when it's both
-    available and necessary.
+
+def check_toolchain():
+    """Stop with one line naming what is missing, before anything is built or replaced."""
+    try:
+        import numpy
+    except ImportError:
+        sys.exit("setup.py: numpy is not installed; run: pip install -r requirements-dev.txt")
+    found = tuple(int(x) for x in numpy.__version__.split(".")[:2])
+    if found < numpy_min:
+        sys.exit(f"setup.py: numpy {numpy.__version__} found, the build needs numpy >= 2.0 "
+                 "(f2py meson backend); run: pip install -r requirements-dev.txt")
+    for tool in ("meson", "ninja", fortran_compiler):
+        if not _which(tool):
+            sys.exit(f"setup.py: '{tool}' not found on PATH (needed to build the Fortran "
+                     "extensions); see docs/web/guides/installation.md")
+
+
+class F2pyBuildExt(build_ext):
+    """Builds every extension with f2py's meson backend, in place or into the wheel.
+
+    The new module replaces the old one only after f2py succeeded, so a failed build never
+    leaves the tree without a working .so/.pyd.
     """
-    import numpy
-    major, minor = (int(x) for x in numpy.__version__.split(".")[:2])
-    if major >= 2:
-        return ["--backend", "meson"]
-    # NumPy 1.26 has both backends: meson when it is installed, distutils otherwise.
-    if (major, minor) >= (1, 26) and _which_meson():
-        return ["--backend", "meson"]
-    return []
-
-
-def _which_meson():
-    """meson on PATH or next to the running interpreter (a venv called by its full path)."""
-    return shutil.which("meson") or shutil.which("meson", path=os.path.dirname(sys.executable))
-
-
-def compile_ffsp():
-    """Compile the FFSP Fortran wrapper using f2py."""
-    ffsp_dir = os.path.join(os.path.dirname(__file__), 'shakermaker', 'ffsp')
-    if sys.platform == 'win32':
-        _compile_ffsp_windows(ffsp_dir)
-    else:
-        _compile_ffsp_linux(ffsp_dir)
-
-
-def _compile_ffsp_linux(ffsp_dir):
-    """Compile FFSP on Linux / macOS using gfortran via f2py."""
-    fortran_sources = [
-        "ffsp_wrapper.f90", "ffsp_comm.f90", "spfield_n.f90",
-        "dcf_subs_1.f90", "slip_rate.f90", "ffsp_tool.f",
-    ]
-    # Only this platform's binary: the Windows .pyd can share the folder (synced checkouts).
-    for f in os.listdir(ffsp_dir):
-        if f.startswith('ffsp_core') and f.endswith('.so'):
-            os.remove(os.path.join(ffsp_dir, f))
-
-    cmd = [
-        sys.executable, "-m", "numpy.f2py",
-        "-c", "ffsp.pyf",
-        *fortran_sources,
-        *_f2py_backend_args(),
-        "--f90flags=-O3 -fPIC",
-        "--f77flags=-O3 -std=legacy -fPIC",
-        "-m", "ffsp_core",
-    ]
-    # The meson backend ignores --f77flags; without -std=legacy recent gfortran (>= 10) rejects
-    # the argument type mismatches of ffsp_tool.f. FFLAGS reaches every Fortran source.
-    env = dict(os.environ)
-    env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
-    if _f2py_backend_args():
-        env["FFLAGS"] = (env.get("FFLAGS", "") + " -O3 -fPIC -std=legacy").strip()
-    print("[ffsp] compiling on Linux/macOS...")
-    result = subprocess.run(cmd, cwd=ffsp_dir, capture_output=True, text=True, env=env)
-    if result.returncode != 0:
-        out = result.stdout + result.stderr
-        print("\n".join(l for l in out.splitlines() if "Error" in l or "FAILED" in l))
-        print(out[-3000:])
-        raise RuntimeError("[ffsp] compilation failed -- see output above")
-
-    so_files = [f for f in os.listdir(ffsp_dir)
-                if f.startswith('ffsp_core') and f.endswith('.so')]
-    if so_files:
-        print(f"[OK] FFSP compiled (Linux): {so_files[0]}")
-    else:
-        raise RuntimeError("FFSP .so not found after compilation")
-
-
-def _compile_ffsp_windows(ffsp_dir):
-    """Compile FFSP on Windows using Intel ifx via f2py intelvem backend.
-
-    capture_output=False so ifx compiler errors print directly to console.
-    """
-    fortran_sources = [
-        "ffsp_wrapper.f90", "ffsp_comm.f90", "spfield_n.f90",
-        "dcf_subs_1.f90", "slip_rate.f90", "ffsp_tool.f",
-    ]
-    # Only this platform's binary: the Linux .so can share the folder (synced checkouts).
-    for f in os.listdir(ffsp_dir):
-        if f.startswith('ffsp_core') and f.endswith('.pyd'):
-            os.remove(os.path.join(ffsp_dir, f))
-
-    cmd = [
-        sys.executable, "-m", "numpy.f2py",
-        "-c", "ffsp.pyf",
-        *fortran_sources,
-        "--fcompiler=intelvem",
-        "--f90flags=/Qopenmp",
-        "--f77flags=/Qopenmp",
-        "-m", "ffsp_core",
-    ]
-    result = subprocess.run(cmd, cwd=ffsp_dir, check=False)
-    if result.returncode != 0:
-        raise RuntimeError(
-            f"[ffsp] f2py/ifx failed (exit {result.returncode}) "
-            "-- read the ifx error lines above this message.")
-
-    pyd_files = [f for f in os.listdir(ffsp_dir)
-                 if f.startswith('ffsp_core') and f.endswith('.pyd')]
-    if pyd_files:
-        print(f"[OK] FFSP compiled (Windows): {pyd_files[0]}")
-    else:
-        raise RuntimeError(
-            "FFSP .pyd not found after compilation despite returncode=0")
-
-
-def _install_ffsp_binary(ffsp_dir):
-    """Copy compiled .so/.pyd into site-packages after install."""
-    import site
-    ext = ".pyd" if sys.platform == "win32" else ".so"
-    for sp in site.getsitepackages():
-        dest = os.path.join(sp, "shakermaker", "ffsp")
-        if os.path.isdir(dest):
-            for f in os.listdir(ffsp_dir):
-                if f.startswith("ffsp_core") and f.endswith(ext):
-                    shutil.copy2(os.path.join(ffsp_dir, f),
-                                 os.path.join(dest, f))
-                    print(f"[ffsp] installed {f} -> {dest}")
-            return
-
-
-class PostInstallCommand(_install):
-    """Custom install command: compile FFSP after the main install."""
 
     def run(self):
-        _install.run(self)
-        ffsp_dir = os.path.join(
-            os.path.dirname(os.path.abspath(__file__)), "shakermaker", "ffsp")
-        compile_ffsp()
-        _install_ffsp_binary(ffsp_dir)
-
-
-class InplaceBuildExt(_build_ext):
-    """build_ext that also compiles FFSP when building in place (setup.py build_ext --inplace)."""
-
-    def initialize_options(self):
-        _build_ext.initialize_options(self)
-        if sys.platform == 'win32':
-            # numpy's CPU-dispatch probing is useless here (no SIMD sources) and, with MSVC,
-            # every probe appends the whole INCLUDE path again to the compiler: on a clean
-            # build the cl.exe command line grows past the 32767-character Windows limit
-            # and the first build dies with "[WinError 206] The filename or extension is
-            # too long" (a second run only worked because the probes were then cached).
-            self.disable_optimization = True
+        if self.extensions:
+            check_toolchain()
+        build_ext.run(self)
 
     def build_extension(self, ext):
-        if sys.platform == 'win32':
-            # Belt and braces for the same WinError 206: drop repeated include directories.
-            for holder in (self.compiler, type(self.compiler)):
-                dirs = getattr(holder, 'include_dirs', None)
-                if isinstance(dirs, list):
-                    dirs[:] = list(dict.fromkeys(dirs))
-        _build_ext.build_extension(self, ext)
+        src_dir, pyf, sources, fflags, deps = f2py_modules[ext.name]
+        src_dir = os.path.join(here, src_dir)
+        module = ext.name.rsplit(".", 1)[1]
+        build_dir = os.path.join(os.path.abspath(self.build_temp), module)
+        shutil.rmtree(build_dir, ignore_errors=True)
+        os.makedirs(build_dir)
+        cmd = [sys.executable, "-m", "numpy.f2py", "-c", os.path.join(src_dir, pyf),
+               *[os.path.join(src_dir, f) for f in sources],
+               "--backend", "meson", f"-I{src_dir}", "--build-dir", os.path.join(build_dir, "src"),
+               "-m", module]
+        for dep in deps:
+            cmd += ["--dep", dep]
+        if fflags:
+            cmd += ["--f77flags=" + " ".join(fflags), "--f90flags=" + " ".join(fflags)]
+        env = dict(os.environ)
+        env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env.get("PATH", "")
+        env["FC"] = fortran_compiler
+        if sys.platform != 'win32':
+            # Some Python builds (python-build-standalone, used by mise and uv) ship a python.pc
+            # with a wrong prefix, and meson then misses Python.h; the include path is reliable.
+            env["CPATH"] = sysconfig.get_paths()["include"] + os.pathsep + env.get("CPATH", "")
+        print(f"[f2py] building {ext.name} (meson, {fortran_compiler})", flush=True)
+        result = subprocess.run(cmd, cwd=build_dir, env=env)      # f2py leaves the module here
+        built = [f for f in os.listdir(build_dir)
+                 if f.startswith(module + ".") and f.endswith((".so", ".pyd"))]
+        if result.returncode != 0 or not built:
+            sys.exit(f"setup.py: f2py failed to build {ext.name} (exit {result.returncode}); "
+                     "read the compiler errors above")
+        target = self.get_ext_fullpath(ext.name)
+        os.makedirs(os.path.dirname(target) or ".", exist_ok=True)
+        shutil.copy2(os.path.join(build_dir, built[0]), target)
+        print(f"[f2py] {ext.name} -> {target}", flush=True)
 
-    def run(self):
-        _build_ext.run(self)
-        if self.inplace and not on_rtd:
-            # FFSP is optional (only FFSPSource needs it); core.so above is already
-            # built, so don't fail the whole `build_ext --inplace` command over it.
-            try:
-                compile_ffsp()
-            except Exception as exc:
-                print(f"[ffsp] WARNING: FFSP extension not built ({exc}); "
-                      "shakermaker.core built fine, only FFSPSource is unavailable.")
 
+ext_modules = [] if on_rtd else [Extension(n, sources=[]) for n in f2py_modules]
 
-# =============================================================================
-
-cmdclass        = {'install': PostInstallCommand, 'build_ext': InplaceBuildExt}
-command_options = {}
-
-np_setup(
+setup(
     name    = name,
     version = version,
     author  = author,
@@ -283,7 +150,7 @@ np_setup(
         "Operating System :: OS Independent",
         "Topic :: Scientific/Engineering :: Physics",
     ],
-    python_requires = ">=3.8,<3.12",
+    python_requires = ">=3.10",
     # Optional: psutil sizes Stage 2 buffers from the available RAM
     # (2 GB is assumed without it).
     package_dir = {'shakermaker': 'shakermaker'},
@@ -300,8 +167,6 @@ np_setup(
     ],
     package_data = {
         'shakermaker.ffsp': [
-            'ffsp_core.cpython-*.so',
-            'ffsp_core.cpython-*.pyd',
             '*.f90', '*.f',
             'makefile', 'Makefile_f2py',
             'ffsp.pyf',
@@ -309,7 +174,7 @@ np_setup(
         'shakermaker.crust1': ['crust1.0/*'],
     },
     install_requires = [
-        "numpy>=1.24",
+        "numpy>=2.0",
         "scipy",
         "h5py",
     ],
@@ -324,6 +189,5 @@ np_setup(
         "gpu": ["cupy-cuda12x"],
     },
     ext_modules     = ext_modules,
-    cmdclass        = cmdclass,
-    command_options = command_options,
+    cmdclass        = {'build_ext': F2pyBuildExt},
 )

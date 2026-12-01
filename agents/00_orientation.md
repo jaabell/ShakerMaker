@@ -117,6 +117,13 @@ it never blocks execution, it only prints a report.
   `run_nearest` auto-relaunch themselves in a 64 MB-stack thread on Windows
   so the Fortran FK core doesn't segfault on large `nfft`. Don't bypass this.
   See `11_mpi_and_hpc.md`.
+- **Build and numpy: one pinned stack.** `requirements-dev.txt` (numpy 2.2.6,
+  meson, ninja, ...) on every machine; `python setup.py build_ext --inplace`
+  builds both Fortran extensions with f2py's meson backend, and importing
+  ShakerMaker raises a clear `ImportError` when an extension was built against
+  another numpy major version. Environments: `tools/dev/linux_env.sh` (PC),
+  `tools/dev/cluster_env.sh` (cluster). See `11_mpi_and_hpc.md`, "Build
+  toolchain".
 - **Numba is required by `gen_pairs`**: Stage 0 groups the pairs with a hash
   table on rank 0 alone (cost linear in the number of pairs, ~4 bytes per pair).
 - **HDF5 double-file convention**: the OP pipeline writes `<root>_map.h5` +

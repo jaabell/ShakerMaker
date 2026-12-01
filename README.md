@@ -47,44 +47,31 @@ These three are combined into a `ShakerMaker` instance and dispatched via one of
 
 ## Installation
 
-For now, only though the git repo:
-
-Use the `setup.py` script, using setuptools, to compile and install::
-
+For now, only through the git repo. The Fortran extensions are compiled by f2py's meson
+backend (gfortran on Linux, Intel `ifx` on Windows) against the pinned stack of
+`requirements-dev.txt` (numpy 2.2.6, scipy, h5py, numba, mpi4py, meson, ninja):
 
 ```bash
 git clone git@github.com:jaabell/ShakerMaker.git
 cd ShakerMaker
-python setup.py install
+python -m venv ~/shakermaker_env && source ~/shakermaker_env/bin/activate
+pip install -r requirements-dev.txt
+pip install . --no-build-isolation
 ```
 
-If you dont' have sudo, you can install locally for your user with::
-
-```bash
-python setup.py install --user
-```
+Full steps for Linux, Windows and clusters: `docs/web/guides/installation.md`.
 
 ### Dependencies
 
 | Package | Required | Notes |
 |---|---|---|
-| `numpy` | Yes | |
+| `numpy` | Yes | >= 2.0 (2.2.6 tested); builds and runs the Fortran extensions |
 | `scipy` | Yes | Signal processing, interpolation |
 | `h5py` | Yes | HDF5 I/O |
-| `f2py` | Yes | Fortran–Python interface (bundled with `numpy`) |
+| `numba` | Yes | Stage 0 pair grouping |
+| `meson`, `ninja` | Build only | f2py's build backend |
 | `matplotlib` | No | Plotting (`ZENTPlot`, `StationPlot`, `SourcePlot`) |
 | `mpi4py` | No | MPI parallelism (recommended for large simulations) |
-
-
-You can get all these packages with `pip`::
-```bash
-sudo pip install mpi4py h5py f2py numpy scipy matplotlib
-```
-or, for your user::
-
-```bash
-sudo pip install --user mpi4py f2py h5py numpy scipy matplotlib
-```
 
 
 ---
