@@ -55,7 +55,7 @@ unit tests, and "run once, plot many times" (see
 
 ## Aggregate HDF5 (`slw_extensions`)
 
-For more than a few stations, pass a `writer=` to `run()` (or `run_fast()`) so
+For more than a few stations, pass a `writer=` to `run()` (or `run_inter()`) so
 results stream to a **single file** as they are computed:
 
 ```python

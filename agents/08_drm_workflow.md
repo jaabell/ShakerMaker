@@ -19,7 +19,7 @@ read `12_coordinates_and_conventions.md` first.
 
 `shakermaker/sl_extensions/` (receiver geometry), `shakermaker/
 slw_extensions/drmhdf5stationlistwriter.py` (writer), `shakermaker/
-shakermaker.py::export_drm_geometry` (line 2206).
+shakermaker.py::export_drm_geometry` (line 731).
 
 ## The three receiver options for a DRM boundary
 
@@ -63,27 +63,20 @@ the `/15` rule above is a quick standalone estimate when you haven't.
    velocity/displacement/acceleration — near-instant, useful to check node
    count and geometry (e.g. visually in STKO) *before* spending real FK
    compute. Never use this data for anything physical.
-2. **Real physics — run the FK engine (legacy `run()` or the OP pipeline)
-   with `writer=DRMHDF5StationListWriter(...)`.** This is what actually
-   produces usable motion. For anything beyond a toy box (hundreds+ nodes),
-   use the OP pipeline (`run_nearest`/`gen_pairs`+`compute_gf`+`run_fast`,
-   see `06_engine_run_modes.md`) — DRM boxes routinely have far more
-   receivers than a legacy pair-by-pair run can handle economically, since
-   most boundary nodes sit at very similar (horizontal distance, source
-   depth, receiver depth) triples and dedupe heavily under the OP pipeline.
+2. **Real physics — run the FK engine with
+   `writer=DRMHDF5StationListWriter(...)`.** This is what actually produces
+   usable motion. **For production DRM boxes use `run_inter(scheme='tensor')`**
+   (`13_run_inter.md`); the exact `run()` is the reference for a small box
+   (cost: one FK evaluation per pair). The DRM turns the difference between
+   its two layers of nodes into effective forces; reusing one Green's
+   function for nearby nodes makes neighbours identical and jump where the
+   reuse changes, and that staircase becomes spurious high-frequency input
+   (in one test a free-field FE model amplified 4.5–7 Hz by 7–12 times and
+   lost 32 % of the energy through the box). `run_inter` interpolates in
+   distance, keeps every receiver depth exact and keeps the layers coherent
+   (0.005 % of the energy leaving the box).
 
-   **For production DRM boxes use `run_inter(scheme='tensor')` instead of
-   `run_nearest`** (`13_run_inter.md`). The DRM turns the difference between
-   its two layers of nodes into effective forces; reuse by slot (tolerances
-   of tens of metres) makes neighbouring nodes identical inside a slot and
-   jump at its edges, and that staircase becomes spurious high-frequency
-   input (in one test a free-field FE model amplified 4.5–7 Hz by 7–12 times
-   and lost 32 % of the energy through the box). `run_inter` interpolates in
-   distance and keeps the layers coherent (0.005 % of the energy leaving the
-   box). `run_nearest` with reuse tolerances is fine for a geometry or
-   low-frequency check, not for the motion that drives the FE model.
-
-## Minimal working example — small DRM box, OP pipeline, real physics
+## Minimal working example — small DRM box, `run_inter`, real physics
 
 ```python
 from shakermaker.shakermaker import ShakerMaker
@@ -112,24 +105,15 @@ model = ShakerMaker(crust, fault, drm)
 model.check_parameters(dt=0.01, nfft=4096, dk=0.1, tb=200, tmax=20)
 
 writer = DRMHDF5StationListWriter("motions.h5drm")
-model.run_nearest(stage='all', h5_database_name='gf_db.h5',
-                   delta_h=0.04, delta_v_rec=0.005, delta_v_src=0.2,
-                   dt=0.01, nfft=4096, dk=0.1, tb=200, tmax=20,
-                   writer=writer, writer_mode='progressive')
-```
-
-Run with `mpiexec -n N python script.py` for a real-size box (see
-`11_mpi_and_hpc.md`).
-
-The same box with interpolated Green's functions (recommended for the
-motion that drives the FE model):
-
-```python
 model.run_inter(stage='all', h5_database_name='gf_db', scheme='tensor',
                 f_err=5.0, freq_cut=6.25, dh_min=0.080,
                 dt=0.01, nfft=4096, dk=0.1, tb=200, tmax=20,
-                writer=DRMHDF5StationListWriter("motions.h5drm"), writer_mode='progressive')
+                writer=writer, writer_mode='progressive')
 ```
+
+Run with `mpiexec -n N python script.py` for a real-size box (see
+`11_mpi_and_hpc.md`). For the exact reference on the same small box:
+`model.run(dt=0.01, nfft=4096, dk=0.1, tb=200, tmax=20, writer=...)`.
 
 ## Importing an existing FEM mesh boundary (`PointCloudDRMReceiver`)
 
@@ -166,18 +150,13 @@ station). See `04_receivers.md` for the full parameter reference.
   compatibility with a downstream reader tool (`ShakerMakerResults`), not
   because the physics calls for it. Don't assume every `.h5drm` file was
   produced from a real DRM box; check what receiver type produced it.
-- **Tolerance constants for the OP pipeline's Stage 0 (`delta_h`,
-  `delta_v_rec`, `delta_v_src`) must be physically meaningful.** A working
-  reference (`examples/08_drm/drm_loh1.py`) uses `delta_h=40m,
-  delta_v_rec=5m, delta_v_src=200m` (via `_m=0.001` km-per-metre). A
-  tolerance many orders of magnitude smaller than your coordinate precision
-  (seen as a bug in two other example scripts, from an accidental extra
-  `/1e12` factor) effectively disables Green's-Function reuse and defeats
-  the point of the OP pipeline.
+- **`run_inter` parameters must match the band.** A working reference
+  (`examples/08_drm/drm_loh1.py`) uses `f_err=10.0, freq_cut=25.0,
+  dh_min=0.040` (km) with receiver depths exact (`delta_v_rec` default
+  1e-5 km). Values by band and the near-field limit: `13_run_inter.md`.
 - **MPI robustness for large DRM campaigns**: see `11_mpi_and_hpc.md` for
-  the historical Stage 2 hang bug, the still-partially-open "hang #2," and
-  the cross-node HDF5 visibility-lag retry — all directly relevant once a
-  DRM box grows past a handful of MPI ranks.
+  the historical Stage 2 hang and its fix and for `HDF5_USE_FILE_LOCKING`
+  — directly relevant once a DRM box grows past a handful of MPI ranks.
 
 ## Combines with
 
@@ -185,19 +164,19 @@ station). See `04_receivers.md` for the full parameter reference.
   `PointCloudDRMReceiver`.
 - `07_writers_persistence.md` — `DRMHDF5StationListWriter`'s exact schema
   (`/DRM_Data`, `/DRM_QA_Data`, `/DRM_Metadata`).
-- `06_engine_run_modes.md` — legacy `run()` for tiny debug boxes, OP
-  pipeline for anything real-sized.
+- `06_engine_run_modes.md` — `run()` for tiny debug boxes and the exact
+  reference, `run_inter` for anything real-sized.
 - `05_check_parameters.md` — always check before running; its FEM-mesh
   advice (`n_per_wavelength`, `courant`) is directly relevant to DRM box
   sizing.
 - `11_mpi_and_hpc.md` — MPI launch pattern and known robustness issues at
   DRM-campaign scale.
-- `RECIPES.md` — a full worked "DRM box + OP pipeline" and "PointCloudDRMReceiver
-  + OP pipeline" recipe.
+- `RECIPES.md` — a full worked "DRM box + `run_inter`" and "PointCloudDRMReceiver
+  + `run_inter`" recipe.
 
 ## See also
 
-- `examples/08_drm/` — `drm_loh1.py` (full OP+MPI+DRM, also the bug repro),
+- `examples/08_drm/` — `drm_loh1.py` (full `run_inter`+MPI+DRM, also the bug repro),
   `drm_vs_direct.py` (sanity check), `export_drm_geometry.py`,
   `notebooks/drm.ipynb`.
 - `examples/04_receivers/` — isolated construction of each receiver type.

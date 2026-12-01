@@ -47,8 +47,8 @@ overwritten).
 | `add_to_response(z,e,n,t,tmin=0,tmax=100.)` | — | accumulates the response (sums if data already present — used to sum each subfault's contribution); tolerates `t[0]<0` (an acausal STF tail) |
 | `get_response()` | `-> (z,e,n,t)` | returns the accumulated response |
 | `attach(observer)` / `detach(observer)` | — | Observer pattern; `StationList` auto-attaches to every station it adds |
-| `clear_response()` | — | frees `_z/_e/_n/_t` from memory and resets `_initialized`. Called internally by `run_fast` (Stage 2) in `writer_mode='progressive'` to keep RAM O(1) regardless of station count (`shakermaker/station.py:156-168`) |
-| `add_greens_function(z,e,n,t,tdata,t0,subfault_id)` | — | stores the GF **only if** `metadata={"save_gf": True}` (opt-in, `station.py:170-183`). Used by the engine at `shakermaker.py:648` inside `run()` |
+| `clear_response()` | — | frees `_z/_e/_n/_t` from memory and resets `_initialized`. Called internally by `run()` (at the start of every run) and by both Stage 2 paths of `run_inter` (`stage2_time.py`, `stage2_freq.py`) after each station is written, to keep RAM O(1) regardless of station count (`shakermaker/station.py:240-252`) |
+| `add_greens_function(z,e,n,t,tdata,t0,subfault_id)` | — | stores the GF **only if** `metadata={"save_gf": True}` (opt-in, `station.py:254-266`). Used by the engine at `shakermaker.py:452` inside `run()` |
 | `get_greens_functions()` | `-> dict` | `{subfault_id: (z,e,n,t,tdata,t0)}` |
 | `save(npzfilename)` / `load(npzfilename)` | — | native `.npz` persistence, no `h5py` dependency |
 
@@ -248,9 +248,9 @@ drm = PointCloudDRMReceiver(
 ## Combines with
 
 - **`06_engine_run_modes.md`** — `DRMBox`/`SurfaceGrid`/
-  `PointCloudDRMReceiver` work with both the legacy engine
-  (`model.run(...)`) and the OP pipeline (`model.run_nearest(...)`); for
-  geometries with many stations (a real DRM boundary), the OP pipeline is
+  `PointCloudDRMReceiver` work with both engines, the exact
+  `model.run(...)` and `model.run_inter(scheme='tensor', ...)`; for
+  geometries with many stations (a real DRM boundary), `run_inter` is
   practically mandatory for performance.
 - **`07_writers_persistence.md`** — all 3 DRM-oriented receivers inherit
   from `StationList` and in principle accept any writer, but only produce a
@@ -264,8 +264,8 @@ drm = PointCloudDRMReceiver(
 - **`08_drm_workflow.md`** — the full DRM flow: sizing the box, exporting
   geometry only (`export_drm_geometry`, no FK run) vs. running the full
   engine, interpreting `/DRM_Data` vs `/DRM_QA_Data`.
-- **`RECIPES.md`** — concrete combinations: single station + nearest
-  method, DRM + nearest method, DRM + legacy, SurfaceGrid + geometry-only
+- **`RECIPES.md`** — concrete combinations: single station + `run()`,
+  many stations + `run_inter`, DRM + `run_inter`, SurfaceGrid + geometry-only
   export.
 
 ## See also

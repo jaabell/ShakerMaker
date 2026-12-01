@@ -3,7 +3,7 @@ tolerance when they cannot be split below dh_min are counted and reported with t
 
 import numpy as np
 
-from shakermaker.run_inter_tensor import _bisect
+from shakermaker.gf_database import _bisect
 
 BANDS = ((0.0, 1.0), (0.5, 1.0))
 

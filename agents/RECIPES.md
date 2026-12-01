@@ -11,8 +11,9 @@ Every ShakerMaker script is an assembly of independent choices:
    to `PointSource`s by hand.
 3. **Receiver** (`04_receivers.md`): `Station`/`StationList`, `DRMBox`,
    `SurfaceGrid`, or `PointCloudDRMReceiver`.
-4. **Run tier** (`06_engine_run_modes.md`): legacy `run()`, or the OP
-   pipeline (`gen_pairs`/`compute_gf`/`run_fast`/`run_nearest`).
+4. **Engine** (`06_engine_run_modes.md`): the exact `run()` (pair by pair),
+   or `run_inter(scheme='tensor')` (interpolated Green's function database,
+   `13_run_inter.md`).
 5. **Writer** (`07_writers_persistence.md`): none (in-memory), plain
    `HDF5StationListWriter`, or `DRMHDF5StationListWriter`.
 6. **Export target** (`09_sw4_export.md`): none (stay in ShakerMaker), or
@@ -26,21 +27,21 @@ recipe (`05_check_parameters.md`) — omitted below only for brevity.
 
 ## Compatibility matrix
 
-| Receiver | Legacy `run()` | OP pipeline | Best writer | Notes |
+| Receiver | `run()` (exact) | `run_inter(scheme='tensor')` | Best writer | Notes |
 |---|---|---|---|---|
-| `Station`/`StationList` | ✅ common | ✅ common (many stations) | `HDF5StationListWriter` or none | Simplest case |
-| `DRMBox` | ✅ debug/small only | ✅ real size; **`run_inter` recommended** for the motion that drives the FE model | `DRMHDF5StationListWriter` | See `08_drm_workflow.md`, `13_run_inter.md` |
+| `Station`/`StationList` | ✅ common (few stations) | ✅ many stations or many subfaults | `HDF5StationListWriter` or none | Simplest case |
+| `DRMBox` | ✅ debug/small only, the exact reference | ✅ **recommended**, real size | `DRMHDF5StationListWriter` | See `08_drm_workflow.md`, `13_run_inter.md` |
 | `SurfaceGrid` (`plane`/`filled`/`hollow`) | ✅ small | ✅ **recommended** for real size | `HDF5StationListWriter` (generic array) or `DRMHDF5StationListWriter` (if feeding a DRM-shaped consumer) | `'hollow'` is closest to a real DRM shell; `'plane'`+DRM-writer is a format-convenience pattern, not a real DRM boundary — see `08_drm_workflow.md` gotchas |
-| `PointCloudDRMReceiver` | ⚠️ only for tiny meshes | ✅ **required** in practice (meshes are large); `run_inter` for DRM motion | `DRMHDF5StationListWriter` | Needs MPI at real scale — see `11_mpi_and_hpc.md`, `13_run_inter.md` |
+| `PointCloudDRMReceiver` | ⚠️ only for tiny meshes | ✅ **required** in practice (meshes are large) | `DRMHDF5StationListWriter` | Needs MPI at real scale — see `11_mpi_and_hpc.md`, `13_run_inter.md` |
 
 | Source | Compatible with | Notes |
 |---|---|---|
-| `PointSource` + standard STF | any receiver, any run tier | The default case |
-| `FaultSource` of many `PointSource`s (hand-built grid) | any receiver, any run tier | See `02_sources_and_stf.md` |
-| `FFSPSource` → manual `FaultSource` bridge | any receiver, any run tier | Bridge is always hand-written (`03_ffsp_source.md`); OP pipeline's Stage 0-1/Stage 2 split is what makes multi-realization ensembles cheap |
+| `PointSource` + standard STF | any receiver, either engine | The default case |
+| `FaultSource` of many `PointSource`s (hand-built grid) | any receiver, either engine | See `02_sources_and_stf.md` |
+| `FFSPSource` → manual `FaultSource` bridge | any receiver, either engine | Bridge is always hand-written (`03_ffsp_source.md`); `run_inter`'s database/Stage 2 split is what makes multi-realization ensembles cheap |
 
 Any crust option (`01_crust_model.md`) combines freely with any of the
-above — crust choice is orthogonal to receiver/writer/run-tier choice.
+above — crust choice is orthogonal to receiver/writer/engine choice.
 
 ## Recipe 1 — Single station, quickest possible check
 
@@ -74,7 +75,7 @@ ZENTPlot(sta, xlim=[0, 30], show=True)
 ```
 No writer, no HDF5 — result lives only in `sta.get_response()`.
 
-## Recipe 2 — Many stations, OP pipeline, persisted to HDF5
+## Recipe 2 — Many stations, `run_inter`, persisted to HDF5
 
 **When**: a modest StationList (tens to low-hundreds of stations), want a
 reusable Green's-Function database and a portable output file.
@@ -87,10 +88,13 @@ model = ShakerMaker(crust, fault, stations)
 model.check_parameters(dt=0.02, nfft=4096, dk=0.15, tb=500, tmax=40)
 
 writer = HDF5StationListWriter("output.h5")
-model.run_nearest(stage='all', h5_database_name='gf_db.h5',
-                   dt=0.02, nfft=4096, dk=0.15, tb=500, tmax=40,
-                   writer=writer, writer_mode='progressive')
+model.run_inter(stage='all', h5_database_name='gf_db', scheme='tensor',
+                f_err=10.0, freq_cut=25.0, dh_min=0.040,
+                dt=0.02, nfft=4096, dk=0.15, tb=500, tmax=40,
+                writer=writer, writer_mode='progressive')
 ```
+With tens of stations and few subfaults, `model.run(...)` with the same FK
+parameters and writer is also fine (exact, no database).
 Produces `gf_db_map.h5` + `gf_db_gf.h5` (Green's-Function database, reusable
 for a different writer/output run against the *same* geometry) and
 `output.h5` (`/Data/*` + `/Metadata/*` schema — see `07_writers_persistence.md`).
@@ -100,13 +104,13 @@ for a different writer/output run against the *same* geometry) and
 **When**: a proper DRM boundary, hundreds+ of nodes, meant to drive a real
 FE model. See `08_drm_workflow.md` for the full walkthrough and sizing
 rule (`dx = vs_min/fmax/15`) — this is the canonical combination
-(`DRMBox` + OP pipeline + `DRMHDF5StationListWriter`) documented there.
+(`DRMBox` + `run_inter` + `DRMHDF5StationListWriter`) documented there.
 
 ```bash
 mpiexec -n 16 python drm_campaign.py
 ```
 
-## Recipe 4 — Import a FEM mesh boundary (`PointCloudDRMReceiver`) + OP pipeline
+## Recipe 4 — Import a FEM mesh boundary (`PointCloudDRMReceiver`) + `run_inter`
 
 **When**: the structure/soil domain was already meshed elsewhere (e.g.
 STKO) and you have its boundary-node coordinates as a text file.
@@ -123,11 +127,11 @@ stations = PointCloudDRMReceiver(
 model = ShakerMaker(crust, fault, stations)
 model.check_parameters(dt=0.005, nfft=8192, dk=0.4, tb=400, tmax=60)
 writer = DRMHDF5StationListWriter('motions.h5drm')
-model.run_nearest(stage='all', h5_database_name='gf.h5',
-                   delta_h=0.04, delta_v_rec=0.005, delta_v_src=0.2,
-                   dt=0.005, nfft=8192, dk=0.4, tb=400, tmax=60,
-                   writer=writer, writer_mode='progressive',
-                   verbose=False, showProgress=True)
+model.run_inter(stage='all', h5_database_name='gf', scheme='tensor',
+                f_err=10.0, freq_cut=25.0, dh_min=0.040,   # receiver depths exact (delta_v_rec 1e-5 km)
+                dt=0.005, nfft=8192, dk=0.4, tb=400, tmax=60,
+                writer=writer, writer_mode='progressive',
+                verbose=False, showProgress=True)
 ```
 Launch under SLURM/MPI for a real mesh (thousands of nodes) — see
 `11_mpi_and_hpc.md` for a full SLURM script template.
@@ -142,10 +146,10 @@ model = ShakerMaker(crust, fault, drm_or_surfacegrid_or_pointcloud_receiver)
 model.export_drm_geometry("preview.h5drm")   # near-instant; data is a synthetic ramp
 ```
 
-## Recipe 6 — FFSP: single realization → legacy run
+## Recipe 6 — FFSP: single realization → `run()`
 
 **When**: exploring one stochastic finite-fault realization end to end,
-model small enough for the legacy engine.
+model small enough for the exact `run()`.
 
 ```python
 from shakermaker.ffspsource import FFSPSource
@@ -184,25 +188,27 @@ model = ShakerMaker(crust, fault, stations)
 model.run(dt=dt, nfft=8192, dk=0.2, tb=0, tmin=0., tmax=150.)
 ```
 
-## Recipe 7 — FFSP ensemble, efficient (Stage 0-1 once, Stage 2 per realization)
+## Recipe 7 — FFSP ensemble, efficient (database once, Stage 2 per realization)
 
 **When**: multiple FFSP realizations against the **same** receivers — the
 Green's Functions only depend on geometry, which is shared across
 realizations, so compute them once.
 
 ```python
+params = dict(scheme='tensor', f_err=10.0, freq_cut=25.0, dh_min=0.040,
+              dt=dt, nfft=8192, dk=0.2, tb=0, tmin=0., tmax=150.)
 model0 = ShakerMaker(crust, fault_rlz0, stations)   # any one realization's fault, for geometry
-model0.run_nearest(stage='0_1', h5_database_name='gf.h5',
-                    dt=dt, nfft=8192, dk=0.2, tb=0)
+model0.run_inter(stage=1, h5_database_name='gf', **params)
 
 for k in range(n_realizations):
     source.set_active_realization(k)
     fault_k = build_fault_from_subfaults(source.get_subfaults())  # same pattern as Recipe 6
     writer_k = DRMHDF5StationListWriter(f'motions_rlz{k}.h5drm')
-    ShakerMaker(crust, fault_k, stations).run_nearest(
-        stage=2, h5_database_name='gf.h5', dt=dt, nfft=8192, dk=0.2, tb=0,
-        writer=writer_k, writer_mode='progressive')
+    ShakerMaker(crust, fault_k, stations).run_inter(
+        stage=2, h5_database_name='gf', writer=writer_k, writer_mode='progressive', **params)
 ```
+Every realization must keep the subfault positions of the database (FFSP
+realizations of one geometry do).
 See `03_ffsp_source.md` for the full reasoning.
 
 ## Recipe 8 — Export to SW4, run externally, rebuild `.h5drm`
@@ -252,11 +258,11 @@ components), not just the final convolved response.
 ```python
 sta = Station([6, 8, 0], metadata={"name": "S1", "save_gf": True})  # opt-in
 model = ShakerMaker(crust, fault, StationList([sta], {}))
-model.run(dt=0.01, nfft=4096, dk=0.1, tb=200, tmax=30)   # legacy run() only
+model.run(dt=0.01, nfft=4096, dk=0.1, tb=200, tmax=30)   # run() only
 
 gfs = sta.get_greens_functions()   # dict keyed by subfault id
 ```
-`save_gf` is a `Station`-level, legacy-`run()`-only opt-in (see
+`save_gf` is a `Station`-level, `run()`-only opt-in (see
 `04_receivers.md`) — it stores every subfault's raw `tdata` tensor in
 memory, so only use it on small models.
 
@@ -288,8 +294,10 @@ for name, fault in ruptures.items():
 mpiexec -n 64 python drm_campaign.py
 ```
 
-Watch Stage 1 for `WARNING: n distance cells miss eps_v ...`: a largest
-error of tens of percent means the near field needs a smaller `dh_min`.
+Watch Stage 1 for the unresolved-cells warning (`... distance cells miss
+eps_v ...`, repeated as the last line of `run_inter`): a largest error above
+10 % stops `run_inter` with `ValueError` after Stage 1 (`on_unresolved='warn'`
+continues) and means the near field needs a smaller `dh_min`.
 
 **Variant, all ruptures in one pass** (frequency Stage 2; needs the
 rebuilt core): the database is read and the node spectra are built once for
@@ -322,9 +330,9 @@ in `validation/data/` print `SKIP <case>: reference not present`.
 1. Pick your row from each dimension in the compatibility matrix.
 2. Open the corresponding atom doc for anything you're unsure of the exact
    signature/units for (`01`–`04`, `07`, `09`).
-3. Start from the closest recipe above and swap the receiver/writer/run-tier
+3. Start from the closest recipe above and swap the receiver/writer/engine
    pieces — the object-construction code for crust/source is identical
-   across every recipe; only receiver, writer, and the `run`/`run_nearest`
+   across every recipe; only receiver, writer, and the `run`/`run_inter`
    call change.
 4. Always call `check_parameters(...)` first with your final `dt/nfft/dk/tb/
    tmax` (`05_check_parameters.md`).

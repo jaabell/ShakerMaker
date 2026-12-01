@@ -12,8 +12,9 @@ Rules:
 - Fixed-form Fortran, ≤ 132 columns. Match existing style (implicit typing
   conventions, COMMON/include usage via `*.h` files) rather than modernizing.
 - Any subroutine signature change must be mirrored in `core.pyf` (array
-  `depend`/`dimension`/`intent` declarations) and in `ShakerMaker._call_core*`
-  in `shakermaker/shakermaker.py`.
+  `depend`/`dimension`/`intent` declarations) and in its callers,
+  `call_core` in `shakermaker/core_calls.py` and `_Core` in
+  `shakermaker/gf_database.py`.
 - Rebuild with `python setup.py build_ext --inplace` and confirm
   `python -c "from shakermaker import core; print(core.__doc__)"` works.
 - For numerical changes, ask `example-runner` (or run an example yourself)

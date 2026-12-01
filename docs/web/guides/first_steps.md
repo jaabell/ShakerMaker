@@ -40,9 +40,9 @@ Station    ─┘
 - **`Station` / `StationList` / `DRMBox`**, where motion is recorded.
 - **`ShakerMaker(crust, source, receivers).run(...)`**, computes the traces.
 
-Run it sequentially with `run()`, or scale up with the optimised MPI
-pipeline `run_nearest()`, which computes each unique pair-geometry once and
-reuses it across thousands of receivers. See
+Run it sequentially with `run()`, or scale up with `run_inter()`, which
+computes a Green's function database once and interpolates it in distance
+across thousands of receivers (MPI-parallel). See
 [Running a simulation](running.md).
 
 ## Your first simulation

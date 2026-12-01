@@ -48,16 +48,19 @@ A case whose reference file is missing prints `SKIP <case>: reference not presen
 Median over the scored receivers and components of: correlation with the best lag within 0.15 s, peak ratio (absolute, nothing
 fitted; one ShakerMaker moment unit is 1e15 N m), first-arrival lag in samples (20 % of the band-passed peak), and the DRM layer
 difference (normalised RMS of outer minus inner layer against the exact engine). V7: `max |difference| / peak` per trace after a
-brick-wall low-pass at `band_hz`, maximum over traces, against `run` and against `exact_reference.py` (the same Stage 2 sum with
-every pair placed by an exact phase shift).
+brick-wall low-pass at `band_hz`, maximum over traces, against `run_cut` (`run()` with the case's FK cut; `run_max_rel`) and
+against `exact_reference.py` (the same Stage 2 sum with every pair placed by an exact phase shift); the difference to the uncut
+`run()` is the leak of the cut and goes to the CSV as `uncut_med` / `uncut_max`, not scored.
 
 ## Gotchas
 
 - V5 never runs `run` (256 subfaults take hours); the exact engine is the stored `sm/*_exact.npz`.
-- The time Stage 2 resamples the source time function with the pair's own step, which differs from `dt` in the last bits: V7 builds
-  its reference with that step for `stage2='time'` variants and with `dt` for `stage2='freq'` (the freq variants are skipped when `run_inter` has no `stage2` argument).
+- `run()`, `stage2='time'` and `stage2='freq'` resample the source time function with one `resample_stf`; both Stage 2 paths use
+  the nominal `dt` (PR93/PR94). The freq variants are skipped when `run_inter` has no `stage2` argument.
 - `run_inter` carries precursor ringing of the sharp `freq_cut` (5-20 % of the peak), hence the 20 % first-arrival threshold.
-- The V7 error against `run` (1.7 %) does not change with `eps_v`, `decimate` or `dh_min`; it is an open finding, not a threshold to tighten.
+- The old V7 finding (1.7 % against `run`, independent of `eps_v`, `decimate` and `dh_min`) was the leak of the cut plus the dropped
+  last sample of `Discrete`: against `run_cut` every variant is at 2.5e-4 since the end-point fix (PR93) and one STF resampling
+  (PR94); `run_max_rel` is 5.1e-4.
 - Receivers at the depth of a source (L1) are not scored in V4; the limitations L1-L11 are summarised in `docs/web/guides/validation.md`.
 - Outputs go to `validation/_output/` (git-ignored); the Green's function databases of `run_inter` too. Keep them off a RAM `/tmp`.
 

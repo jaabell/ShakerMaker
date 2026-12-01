@@ -5,9 +5,10 @@ function for every (source, receiver) pair: a box of 8 179 nodes and a
 rupture of 32 768 subfaults is about 268 million pairs, almost all at a
 different horizontal distance. Computing them one by one is out of reach, so
 the engine computes a small set of Green's functions and builds every pair
-from them. `run_nearest` does it by **reuse**: one Green's function per slot of
-distance and depth. `run_inter` does it by **interpolation**: Green's
-functions on a grid of distances, combined with weights. This page explains
+from them. One way is **reuse**: one Green's function per slot of distance and
+depth (the slot-reuse engine of earlier versions). `run_inter` does
+it by **interpolation**: Green's functions on a grid of distances, combined
+with weights. This page explains
 why the difference matters for a DRM box, how the interpolation works, and
 where its limits are. How to call it is in the
 [run_inter guide](../guides/run_inter.md).
@@ -16,9 +17,8 @@ where its limits are. How to call it is in the
 
 A layered (1D) crust makes the Green's function depend on three numbers only:
 the horizontal distance $d_h$, the source depth $z_s$ and the receiver depth
-$z_r$. `run_nearest` groups the pairs whose numbers fall within
-`delta_h`, `delta_v_rec`, `delta_v_src` into one slot and computes one Green's
-function per slot. Every pair of a slot gets the same waveform, placed at its
+$z_r$. Reuse groups the pairs whose numbers fall within distance and depth
+tolerances into one slot and computes one Green's function per slot. Every pair of a slot gets the same waveform, placed at its
 own first arrival.
 
 That is harmless for a surface grid, but not for a DRM box. The DRM turns the
@@ -28,8 +28,8 @@ identical waveforms (difference zero) and the waveform jumps at the slot edge
 (difference up to eight times the true one). The jumps become spurious
 high-frequency forces: a free-field finite element model fed with such a box
 amplifies 4.5 to 7 Hz by 7 to 12 times and lets 32 % of the energy leave the
-box. Lowering the tolerances does not remove it: with `delta_h` equal to the
-node spacing the error is still ~10 %, and with many subfaults it does not
+box. Lowering the tolerances does not remove it: with a distance tolerance
+equal to the node spacing the error is still ~10 %, and with many subfaults it does not
 average out, it grows (the true difference partly cancels between
 contributions, the errors of each copy do not).
 
@@ -131,7 +131,10 @@ is usually 5 to 20 Hz. `freq_cut` stops the FK frequency loop at
 1.4 × `freq_cut` with a cosine taper from `freq_cut`. Every frequency is
 integrated on its own, so below `freq_cut` nothing changes; the core becomes 33,
 57, 122 and 292 times faster for bands of 20, 15, 10 and 5 Hz (`freq_cut` =
-1.25 × band), with traces in the band equal to ~1e-5.
+1.25 × band, the earlier recommendation), with traces in the band equal to ~1e-5.
+The default is now 2.5 × `f_err`, about twice the frequencies of that measurement: the
+cut leaks into the band, by about 1e-2 of the peak at 1.25 × and 4e-3 at 2.5 × against the
+uncut run (see the `run_inter` guide, "The frequency cut in the band").
 
 Since a trace then has nothing above 1.4 × `freq_cut`, the database keeps only
 one sample every $q$ (the Nyquist of the stored samples is at least 1.1 × 1.4 ×

@@ -4,17 +4,16 @@ With freq_cut the core leaves nothing above 1.4 freq_cut, so the database keeps 
 sample every q dt and Stage 2 rebuilds the dt samples before using them. The motion
 in the band must be the one of the full-rate database, the stored samples about q
 times fewer, and the output dt unchanged. Also: run_inter sets its depth_tol on the
-crust only while it runs (run_nearest keeps the CrustModel default)."""
-
-import os
+crust only while it runs (run() keeps the CrustModel default)."""
 
 import h5py
 import numpy as np
 import pytest
 
 from shakermaker.crustmodel import CrustModel
-from shakermaker.run_inter_tensor import decimation, upsample
-from tests.engine.run_inter_common import FK, ENV, _Capture, _model
+from shakermaker.gf_database import decimation
+from shakermaker.stage2_time import upsample
+from tests.engine.run_inter_common import FK, _Capture, _model
 
 FCUT, BAND = 8.0, 6.4
 # nfft long enough for the stored samples plus the filter half-length (as in
@@ -25,8 +24,6 @@ FKD = dict(FK, nfft=4096)
 
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
-    for k in ENV:
-        os.environ.pop(k, None)
     out = {}
     for name, dec in (("full", False), ("dec", True)):
         m = _model()

@@ -41,7 +41,7 @@ The FK method computes the complete seismic wavefield for a point source embedde
 | **Source** | Earthquake source: a `PointSource` (single point with strike/dip/rake) or an `FaultSource` (collection of point sources forming an extended fault), optionally driven by a `SourceTimeFunction` |
 | **Receiver** | Recording location: `Station` (single point), `StationList` (collection), `DRMBox` (3D box for DRM), `SurfaceGrid` (regular grid), or `PointCloudDRMReceiver` (arbitrary points) |
 
-These three are combined into a `ShakerMaker` instance and dispatched via one of two engines: `.run()` (a few stations) or `.run_inter(scheme='tensor')` (interpolated Green's functions, MPI-parallel, for DRM boxes and dense receiver sets). The slot-reuse pipeline `.run_nearest()` (`gen_pairs` → `compute_gf` → `run_fast`) is deprecated. Results are stored in each `Station` object and optionally written to disk.
+These three are combined into a `ShakerMaker` instance and dispatched via one of two engines: `.run()` (a few stations) or `.run_inter(scheme='tensor')` (interpolated Green's functions, MPI-parallel, for DRM boxes and dense receiver sets). Results are stored in each `Station` object and optionally written to disk.
 
 ---
 
@@ -195,7 +195,15 @@ Key parameters:
 - `smth` — smoothing flag
 - `writer` — `StationListWriter` instance for direct HDF5 output
 
-The deprecated slot-reuse pipeline (`gen_pairs()` → `compute_gf()` → `run_fast()`) is scheduled for removal; use `run_inter(scheme='tensor')` for dense receiver sets and DRM boxes, `run()` for a few stations.
+For DRM boxes, dense receiver sets and finite faults with many subfaults, use `run_inter(scheme='tensor')`; `run()` is the exact reference for a few stations:
+
+```python
+model.run_inter(stage='all', h5_database_name='./gf/gf', scheme='tensor',
+                f_err=10.0, freq_cut=25.0, dh_min=0.040,   # band (Hz), FK cut, distance spacing (km)
+                dt=0.005, nfft=4096, dk=0.1, tb=500, writer=writer)
+```
+
+See the [changelog](docs/web/changelog.md) for what was removed.
 
 ### Output Writers (`slw_extensions`)
 
@@ -225,9 +233,8 @@ concept. Each script is a small, self-contained input → result; most end in
 | `03_stf/` | Source time functions | `stf_gallery.py` (Dirac, Discrete, Brune, Gaussian, SRF2) |
 | `04_receivers/` | Receiver layouts | `single_station.py`, `drmbox.py`, `surface_grid.py`, `pointcloud_drm.py` |
 | `05_engine_direct/` | Classic FK pipeline | `run_simple.py`, `check_parameters.py`, `core_subgreen.py` |
-| `06_nearest_method/` | Green's-function reuse | `nearest_all.py`, `stage_by_stage.py` |
 | `07_writers/` | Persisting results | `hdf5_writer.py`, `drm_writer.py`, `save_load_station.py`, `explore_h5_output.py` |
-| `08_drm/` | Domain Reduction Method | `drm_vs_direct.py`, `export_drm_geometry.py` |
+| `08_drm/` | Domain Reduction Method | `drm_loh1.py` (`run_inter`), `drm_vs_direct.py`, `export_drm_geometry.py` |
 | `09_sw4_export/` | SW4 finite-difference export | `export_sw4.py`, `export_sw4_topo.py`, `package_h5_roundtrip.py`, `build_h5drm_from_sw4.py` |
 | `10_ffsp/` | Stochastic finite faults | `ffsp_run.py`, `ffsp_io.py` |
 | `11_plotting/` | Plotting helpers | `plotting_tools.py` |

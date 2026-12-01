@@ -145,17 +145,17 @@ def run_engine(model, crust, engine_config, fixed, db, extra):
     if engine_config["method"] == "run":
         crust.depth_tol = 1e-6
         if engine_config.get("same_cut"):            # run() with the FK cut of the run_inter variants of the case
-            original = shakermaker.ShakerMaker._call_core
+            original = shakermaker.call_core
 
-            def cut_core(self, *args, **kw):
+            def cut_core(*args, **kw):
                 kw["fcut"] = extra["freq_cut"]
-                return original(self, *args, **kw)
-            shakermaker.ShakerMaker._call_core = cut_core
+                return original(*args, **kw)
+            shakermaker.call_core = cut_core
         try:
             model.run(**fixed)
         finally:
             if engine_config.get("same_cut"):
-                shakermaker.ShakerMaker._call_core = original
+                shakermaker.call_core = original
     else:
         model.run_inter(stage="all", h5_database_name=db, **kwargs, **fixed)
 

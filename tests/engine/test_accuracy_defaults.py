@@ -2,22 +2,15 @@
 
 import glob
 import json
-import os
 
 import h5py
 import pytest
 
-import shakermaker.shakermaker as sm
-from shakermaker import run_inter_tensor as rt
-from tests.engine.run_inter_common import FK, ENV, _Capture, _model
+import shakermaker.perf as sm_perf
+from shakermaker import gf_database as rt
+from tests.engine.run_inter_common import FK, _Capture, _model
 
 BAND = 4.0
-
-
-@pytest.fixture(autouse=True)
-def clean_env():
-    for k in ENV:
-        os.environ.pop(k, None)
 
 
 def _stage1(tmp_path, **kw):
@@ -80,7 +73,7 @@ def test_unresolved_above_ten_percent_raises(tmp_path, unresolved):
 
 def test_unresolved_warn_continues_and_counts(tmp_path, unresolved, capsys, monkeypatch):
     perf = tmp_path / "perf"
-    monkeypatch.setattr(sm, "_PERF_JSON_DIR", str(perf))
+    monkeypatch.setattr(sm_perf, "_PERF_JSON_DIR", str(perf))
     db = _stage1(tmp_path, on_unresolved='warn')
     lines = [x for x in capsys.readouterr().out.splitlines() if x.strip()]
     assert lines[-1].startswith("WARNING run_inter: 7 distance cells") and "50.0 %" in lines[-1]

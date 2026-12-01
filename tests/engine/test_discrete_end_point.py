@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from scipy.integrate import trapezoid
 
 from shakermaker.stf_extensions import Discrete
 
@@ -32,4 +33,4 @@ def test_area_matches_the_function():
     data = np.sin(np.pi * t / 0.2) ** 2 + 0.3          # non-zero ends
     stf = Discrete(data, t)
     stf.dt = 0.005
-    assert np.trapz(stf.data, stf.t) == pytest.approx(np.trapz(data, t), rel=2e-3)
+    assert trapezoid(stf.data, stf.t) == pytest.approx(trapezoid(data, t), rel=2e-3)

@@ -170,8 +170,9 @@ for i in range(len(sf["x"])):
 fault = FaultSource(sources, metadata={"name": "ffsp_realization_0"})
 
 model = ShakerMaker(crust, fault, stations)
-model.run_nearest(stage='all', h5_database_name='./ffsp_run/gf.h5',
-                  dt=dt, nfft=4096, dk=0.1, writer=writer)
+model.run_inter(stage='all', h5_database_name='./ffsp_run/gf', scheme='tensor',
+                f_err=10.0, freq_cut=25.0, dh_min=0.040,
+                dt=dt, nfft=4096, dk=0.1, writer=writer)
 ```
 
 You can swap `SRF2` for `Brune` (or `Discrete`) as the per-subfault slip-rate
@@ -179,9 +180,11 @@ function — any STF works, as long as you scale it by the subfault `slip`.
 
 Because every realisation shares the **same fault geometry and receiver
 layout**, the FK Green's functions are common to the whole ensemble: compute
-them once (Stages 0–1) and re-run only Stage 2 per realisation. That is what
-makes a 50–500-member probabilistic study tractable, see
-[the OP pipeline](running.md#the-op-pipeline-run_nearest).
+them once (`stage=1`) and re-run only Stage 2 per realisation (or all of them
+in one pass with `stage2='freq', ruptures=[...]`). That is what makes a
+50–500-member probabilistic study tractable, see
+[`run_inter`](running.md#many-receivers-run_inter) and the
+[run_inter guide](run_inter.md).
 
 ## Reference
 

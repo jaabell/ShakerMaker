@@ -83,18 +83,6 @@ The classic per-station FK pipeline.
 
 Notebook: `notebooks/engine_direct.ipynb` (crust, source, and the resulting seismogram).
 
-## 06 · The nearest method (fast pipeline)
-
-The Green's-function-reuse pipeline that computes one GF per unique
-source–receiver distance and reuses it everywhere.
-
-| Script | What it shows |
-|---|---|
-| `nearest_all.py` | `run_nearest(..., stage='all')` on a small surface grid |
-| `stage_by_stage.py` | the same run split into `gen_pairs → compute_gf → run_fast` |
-
-Notebook: `notebooks/nearest_explained.ipynb` (calc-vs-reuse comparison).
-
 ## 07 · Writers & I/O
 
 Persisting results.
@@ -114,6 +102,7 @@ Domain-Reduction-Method boxes for finite-element coupling.
 
 | Script | What it shows |
 |---|---|
+| `drm_loh1.py` | DRM boxes at LOH.1 stations with `run_inter(stage='all', f_err=10.0, freq_cut=25.0, dh_min=0.040)`, receiver depths exact (MPI) |
 | `drm_vs_direct.py` | the same point computed directly and inside a DRM box, overlaid |
 | `export_drm_geometry.py` | export DRM geometry only (no FK run) for a `DRMBox` and a `SurfaceGrid` |
 

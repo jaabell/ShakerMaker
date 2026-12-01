@@ -26,15 +26,16 @@ run without running SW4.
 | File | What it does | Time (one process) |
 |---|---|---|
 | `smoke_vs_sw4.py` | LOH.1 point source, 10 receivers, `run()` against the stored SW4 in 0.1-2 Hz, absolute amplitude | ~6 s |
-| `smoke_engines.py` | small DRM box, `nearest`, `run_inter` grid and tensor against the exact reference: traces and neighbour differences | ~21 s |
+| `smoke_engines.py` | small DRM box, `run_inter` (tensor) against `run()`: traces and neighbour differences | ~25 s |
 | `smoke_source_depth.py` | receivers at and away from the source depth against SW4; the one at the source depth is a known issue | ~3 s |
 | `notebooks/sw4_reference.ipynb` | reads `data/`: model, traces, agreement per band, engines against the exact reference, findings | ~8 s |
 | `make_sw4_inputs.py` | writes the decks and the tables (`--write`; SKIP otherwise) | — |
 | `run_shakermaker.py` | regenerates `data/sm/<case>_<engine>.npz` (`<case> <engine>`, MPI; SKIP otherwise) | 10 s-30 min per engine on a 32-core node |
 
 `data/sw4/<case>.npz`: `t`, `names`, `vel` (receivers, 3, samples) in m/s, components north, east, down.
-`data/sm/<case>_<engine>.npz`: `t`, `names`, `zen` (receivers, 3, samples) in ShakerMaker units, engines `exact`,
-`nearest` and `inter_tensor` (error band `f_err` 2 Hz, `freq_cut` 2.5 Hz).
+`data/sm/<case>_<engine>.npz`: `t`, `names`, `zen` (receivers, 3, samples) in ShakerMaker units, engines `exact`
+(one Green's function per pair with one wavenumber step per pair of depths, stored from an earlier version; `run`
+reproduces it up to that step) and `inter_tensor` (error band `f_err` 2 Hz, `freq_cut` 2.5 Hz).
 
 ## Conventions
 
@@ -53,7 +54,6 @@ SW4: amplitudes are compared without any fitted factor.
 
 | Engine against the exact reference (low-pass 2 Hz) | Traces | DRM layer difference |
 |---|---|---|
-| `nearest` | 0-3 % | 28-77 % |
 | `run_inter(scheme='tensor')` | 0.2-1.7 % | 0.5-3.3 % |
 
 Two open findings, shown in the notebook:

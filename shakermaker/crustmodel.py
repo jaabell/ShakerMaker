@@ -23,7 +23,7 @@ class CrustModel:
 
     #: Depth tolerance in km used by split_at_depth and get_layer when they are called
     #: without ``tol``: a depth closer than this to an existing interface is taken at
-    #: the interface. 0.01 (10 m, as before) for run / run_nearest; run_inter sets
+    #: the interface. 0.01 (10 m, as before) for run; run_inter sets
     #: its own (``depth_tol=1e-6``) on the crust while it runs, because 10 m moves
     #: every DRM node in the top 10 m of a box onto the free surface.
     depth_tol = 0.01

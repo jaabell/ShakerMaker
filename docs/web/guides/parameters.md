@@ -1,7 +1,7 @@
 # FK parameters
 
 This page documents **every numerical input** of `ShakerMaker.run` (and of the
-identical core arguments in `compute_gf` / `run_fast` / `run_nearest`), what
+identical core arguments of `run_inter`), what
 each one controls in the Fortran FK kernel, the exact formula behind it, and
 the **source line** that implements it. It is the verbose companion to the
 shorter [Running a simulation](running.md) page and to the theory in
@@ -312,11 +312,13 @@ proceeding. The fix is either to lower `tmax` to $\le t_\text{end}$ or to raise
 band of use is usually much lower. With `freq_cut` (Hz) the FK core stops its
 frequency loop at 1.4 × `freq_cut`, with a cosine taper from `freq_cut`; every
 frequency is integrated on its own, so nothing changes below `freq_cut`.
-Recommended: 1.25 × the band of use. Measured with `nfft` 65 536 and `dt`
-0.0025 s: the core is 33, 57, 122 and 292 times faster for bands of 20, 15, 10
-and 5 Hz, with the band-limited traces equal to ~1e-5. Content above
+Default: 2.5 × `f_err` (`freq_cut=None`); `0` computes up to Nyquist, and a
+value below 2 × `f_err` prints a warning because the cut leaks into the band
+(see the `run_inter` guide, "The frequency cut in the band"). Measured with
+`nfft` 65 536 and `dt` 0.0025 s at the old recommendation, 1.25 × the band: the
+core is 33, 57, 122 and 292 times faster for bands of 20, 15, 10 and 5 Hz. Content above
 `freq_cut` is tapered and above 1.4 × `freq_cut` it is zero: do not use the
-output there. `freq_cut` is an argument of `run_inter`, `run_nearest` and `compute_gf`.
+output there. `freq_cut` is an argument of `run_inter` (`run()` always integrates up to Nyquist).
 
 ## Full parameter map
 
@@ -349,7 +351,7 @@ Let `check_parameters` do steps 3–6 for you and print the ready-to-run call.
 
 ## See also
 
-- [Running a simulation](running.md) — the short version + the OP pipeline.
+- [Running a simulation](running.md) — the short version + `run_inter`.
 - [Numerical solution](../background/numerics.md) — the theory each parameter regularises.
 - [The FK method](../background/fk_method.md) — the kernels $U(\omega,k)$.
 - [ShakerMaker engine API](../api/shakermaker.md) — full signatures.

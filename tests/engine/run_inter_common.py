@@ -1,9 +1,8 @@
 """Shared model and helpers of the run_inter tests (not collected by pytest).
 
 A small DRM box under twelve sources of different depths, mechanisms and source
-time functions, a coarse FK setup (FK), the environment variables the tests
-clear (ENV), a writer that keeps the responses in memory (_Capture) and the
-relative-error helpers (_rel, _rel_diff)."""
+time functions, a coarse FK setup (FK), a writer that keeps the responses in
+memory (_Capture) and the relative-error helpers (_rel, _rel_diff)."""
 
 import numpy as np
 from scipy.integrate import trapezoid
@@ -17,7 +16,6 @@ from shakermaker.stationlistwriter import StationListWriter
 from shakermaker.stf_extensions import Discrete
 
 FK = dict(dt=0.01, nfft=256, dk=0.2, tb=40, smth=1, sigma=2)
-ENV = ("SM_S2_GROUP", "SM_S2_ORDER", "SM_S2_FUSED", "SM_S2_CHUNK", "SM_S2_CHUNK_MB")
 
 
 class _Capture(StationListWriter):

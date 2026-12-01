@@ -83,12 +83,11 @@ tb = 20              # large tb; a small tb clips the near field
 tmin = 0.
 tmax = 12       # output window
 
-# Nearest-method (OP) parameters
-_m = 0.001
-delta_h = 40 * _m
-delta_v_rec = 5.0 * _m
-delta_v_src = 200 * _m
-npairs_max = 200000
+# run_inter parameters: band of interest f_err (the Gaussian of sigma 0.06 s has little above
+# 8 Hz), freq_cut = 2.5 f_err, smallest distance node spacing dh_min (km)
+f_err = 10.0
+freq_cut = 2.5 * f_err
+dh_min = 0.040
 
 
 # Output folder
@@ -130,20 +129,18 @@ for name in selected_stations:
     model = shakermaker.ShakerMaker(crust, fault, drm)
 
 
-    model.run_nearest(
+    model.run_inter(
         stage='all',
         h5_database_name=gf_db,
-        # Stage 0 params
-        delta_h=delta_h,
-        delta_v_rec=delta_v_rec,
-        delta_v_src=delta_v_src,
-        npairs_max=npairs_max,
+        # Green's function database (receiver depths exact)
+        f_err=f_err,
+        freq_cut=freq_cut,
+        dh_min=dh_min,
         # Core params
         dt=dt,
         nfft=nfft,
         dk=dk,
         tb=tb,
-        # Stage 1 & 2 params
         smth=1,
         # Stage 2 only
         tmin=tmin,

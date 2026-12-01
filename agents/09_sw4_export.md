@@ -22,8 +22,8 @@ method can't represent, and OpenSees needs the resulting motions as `.h5drm`.
 
 ## Source of truth
 
-- `shakermaker/shakermaker.py`: `ShakerMaker.export_sw4(...)` (~line 2297),
-  `ShakerMaker.export_sw4_topo(...)` (~line 2368).
+- `shakermaker/shakermaker.py`: `ShakerMaker.export_sw4(...)` (line 822),
+  `ShakerMaker.export_sw4_topo(...)` (line 893).
 - `shakermaker/sw4_exporter/README.md` — the authoritative description of the package
   format, coordinate convention, and module map. Read it before touching this subpackage.
 - `shakermaker/sw4_exporter/h5drm_from_sw4.py` — `build_h5drm_from_sw4_case(...)`

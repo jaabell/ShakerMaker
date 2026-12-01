@@ -2,16 +2,14 @@
 
 ## What this is
 
-`ShakerMaker.run_inter(...)` is the third pipeline of the engine, next to the
-legacy `run()` and the OP pipeline `run_nearest()` (`06_engine_run_modes.md`).
-It exists because **reuse by slot breaks DRM boxes**: `run_nearest` gives every
-pair inside a slot (`delta_h`, `delta_v_rec`, `delta_v_src`) the same
-waveform, so two neighbouring box nodes either get identical traces or a jump
-at the slot edge. The DRM turns the difference between its two layers of nodes
-into effective forces, so the staircase becomes spurious high-frequency input
-(a free-field FE model fed with such a box amplified 4.5–7 Hz by 7–12 times
-and let 32 % of the energy leave the box). Lowering the tolerances does not
-fix it.
+`ShakerMaker.run_inter(...)` is one of the two engines of ShakerMaker, next
+to the exact `run()` (`06_engine_run_modes.md`). It exists because reusing one
+Green's function for nearby pairs **breaks DRM boxes**: two neighbouring box
+nodes either get identical traces or a jump where the reuse changes. The DRM
+turns the difference between its two layers of nodes into effective forces, so
+the staircase becomes spurious high-frequency input (a free-field FE model fed
+with such a box amplified 4.5–7 Hz by 7–12 times and let 32 % of the energy
+leave the box). Lowering the reuse tolerances does not fix it.
 
 `run_inter(scheme='tensor')`:
 - computes **receiver and source depths exactly** (one level per pair of
@@ -28,27 +26,28 @@ fix it.
   kernel.
 
 Use it for **DRM boxes** and any dense receiver set whose neighbour
-differences matter. Use `run()` for a few stations and `run_nearest()` for
-sparse stations where reuse is acceptable.
+differences matter, and for finite faults with many subfaults. Use `run()`
+for a few stations and as the exact reference.
 
 ## Source of truth
 
-- `shakermaker/shakermaker.py` — `ShakerMaker.run_inter` (entry point; sets
-  `depth_tol` on the crust while it runs, `dh0 = 2*dh_min` when `None`).
-- `shakermaker/run_inter_tensor.py` — `stage01_tensor` (Stage 0+1; with exact
-  source depths it calls `_stage01_exact_streamed`), `_bisect` (node
-  selection; returns unresolved cells), `decimation` / `upsample` (decimated
-  database), `stencil4` (vectorised weights), `_kernel2` (Stage 2 kernel),
-  `stage2_tensor` (Stage 2).
-- `shakermaker/stage2_freq.py` — `stage2_freq` (Stage 2 in the frequency
-  domain, `stage2='freq'`), `_kernel` (numba, one source and one receiver
-  level per call), `fft_size`, `subtrav_t0` (arrival times of many distances
-  in one `core.subtravn` call, bit-identical to `_subtrav_t0`),
-  `owned_receivers` (receiver ownership per rank).
+Module map (file, size, content):
+
+| File | Lines | Content |
+|---|---|---|
+| `shakermaker/shakermaker.py` | 993 | facade: `ShakerMaker` (`__init__`, `check_parameters`, `run` :312, `run_inter` :525, `export_drm_geometry` :731, `export_sw4`, `export_sw4_topo`, `write`, `enable_mpi`, `mpi_*`) and the MPI state of the package (`comm`, `rank`, `nprocs`, `use_mpi`, `MPI`, :43-53; the engine modules read it from here at call time). Re-exports `_subtrav_t0` and `_STFCache`. `run_inter` sets `depth_tol` on the crust while it runs, `dh0 = 2*dh_min` when `None`, and raises `ValueError` for any `scheme` but `'tensor'`. |
+| `shakermaker/core_calls.py` | 155 | calls into the FK core: `call_core` :99 (one `core.subgreen` call per pair, used by `run()`), `_subtrav_t0` :76, `_STFCache` :51, `_win_run` :26 (64 MB stack thread on Windows). |
+| `shakermaker/gf_database.py` | 733 | Stages 0 and 1: `stage01_tensor` :278 (with exact source depths it calls `_stage01_exact_streamed` :583), `_Core` :119, `_bisect` :233 (node selection; returns unresolved cells), `decimation` :65, `stencil` :97, `stencil4` :208 (vectorised weights), `lagrange_weights` :86, `calls_max_from_memory` :191, `_levels` :46, `COMPS` :42. |
+| `shakermaker/stage2_time.py` | 390 | Stage 2 in time (`stage2='time'`): `stage2_tensor` :126, `_kernel2` :74 (numba kernel, order 3), `_fused` :25 (other orders), `upsample` :57 (rebuilds a decimated database at `dt`). |
+| `shakermaker/stage2_freq.py` | 657 | Stage 2 in frequency (`stage2='freq'`): `stage2_freq` :236, `_kernel` :72 (numba, one source and one receiver level per call), `fft_size` :228, `subtrav_t0` :125 (arrival times of many distances in one `core.subtravn` call, bit-identical to `_subtrav_t0`), `owned_receivers` :135 (receiver ownership per rank), `_gpu_kernel` / `gpu_device` (CuPy). |
+| `shakermaker/planner.py` | 463 | resource plan: `read_policy` :262, `detect_resources` :209, `plan` :324, `plan_run_inter` :447. |
+| `shakermaker/perf.py` | 182 | `_perf_counters`, `_perf_dump`, `_perf_timeline`, `_NodeMonitor`/`_NODE_MONITOR`, `_timed_write`, `_print_perf_stats`, `_eta_str`; reads `SM_PERF_JSON` and `SM_NODE_MONITOR`. |
+
+Other sources:
 - `shakermaker/core/subtrav.f`, `core.pyf` — `subtravn`, `subtrav` for an
   array of distances.
 - `shakermaker/station.py` — `lagrange4_taps`, `add_shifted` (placement with a
-  fraction of a sample; used by every Stage 2 path, `run_nearest` included).
+  fraction of a sample; used by the time Stage 2).
 - `shakermaker/core/subfk.f`, `subgreen.f`, `core.pyf` — optional `fcutin`
   (frequency cut), `xmaxin` (common wavenumber step) and `ntout` (leading
   samples returned) of `core.subgreen`; `subfk` keeps a Bessel table per
@@ -57,14 +56,19 @@ sparse stations where reuse is acceptable.
   order (a distance gives the same result alone or with others, for any
   thread count). Within 2e-5 of the previous core, not bit-identical
   (`tests/engine/test_core_contracts.py`): databases built before and after
-  must not be mixed in one campaign.
+  must not be mixed in one campaign. Stage 2 takes the stored source
+  level within `DEPTH_MATCH_KM` = 1e-6 km of each source depth
+  (`gf_database.grid_lookup`, both Stage 2 paths): a database written under
+  numpy 1.26 has levels 6.9e-8 km off the depths a numpy 2 script computes
+  from float32 data (`tests/engine/test_gf_version1_read.py`); farther than
+  that, `ValueError: source depth ... outside the tensor grid`.
 
 ## Signature (tensor scheme, the relevant arguments)
 
 ```python
 model.run_inter(
     stage='all',                 # 'all' | 0/1 (database) | 2 (convolution)
-    h5_database_name=...,        # base name: writes <name>_gf.h5 and <name>_map.h5
+    h5_database_name=...,        # base name (required): writes <name>_gf.h5 and <name>_map.h5
     scheme='tensor',             # the only scheme; others raise ValueError
     f_err=20.0,                  # Hz, band where the interpolation error is measured
     freq_cut=None,               # Hz, core stops at 1.4*freq_cut; None = 2.5*f_err, 0 = no cut, < 2*f_err warns
@@ -130,12 +134,45 @@ limit); 0.005 s is enough for a 20 Hz band. Keep `nfft*dt` well above `tmax`.
 
 ## Minimal working example
 
+Smallest complete run (one rupture, `stage='all'`; a few seconds on one
+process, runs as is with `mpirun -n 4` too; writes `gf_box_*.h5` and
+`box.h5drm` in the current directory), with `run()` as the exact reference on
+the same model:
+
+```python
+import numpy as np
+from shakermaker.shakermaker import ShakerMaker
+from shakermaker.crustmodel import CrustModel
+from shakermaker.faultsource import FaultSource
+from shakermaker.pointsource import PointSource
+from shakermaker.sl_extensions import DRMBox
+from shakermaker.stf_extensions import Gaussian
+from shakermaker.slw_extensions import DRMHDF5StationListWriter
+
+crust = CrustModel(2)
+crust.add_layer(1.0, 4.0, 2.0, 2.6, 1000.0, 1000.0)
+crust.add_layer(0.0, 6.0, 3.5, 2.7, 1000.0, 1000.0)
+src = FaultSource([PointSource([0.0, 0.0, 2.0], [0, 90, 0], stf=Gaussian(t0=0.3, freq=20.0))], {"name": "src"})
+box = DRMBox([2.0, 1.0, 0.0], [4, 4, 2], [0.01] * 3, {"name": "box"})
+model = ShakerMaker(crust, src, box)
+
+band = 5.0                                   # Hz
+fk = dict(dt=0.01, nfft=1024, tb=50, dk=0.1, kc=15, tmin=0.0, tmax=4.0)
+model.check_parameters(dt=fk["dt"], nfft=fk["nfft"], dk=fk["dk"], tb=fk["tb"], tmax=fk["tmax"])
+model.run_inter(stage='all', h5_database_name='gf_box', scheme='tensor',
+                f_err=band, freq_cut=2.5 * band, dh_min=0.020 * 20.0 / band,
+                writer=DRMHDF5StationListWriter("box.h5drm"), **fk)
+# exact reference, pair by pair (slow on large boxes; fine here)
+ShakerMaker(crust, src, box).run(writer=DRMHDF5StationListWriter("box_exact.h5drm"), **fk)
+# compare the two files after a low-pass at f_err: above freq_cut run_inter is tapered
+```
+
 `examples/16_run_inter/drm_coherence.py`: a 2.5 m DRM box (531 nodes) and a
-2 × 2 patch of point sources in a 4-layer crust; reference with one Green's
-function per pair, `run_nearest` with reuse (40 m / 5 m / 200 m) and
-`run_inter`. Error of the difference between the two DRM layers: reuse
-35–50 %, `run_inter` 0.1–0.4 % (0.1–10 Hz). `run_inter` alone takes ~4 s on
-one process; the reference dominates the runtime.
+2 × 2 patch of point sources in a 4-layer crust; `run_inter` against the exact
+`run()` (one Green's function per pair, computed only on the 39 nodes of the
+middle vertical section of the box). Error of the difference between the two
+DRM layers: `run_inter` 0.15–0.5 % (0.1–10 Hz). `run_inter` alone takes ~4 s on
+one process; the reference dominates the runtime (~8 min on one process).
 
 Production pattern — one database, many ruptures with the same subfault
 positions:
@@ -347,6 +384,35 @@ GB of inverse-FFT work area; a 6 GB card holds the production box on one rank.
 Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
 (`docs/web/guides/performance.md`, GPU backend).
 
+## Environment variables
+
+The only environment variables the engine reads (`os.environ` appears only in
+`planner.py` and `perf.py`):
+
+| Variable | Where | Effect |
+|---|---|---|
+| `SM_DEVICE`, `SM_PROCS_PER_NODE`, `SM_THREADS`, `SM_MEM_GB`, `SM_STAGE2` | `planner.py` | policy overrides; precedence: `run_inter` argument > `resources=` > `./shakermaker.toml` > `~/.config/shakermaker/shakermaker.toml` > `SM_*` > defaults |
+| `SLURM_*`, `_CONDOR_*`, `PBS_JOBID`, `CUDA_VISIBLE_DEVICES` | `planner.py` | scheduler, memory and GPU detection (read only) |
+| `SM_PERF_JSON=<dir>` | `perf.py` | per-rank counters of every stage as JSON |
+| `SM_NODE_MONITOR=<s>` | `perf.py` | with `SM_PERF_JSON`: one sampler per machine writes CPU, memory, network and disk every `s` seconds to `node_<host>.jsonl` |
+| `OMP_NUM_THREADS` | `perf.py` | only recorded in the perf JSON (set it to 1 for Stage 2) |
+
+Removed (no longer read anywhere; setting them has no effect):
+`SM_S2_SPLIT`, `SM_S2_CONV`, `SM_S2_GROUP`, `SM_S2_ORDER`, `SM_S2_CHUNK`,
+`SM_S2_CHUNK_MB`, `SM_S2_CACHE_MB`, `SM_S2_FUSED`, `SM_S2_KERNEL`, `SM_S2_T0`,
+`SM_S2_T0_CHECK`, `SM_S2_BATCH`, `SM_GF_STATIC`, `SM_GF_COSTFILE`,
+`SM_GF_RANK0_COMPUTE`, `SM_GF_BATCH`, `SM_GF_BATCH_MB`, `SM_GF_BATCH_MAX`,
+`SM_GF_F32`, `SM_S0_LEGACY`, `SHAKERMAKER_PERF_STATS_DEBUG`. The time Stage 2
+now uses fixed defaults (node-trace cache 1024 MB per process, numba kernels
+always on when numba imports, receiver block from the plan or 1 GiB of output
+buffers per process); the `SM_GF_*` batching is the plan's `calls_max`;
+`run_inter` stores float32 by design. Also removed with them: `run_nearest`,
+`gen_pairs`, `compute_gf`, `run_fast` (slot-reuse engine and its
+`/pair_to_slot` database), the `grid` scheme of `run_inter`, and the module
+`shakermaker/run_inter_tensor.py` (split into `gf_database.py` and
+`stage2_time.py`). Table with replacements: `docs/web/guides/performance.md`,
+"Removed engines and variables".
+
 ## Reading Stage 1 output
 
 - `[Stage 1 tensor] k/N levels, M nodes, T s` — progress, linear in levels.
@@ -383,23 +449,22 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
   frequency cut in the band"): `freq_cut` = 2 x band gives 1.7e-3 at the core
   and V7 3.0e-3 median / 9.2e-3 max vs `run` without a cut, at about 1.6x the
   Stage 1 frequencies; 2.5 x band 1.3e-3 and 2.8e-3 / 5.8e-3 at 2x; sigma 1
-  with nfft x 2 gives 5e-4 to 1.2e-3 at the core, at 2x the cost. Defaults
-  unchanged (1.25 x band, sigma 2).
+  with nfft x 2 gives 5e-4 to 1.2e-3 at the core, at 2x the cost. Default
+  since PR93: 2.5 x `f_err` (sigma 2).
 - **Keep `dh0` at its default.** Starting at 8·`dh_min` let cells with interior
   error pass (4.3 % vs 0.9 % at 5–10 Hz, 10 Hz band).
-- **Databases are not interchangeable**: `run_nearest` and `run_inter`
-  databases differ, and a `run_inter` database is tied to its `dt`, `nfft`,
-  band, receiver set and source positions (not to slip or rupture times).
-- **Placement changed for every Stage 2 path**: contributions are placed at
-  their real time (fraction of a sample, 4 Lagrange taps); results are not
-  bit-identical with older runs, also for `run_nearest`.
-- **Database folder**: `run_inter` creates it; `run_nearest` does not.
+- **A database is tied to its run**: `dt`, `nfft`, band, receiver set and
+  source positions (not slip, mechanism, rupture times or STF).
+- **Placement**: contributions are placed at their real time (fraction of a
+  sample, 4 Lagrange taps in time, exact phase shift in frequency).
+- **Database folder**: `run_inter` creates it.
 - **The core must be rebuilt** after updating (Fortran `subfk.f`,
   `subgreen.f`, `subfocal.f`, `subgreen2.f`, `core.pyf` changed).
 - **Distances per core call (`calls_max`)** is an argument of
-  `stage01_tensor`, not of `run_inter`. Default `None`: the largest `nx` whose
-  call fits in half the available memory of each rank on the node (`psutil`;
-  64 without it), from `run_inter_tensor.core_memory`: per distance
+  `stage01_tensor` (`gf_database.py`), set by the resource plan, not by
+  `run_inter`. Without a plan: the largest `nx` whose call fits in half the
+  available memory of each rank on the node (`psutil`; 64 without it), from
+  `gf_database.core_memory`: per distance
   `9*(jtop*8 + 2*ntout*4) + 20*nk_max + 88*T` bytes, fixed `24*nfft` plus
   `T*max(16 MB, 88*nk_max)` (the chunk matrices every OpenMP thread of
   `subfk` allocates, `T` threads per rank), where `jtop` is the number of
@@ -408,8 +473,8 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
   estimate. A level with fewer candidates is one call. The value is printed once. Each
   call pays a fixed cost (the wavenumber kernel) and each distance ~1 % of it,
   so one call per level is the fastest; the database does not depend on it.
-- **`depth_tol`**: `CrustModel.depth_tol` stays 0.01 km for `run`/
-  `run_nearest`; `run_inter` sets 1e-6 km on the crust only while it runs.
+- **`depth_tol`**: `CrustModel.depth_tol` stays 0.01 km for `run`;
+  `run_inter` sets 1e-6 km on the crust only while it runs.
 - **`stage2='freq'` is not bit-identical with `'time'`**: it places every pair
   with an exact phase shift, the time path with 4 Lagrange taps; they differ by
   ~3e-4 (the Lagrange error), and `'freq'` agrees with an exact reference to
@@ -466,7 +531,7 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
 
 - `04_receivers.md` — `DRMBox`, `PointCloudDRMReceiver` (receiver depths become levels).
 - `07_writers_persistence.md` — `DRMHDF5StationListWriter` (output unchanged).
-- `08_drm_workflow.md` — the DRM campaign; use `run_inter` instead of `run_nearest`.
+- `08_drm_workflow.md` — the DRM campaign with `run_inter`.
 - `03_ffsp_source.md` — FFSP ruptures with the same subfault positions share one database.
 - `11_mpi_and_hpc.md` — MPI launch, node-local copy of the database.
 
@@ -475,8 +540,11 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
 - `docs/web/background/gf_interpolation.md` — the method with figures.
 - `docs/web/guides/run_inter.md` — the user guide (how to use, how not to).
 - `examples/16_run_inter/` — runnable comparison.
-- `tests/engine/test_run_inter_tensor.py`, `test_decimated_store.py`,
-  `test_bisect_unresolved.py`, `test_freq_cut.py`, `mpi_run_inter_tensor.py`.
+- `tests/engine/test_run_inter_tensor.py` (against `run()` as the exact
+  reference), `test_decimated_store.py`, `test_bisect_unresolved.py`,
+  `test_freq_cut.py`, `test_drmbox_depths.py`, `mpi_run_inter_tensor.py`;
+  `mpi_engine_contract.py` is the MPI contract of `run()`. Acceptance:
+  `tools/dev/accept.sh 4`, `python examples/run_all_smoke.py --pytest --mpi 4`.
 
 ## Validation
 

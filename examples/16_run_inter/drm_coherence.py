@@ -1,10 +1,11 @@
-# 16 - DRM box with Green's functions reused (run_nearest) or interpolated (run_inter).
+# 16 - DRM box with Green's functions interpolated (run_inter) against the exact engine (run).
 #
 # A DRM box turns the difference between its two layers of nodes into forces, so neighbouring
 # nodes must stay coherent. This example drives a small DRM box (2.5 m elements) with a 2 x 2
-# patch of point sources and compares, against a reference with one Green's function per pair:
-#   - run_nearest with reuse tolerances (40 m in distance, 5 m and 200 m in depth),
-#   - run_inter, tensor scheme (depths exact, cubic interpolation in distance).
+# patch of point sources and compares run_inter, tensor scheme (depths exact, cubic
+# interpolation in distance), against run(), one Green's function per pair. run_inter runs on
+# the whole box; run() (seconds per pair here) only on the nodes of its middle vertical section,
+# both layers (39 nodes), where the two are compared.
 # Metric: error of the difference between every interior node and its nearest exterior node,
 # per frequency band. Figure: run_inter_drm_coherence.png.
 #
@@ -21,6 +22,8 @@ from shakermaker.crustmodel import CrustModel
 from shakermaker.faultsource import FaultSource
 from shakermaker.pointsource import PointSource
 from shakermaker.sl_extensions import DRMBox
+from shakermaker.station import Station
+from shakermaker.stationlist import StationList
 from shakermaker.stationlistwriter import StationListWriter
 from shakermaker.stf_extensions.gaussian import Gaussian
 
@@ -57,6 +60,14 @@ def box():
     return DRMBox([1.5, 1.5, 0.0], [8, 8, 4], [0.0025, 0.0025, 0.0025], {"name": "box"})
 
 
+def section(b):
+    """Indices, coordinates and interior flags of the nodes in the middle vertical plane of the box."""
+    xyz = np.array([b.get_station_by_id(i).x for i in range(b.nstations)])
+    inner = np.array([b.get_station_by_id(i).is_internal for i in range(b.nstations)])
+    sec = np.flatnonzero(np.isclose(xyz[:, 1], np.median(xyz[:, 1])))
+    return sec, xyz[sec], inner[sec]
+
+
 class Keep(StationListWriter):
     def __init__(self):
         super().__init__("unused")
@@ -82,28 +93,30 @@ def run(kind, db):
     if sm.use_mpi:
         sm.comm.Barrier()
     b = box()
-    model = sm.ShakerMaker(crust(), fault(), b)
+    sec = section(b)[0]
+    if kind == "inter":
+        receivers = b
+    else:
+        receivers = StationList([Station(np.array(b.get_station_by_id(i).x), internal=b.get_station_by_id(i).is_internal,
+                                         metadata={"name": f"node{i}"}) for i in sec], {"name": "section"})
+    model = sm.ShakerMaker(crust(), fault(), receivers)
     w = Keep()
     kw = dict(writer=w, writer_mode="progressive", showProgress=False, tmin=0.0, tmax=TMAX, **FK)
     if kind == "inter":
         model.run_inter(stage="all", h5_database_name=db, scheme="tensor", f_err=BAND, freq_cut=1.25 * BAND,
                         dh_min=0.020 * 20.0 / BAND, **kw)
     else:
-        tol = {"exact": (1e-5, 1e-5, 1e-5), "reuse": (0.040, 0.005, 0.200)}[kind]
-        model._crust.depth_tol = 1e-6
-        # xmax_common: one wavenumber step per pair of depths
-        model.run_nearest(stage="all", h5_database_name=db, delta_h=tol[0], delta_v_rec=tol[1],
-                          delta_v_src=tol[2], xmax_common=(kind == "exact"), **kw)
+        model._crust.depth_tol = 1e-6          # every receiver at its own depth, as in run_inter
+        model.run(**kw)
     if sm.rank != 0:
         return None, None
     n = min(v.shape[1] for v in w.v.values())
-    return np.stack([w.v[i][:, :n] for i in range(b.nstations)]), b
+    vel = np.stack([w.v[i][:, :n] for i in range(receivers.nstations)])
+    return (vel[sec] if kind == "inter" else vel), b          # both on the section nodes
 
 
-def layer_difference_error(vel, ref, b, f_lo, f_hi):
+def layer_difference_error(vel, ref, xyz, inner, f_lo, f_hi):
     """Median error of (interior - nearest exterior) against the reference, band [f_lo, f_hi]."""
-    xyz = np.array([b.get_station_by_id(i).x for i in range(b.nstations)])
-    inner = np.array([b.get_station_by_id(i).is_internal for i in range(b.nstations)])
     ii, oo = np.flatnonzero(inner), np.flatnonzero(~inner)
     pair = oo[np.argmin(np.linalg.norm(xyz[ii][:, None, :] - xyz[oo][None, :, :], axis=2), axis=1)]
     nt = min(vel.shape[-1], ref.shape[-1])
@@ -121,22 +134,21 @@ if __name__ == "__main__":
     work = tempfile.mkdtemp(prefix="run_inter_example_") if sm.rank == 0 else None
     if sm.use_mpi:
         work = sm.comm.bcast(work, root=0)
-    res = {k: run(k, os.path.join(work, k, "gf")) for k in ("exact", "reuse", "inter")}
+    res = {k: run(k, os.path.join(work, k, "gf")) for k in ("exact", "inter")}
     if sm.rank == 0:
         ref, b = res["exact"]
         bands = [(0.1, 2.5), (2.5, 5.0), (5.0, 7.5), (7.5, 10.0)]
-        err = {k: [layer_difference_error(res[k][0], ref, b, *bb) for bb in bands] for k in ("reuse", "inter")}
-        for k in err:
-            print(f"{k:5s}: " + "  ".join(f"{bb[0]:.1f}-{bb[1]:.1f} Hz {100 * e:7.2f} %" for bb, e in zip(bands, err[k])))
+        _, xyz, inner = section(b)
+        err = [layer_difference_error(res["inter"][0], ref, xyz, inner, *bb) for bb in bands]
+        print("inter: " + "  ".join(f"{bb[0]:.1f}-{bb[1]:.1f} Hz {100 * e:7.2f} %" for bb, e in zip(bands, err)))
         import matplotlib
         matplotlib.use("Agg")
         import matplotlib.pyplot as plt
-        x = np.arange(len(bands)); w_ = 0.38
+        x = np.arange(len(bands))
         fig, ax = plt.subplots(figsize=(5.2, 2.8))
-        ax.bar(x - w_ / 2, [100 * e for e in err["reuse"]], w_, color="#7f9fc6", label="run_nearest, reuse 40 m / 5 m / 200 m")
-        ax.bar(x + w_ / 2, [100 * e for e in err["inter"]], w_, color="#c0392b", label="run_inter, tensor scheme")
+        ax.bar(x, [100 * e for e in err], 0.5, color="#c0392b", label="run_inter, tensor scheme")
         ax.set_yscale("log"); ax.set_xticks(x); ax.set_xticklabels([f"{a:g}-{c:g} Hz" for a, c in bands])
         ax.set_ylabel("error of the DRM layer\ndifference (median, %)"); ax.legend(fontsize=7)
         fig.tight_layout(); fig.savefig(os.path.join(HERE, "run_inter_drm_coherence.png"), dpi=150)
-        assert max(err["inter"]) < 0.05 < max(err["reuse"]), err
+        assert max(err) < 0.05, err
         print("PASS")

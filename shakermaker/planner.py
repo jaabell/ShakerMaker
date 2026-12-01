@@ -300,7 +300,7 @@ def problem_of(model, fk, tmin, tmax, dh_min, dh0, order=3, delta_v_rec=1e-5, n_
     The candidate distances per level are an upper bound (largest distance between the
     bounding boxes of sources and receivers), so calls_max errs on the safe side.
     """
-    from shakermaker.run_inter_tensor import _levels, _nk_max
+    from shakermaker.gf_database import _levels, _nk_max
     nsrc, nsta = model._source.nsources, model._receivers.nstations
     sx = np.array([model._source.get_source_by_id(i).x for i in range(nsrc)], dtype=np.float64)
     rx = np.array([model._receivers.get_station_by_id(i).x for i in range(nsta)], dtype=np.float64)
@@ -328,7 +328,7 @@ def plan(problem, resources, policy):
     """The plan: a dict with 'stage1', 'stage2', 'writer', the process layout and the inputs.
 
     Rules: Stage 1 calls_max = all candidates of a level when a core call of that many
-    distances (run_inter_tensor.core_memory: spectra, traces, Bessel table and the chunk
+    distances (gf_database.core_memory: spectra, traces, Bessel table and the chunk
     matrices of every OpenMP thread) fits in half the memory per process; OpenMP threads = logical cores / processes per
     machine. Stage 2 backend = gpu when a GPU is present, allowed and U (receivers x 3 x nf
     x 8 B) fits in GPU_U_FRACTION of its memory, else cpu; scheme = the policy's when it
@@ -348,7 +348,7 @@ def plan(problem, resources, policy):
     budget = mem_proc / 2                      # the other half: node spectra cache and the process itself
     threads = policy["threads"] or max(1, resources["cores_logical"] // procs_per_node)
 
-    from shakermaker.run_inter_tensor import core_memory
+    from shakermaker.gf_database import core_memory
     per_distance, fixed = core_memory(problem["jtop"], problem["ntout"], problem["nfft"], problem["nk_max"], threads)
     calls_max = int(max(1, min(problem["n_candidates"], (budget - fixed) // per_distance)))
     stage1 = dict(calls_max=calls_max, threads=threads, one_call_per_level=calls_max >= problem["n_candidates"],

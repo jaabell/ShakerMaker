@@ -240,7 +240,7 @@ class Station:
     def clear_response(self):
         """Release response arrays from memory after progressive write.
 
-        Called by run_fast (Stage 2) in progressive writer_mode to keep
+        Called by Stage 2 of run_inter in progressive writer_mode to keep
         RAM usage constant regardless of the number of stations.
         After clear_response() the station can be re-initialized by the
         next add_to_response() call.

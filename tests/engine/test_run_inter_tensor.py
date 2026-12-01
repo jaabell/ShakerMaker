@@ -1,37 +1,28 @@
-"""run_inter scheme='tensor' against run_nearest without reuse.
+"""run_inter scheme='tensor' against run(), the exact pair-by-pair engine.
 
 The model of run_inter_common (twelve sources at three depths, small DRM box) with a
 finer wavenumber step (dk 0.05), so that the step itself, one per receiver depth
-here and one per pair of depths in the reference, does not hide the interpolation
+here and one per pair in the reference, does not hide the interpolation
 error. The iterative tensor grid must converge to the exact motion as the tolerance
 tightens, keep the difference between neighbouring nodes within the tolerance, use
 far fewer core calls than nodes, and give the same motion with the lossless zstd
 database and nearly the same with ZFP."""
 
-import os
-
 import numpy as np
 import pytest
 
-from tests.engine.run_inter_common import FK as FK0, ENV, _Capture, _model, _rel, _rel_diff
+from tests.engine.run_inter_common import FK as FK0, _Capture, _model, _rel, _rel_diff
 
 FK = dict(FK0, dk=0.05)
 
 
 @pytest.fixture(scope="module")
 def runs(tmp_path_factory):
-    for k in ENV:
-        os.environ.pop(k, None)
     out = {}
     m = _model()
-    db = str(tmp_path_factory.mktemp("ref") / "gf")
     m._crust.depth_tol = 1e-6          # the tolerance run_inter uses (its default depth_tol)
-    m.run_nearest(stage=0, h5_database_name=db, delta_h=1e-5, delta_v_rec=1e-5, delta_v_src=1e-5,
-                  showProgress=False, tmin=0.0, tmax=2.0, **FK)
-    m.run_nearest(stage=1, h5_database_name=db, showProgress=False, tmin=0.0, tmax=2.0, xmax_common=True, **FK)
     w = _Capture("unused")
-    m.run_fast(h5_database_name=db, writer=w, writer_mode="progressive", showProgress=False,
-               tmin=0.0, tmax=2.0, **FK)
+    m.run(writer=w, writer_mode="progressive", showProgress=False, tmin=0.0, tmax=2.0, **FK)
     out["ref"] = w.data
     cases = {"loose_f32": dict(eps_v=1e-2, eps_s=5e-2, store="f32"),
              "loose_zstd": dict(eps_v=1e-2, eps_s=5e-2, store="zstd"),
@@ -62,7 +53,9 @@ def test_loose_tolerance(runs):
 def test_converges_with_tolerance(runs):
     e_loose = _rel(runs["loose_f32"], runs["ref"])
     e_strict = _rel(runs["strict"], runs["ref"])
-    assert e_strict < 4e-4 and e_strict < 0.5 * e_loose            # 1.9e-4 measured
+    # 5.2e-4 measured against run(), whose wavenumber step is one per pair (1.9e-4 against run_nearest
+    # with one common step, the reference before PR86)
+    assert e_strict < 1e-3 and e_strict < 0.5 * e_loose
 
 
 def test_fewer_calls_than_nodes(runs):

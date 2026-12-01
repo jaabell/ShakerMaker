@@ -46,7 +46,7 @@ class PointCloudDRMReceiver(StationList):
     ...     drmbox_x0        = [6302.625, 359.909, 0.],
     ...     metadata         = {"name": "H1_s0"})
     >>> model = ShakerMaker(crustal, fault, drmreceiver)
-    >>> model.run_fast_faster_op(...)
+    >>> model.run_inter(h5_database_name='gf', writer=writer, ...)
     """
 
     def __init__(self, point_cloud_file, crd_scale, x0_fem, drmbox_x0,

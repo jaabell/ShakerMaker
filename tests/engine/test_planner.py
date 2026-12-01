@@ -14,8 +14,8 @@ import numpy as np
 import pytest
 
 from shakermaker import planner
-from shakermaker.run_inter_tensor import CORE_CHUNK_BYTES, _jtop, calls_max_from_memory, core_memory
-from tests.engine.run_inter_common import ENV, _model
+from shakermaker.gf_database import CORE_CHUNK_BYTES, _jtop, calls_max_from_memory, core_memory
+from tests.engine.run_inter_common import _model
 from tests.engine.test_run_inter_tensor import FK
 
 GB = planner.GB
@@ -40,7 +40,7 @@ def _gpu(mem_gb, name="simulated gpu"):
 
 @pytest.fixture(autouse=True)
 def clean_env(monkeypatch):
-    for k in POLICY_ENV + ENV + ("SLURM_JOB_ID", "SLURM_JOB_GPUS", "SLURM_STEP_GPUS", "CUDA_VISIBLE_DEVICES",
+    for k in POLICY_ENV + ("SLURM_JOB_ID", "SLURM_JOB_GPUS", "SLURM_STEP_GPUS", "CUDA_VISIBLE_DEVICES",
                                  "SLURM_MEM_PER_NODE", "SLURM_MEM_PER_CPU", "_CONDOR_MACHINE_AD", "PBS_JOBID"):
         monkeypatch.delenv(k, raising=False)
     monkeypatch.setattr(planner, "_read_toml", lambda path: {})     # no user or cwd toml in these tests

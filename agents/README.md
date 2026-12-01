@@ -38,12 +38,12 @@ it's grounded in; re-verify against that when in doubt.
 | [`03_ffsp_source.md`](03_ffsp_source.md) | `FFSPSource` — stochastic finite-fault: constructor, realizations, persistence, the 9 plot methods, the manual FFSP→`FaultSource` bridge |
 | [`04_receivers.md`](04_receivers.md) | `Station`/`StationList`, `DRMBox`, `SurfaceGrid`, `PointCloudDRMReceiver` |
 | [`05_check_parameters.md`](05_check_parameters.md) | `check_parameters(...)` deep dive — every formula behind `dt`/`nfft`/`dk`/`tb`/`tmax`, advisory-only by design |
-| [`06_engine_run_modes.md`](06_engine_run_modes.md) | Legacy `run()` vs. the OP pipeline (`gen_pairs`/`compute_gf`/`run_fast`/`run_nearest`), legacy-DB migration |
+| [`06_engine_run_modes.md`](06_engine_run_modes.md) | The two engines: exact `run()` (pair by pair) vs. `run_inter(scheme='tensor')` (interpolated database), which to pick |
 | [`07_writers_persistence.md`](07_writers_persistence.md) | `HDF5StationListWriter`, `DRMHDF5StationListWriter`, `export_drm_geometry`, `Station.save`/`.load` |
 | [`08_drm_workflow.md`](08_drm_workflow.md) | How the DRM pieces fit together end to end: sizing, QA station, known bugs |
 | [`09_sw4_export.md`](09_sw4_export.md) | Export to SW4, coordinate convention, running SW4 externally, rebuilding `.h5drm` after |
 | [`10_plotting.md`](10_plotting.md) | `ZENTPlot`, `StationPlot`, `SourcePlot` |
-| [`11_mpi_and_hpc.md`](11_mpi_and_hpc.md) | MPI parallelism, SLURM patterns, GPU nodes for `run_inter`, build toolchain and pinned numpy stack (`requirements-dev.txt`, `linux_env.sh`, `cluster_env.sh`, Windows), known hangs (one fixed, one still partially open — documented in the source itself) |
+| [`11_mpi_and_hpc.md`](11_mpi_and_hpc.md) | MPI parallelism, SLURM patterns, GPU nodes for `run_inter`, build toolchain and pinned numpy stack (`requirements-dev.txt`, `linux_env.sh`, `cluster_env.sh`, Windows), known hangs and their fixes |
 | [`12_coordinates_and_conventions.md`](12_coordinates_and_conventions.md) | Positions vs motion, component order and signs of every output, SW4 frame, the OpenSees `H5DRMLoadPattern` matrix `T` |
 | [`13_run_inter.md`](13_run_inter.md) | `run_inter`: Green's functions interpolated in distance for coherent DRM boxes — parameters by band, near-field limit and warning, one database for many ruptures; Stage 2 in the frequency domain (`stage2='freq'`, `shakermaker/stage2_freq.py`: receiver ownership per MPI rank, checkpoints and `resume`, several ruptures per pass with `ruptures=`, and how to run it on a GPU with `backend='gpu'`) |
 | [`14_validation_suite.md`](14_validation_suite.md) | `validation/`: the seven cases V1-V7 of `run` and `run_inter` against SW4 and the exact engine, `cases.toml`, thresholds, how to run and read it |

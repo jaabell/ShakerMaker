@@ -10,53 +10,25 @@ threads, ~64 GB), 2.5 GbE between nodes, shared NFS.
 Exclusive nodes in every run. One run per configuration unless stated, so
 differences below ~3 % are not conclusive.
 
+!!! note "Two engines"
+    Sections 3 and 5 were measured on the slot-reuse engine of earlier versions,
+    removed together with its environment variables (see
+    [Removed engines and variables](#11-removed-engines-and-variables)). They are kept for what they show
+    about the FK core, the MPI scheduling and the writers, which the two
+    remaining engines, `run()` and `run_inter(scheme='tensor')`, share.
+
 ## 1. Where the time goes
 
-`run_nearest` / the OP pipeline runs in three stages:
+`run_inter` runs in two steps:
 
 | Stage | Work | Parallelism |
 |---|---|---|
-| 0 `gen_pairs` | source-receiver pairs and unique GF slots | rank 0 alone, seconds to minutes |
-| 1 `compute_gf` | one FK Green's function per unique slot (`subgreen` + `subfk`) | MPI over slots, OpenMP inside the FK kernel |
-| 2 `run_fast` | per source: `subgreen2`, STF convolution, shift and sum | MPI only |
+| 0+1 database (`gf_database.stage01_tensor`) | FK Green's functions on a grid of source-depth levels x distances per receiver depth (`subgreen` + `subfk`) | MPI over core calls (master-worker), OpenMP inside the FK kernel |
+| 2 sum (`stage2_time` / `stage2_freq`) | per pair: distance interpolation, mechanism, STF convolution, placement | MPI only (numba kernels; GPU optional in frequency) |
 
-Stage 1 dominates (90-99 % of the wall time in every case below).
-
-### Stage 0: grouping on one process
-
-Stage 0 visits the pairs in order and puts each one in the existing slot
-that covers it (every difference within its tolerance) with the smallest L1
-distance, or opens a new slot. Each decision depends on the slots opened
-before it, so the grouping is sequential. The previous implementation
-compared every pair with every slot (cost pairs x slots) after gathering the
-geometry of all pairs on rank 0 (32 bytes per pair, ~200 bytes per pair on
-the node), while the other ranks waited.
-
-Now rank 0 builds the map alone. A slot that covers a pair can only lie in
-one of the 27 cells around it when the cells are slightly larger than the
-tolerances, so a hash table over those cells gives the candidates, tested
-with the same coverage rule, distance and tie rule (lowest slot index). The
-geometry is computed one block of stations at a time with the same NumPy
-expressions, and the representative of a slot is the pair that opened it,
-so the final sorts are gone. The map is the same, dataset by dataset, as the
-previous path (pairs x slots), now removed.
-
-DRM boxes of 8179 receivers with a 32768-subfault fault (2.7e8 pairs,
-tolerances 40 / 5 / 200 m):
-
-| | previous (10 nodes x 16 ranks) | now (one process) |
-|---|---|---|
-| 14 460 slots | 1 888 s | 173 s |
-| 20 688 slots | 2 666 s | 190 s |
-| 25 686 slots | 3 280 s (grouping 3 215 s, gather 31 s, sorts 31 s) | 195 s (grouping 183 s) |
-| memory | ~99 bytes per pair on rank 0 | 1.7 GB in total (~6 bytes per pair) |
-
-The previous grouping cost 0.125 s per slot at this size; the new one does
-not depend on the number of slots (57 380 slots: 259 s). Eleven such boxes
-ran at once on one node in 4.5 min (1.7 GB each). The three maps with a
-previous reference are identical to it. Stage 0 therefore needs one process:
-inside a many-node `stage='all'` job the other nodes now wait minutes instead
-of up to an hour, and a separate `stage=0` job on one node is enough.
+Stage 1 dominates in most cases; with a DRM box of thousands of receivers and
+tens of thousands of sources the two stages are of the same order (section 8).
+`run()` has no database: every pair is one core call, MPI over pairs.
 
 ## 2. OpenMP in the FK kernel (PR #19)
 
@@ -121,28 +93,13 @@ mpirun -np $((8*NNODES)) --map-by ppr:8:node:PE=4 --bind-to hwthread \
 
 ## 3. Stage 1: dynamic scheduling
 
-With the round-robin split, at 10 nodes workers spent up to 454 s blocked
-sending to rank 0 and the slowest rank did 1.5x the work of the fastest.
-`compute_gf` now uses a master-worker scheme when running under MPI:
+With a round-robin split of the core calls, at 10 nodes workers spent up to
+454 s blocked sending to rank 0 and the slowest rank did 1.5x the work of the
+fastest. A master-worker scheme fixes both, and `run_inter` Stage 1 uses it:
 
-- rank 0 hands the next slot to whichever worker finishes first, two slots
-  in flight per worker;
-- workers compress each slot (zlib level 4, the HDF5 gzip deflate) and send
-  it with blocking sends; rank 0 stores it with `write_direct_chunk`;
-- rank 0 also computes: a receiver thread handles MPI and the HDF5 writes.
-  This needs the `threadsafe` wrappers in `core.pyf` (rebuild the core) and
-  MPI initialised with `MPI_THREAD_MULTIPLE` (the mpi4py default);
-- slots go out longest first, using the measured cost of a previous run
-  when available.
-
-The database layout is unchanged and the results are bit-identical to the
-round-robin loop with the same core.
-
-| Variable | Default | Effect |
-|---|---|---|
-| `SM_GF_STATIC=1` | off | use the original round-robin loop |
-| `SM_GF_RANK0_COMPUTE=0` | on | rank 0 only receives and writes |
-| `SM_GF_COSTFILE=<path>` | unset | order slots by a previous `<gf_file>.slotcost.npy` (written by every run) instead of the geometric proxy |
+- rank 0 hands the next task to whichever worker finishes first;
+- the longest tasks go out first;
+- results are bit-identical to the round-robin loop with the same core.
 
 | Model (GFs), 10 nodes, 8 x 4 | Round-robin | Dynamic | Dynamic + compiler flags |
 |---|---|---|---|
@@ -150,59 +107,25 @@ round-robin loop with the same core.
 | Strike-slip, large (9100) | 1327 s | 922 s (-30 %) | 810 s (-39 %) |
 
 Blocking time fell from 83-454 s to 0.4 s and the load imbalance from 1.5 to
-1.01. On one node the gain comes from rank 0 computing (-6 to -10 %).
-
-**Finite-fault case FF-A** (10 nodes). Reverse fault (strike 195, dip 40,
-rake 90), plane 7.0 x 11.7 km from 3.0 to 10.4 km depth, Mw 5.9, 4096 FFSP
-subfaults (mean slip 0.47 m, max 1.8 m), SRF2 slip-rate functions. Three
-surface stations at Rrup 6.7, 11.4 and 16.1 km (Rjb 0.03-14.6 km). Crust:
-five layers down to 57.7 km over a half-space (Vs 2.36-4.74 km/s, Qs
-118-237). FK: `dt` 0.0025, `nfft` 16384, `dk` 0.083, `tb` 800, `tmax` 28.8;
-5015 Green's functions. The truncated crust keeps the first three layers
-and makes the fourth (Vs 3.92 km/s) a half-space below 32.8 km.
-
-| Crust | Production launch (32 ranks, OpenMP not set) | Dynamic + flags, 8 x 4 |
-|---|---|---|
-| full | 20 400 s | 17 256 s (-15 %) |
-| truncated at 32.79 km | 10 089 s | 8 147 s (-19 %) |
-| truncated, Q = 1000 | 10 099 s | 8 119 s (-20 %) |
-
-The gain is smaller than on the synthetic models: this FK kernel looks
+1.01. The gain is smaller on a real finite-fault case (4096 FFSP subfaults,
+three stations, 5015 Green's functions: -15 to -20 %): this FK kernel looks
 memory-bandwidth bound (throughput per node barely changes with the rank x
 thread split).
 
-### Several slots per core call
+### Several distances per core call
 
 For each frequency and wavenumber the FK core evaluates a kernel (the
 response of the layer stack) that does not depend on the horizontal distance;
-the distance only enters through the Bessel terms. `subfk` already loops over
-several distances inside one kernel evaluation, so `compute_gf` groups the
-slots that share the source and receiver depths into one core call.
-
-The wavenumber step is `dk*pi/max(hs, x)`, where `hs` is the total finite
-thickness of the crust split at the source and receiver depths (as the core
-computes it, in float32). Distances up to `hs` share the step, so one call
-with all of them returns, for each slot, exactly what a call per slot
-returns; slots beyond `hs` keep a call of their own. Each extra distance
-costs 3-6 % of a call. The batching is on by default and bit-identical.
-
-| Case (Stage 1, same launch as the reference) | Slots | Core calls | One call per slot | Batched | Results |
-|---|---|---|---|---|---|
-| 4096 sources, 3 stations, crust with 57.7 km of finite layers, `nfft` 16384; 10 nodes x 8 x 4 | 5015 | 102 | 18 150 s | **1 900 s (9.6x)** | bit-identical database and motions |
-| 32 768 sources, 1 station, crust with 15.5 km of finite layers, station farther than `hs` from the fault; 2 nodes x 16 x 2 | 2703 | 2703 | 19 948 s | 19 669 s | bit-identical (nothing to group) |
-
-The gain depends on how many slots fall within `hs`: deep crust models and
-stations near the source benefit most.
-
-| Variable | Default | Effect |
-|---|---|---|
-| `SM_GF_BATCH=0` | on | one core call per slot (previous behaviour) |
-| `SM_GF_BATCH_MB` | 512 | memory per call; a distance needs about `9*2*nfft*12` bytes (`tdata` plus the wavenumber sums) |
-| `SM_GF_BATCH_MAX` | 64 | upper limit of distances per call |
-
-The wavenumber sums in `subfk` live on the heap (an automatic array of
-`nx*9*2*nfft` complex values would overflow the default stack); the core
-must be rebuilt.
+the distance only enters through the Bessel terms. `subfk` loops over several
+distances inside one kernel evaluation, so one call with many distances that
+share the source and receiver depths returns, for each distance, exactly what
+a call per distance returns, as long as they share the wavenumber step
+(`dk*pi/max(hs, x)`, `hs` the finite thickness of the split crust, or a common
+`xmaxin`). Each extra distance costs a few per cent of a call: on a case of
+5015 Green's functions in 102 calls Stage 1 went from 18 150 s to 1 900 s
+(9.6x), bit-identical. `run_inter` builds every source-depth level this way;
+the number of distances per call is the plan's `calls_max` (section 9). The
+wavenumber sums in `subfk` live on the heap; the core must be rebuilt.
 
 ### Bessel table and buffers sized to the computed band
 
@@ -243,9 +166,8 @@ and one thread:
 | Before | 84.0 s | 35.2 s | 35.2 s |
 | After | 67.3 s | 18.3 s | **18.2 s** |
 
-The database is bit-identical in every case. `compute_gf` (`run_nearest`)
-gets the Bessel table too; its `SM_GF_BATCH_MB` estimate still assumes
-`2*nfft` sums and is now conservative.
+The database is bit-identical in every case. `run()` gets the Bessel table
+too.
 
 ### Sum over wavenumber as a matrix product
 
@@ -279,7 +201,7 @@ peak from databases made before it. **A campaign must not mix the two**: build
 every database of a campaign with the same core, or rebuild them all.
 
 **Memory of one core call** (`nx` distances, `nk` wavenumbers of the Bessel
-table, `T` OpenMP threads), what `run_inter_tensor.core_memory` budgets for
+table, `T` OpenMP threads), what `gf_database.core_memory` budgets for
 `calls_max` and the resource plan:
 
 | Part | Bytes | Held by |
@@ -296,16 +218,6 @@ the result (every element adds its wavenumbers in the same order) and, between
 less than its run-to-run spread. The 16 MB per thread are the part that grows
 with the thread count: 32 threads hold 512 MB of chunk matrices whatever `nx`.
 
-### Compact Green's function database
-
-The core returns `tdata` in float32 and, with `smth = 1`, only the first
-`smth*nfft` of its `2*nfft` samples are non-zero. `SM_GF_F32=1` stores
-`/tdata` as float32 with only those samples (the attribute `nt_full` keeps
-`2*nfft`); Stage 2 reads both layouts and zero-pads the compact one, so the
-core receives exactly the same values. Off by default, because tools that
-read `/tdata` directly expect the original layout. It applies to the MPI
-(dynamic) Stage 1 path.
-
 ## 4. Compiler flags
 
 Fortran core rebuilt with different flags, everything else equal:
@@ -321,167 +233,37 @@ Fortran core rebuilt with different flags, everything else equal:
 the default because `-march` is machine specific; use `-march=native` with
 `-ffp-contract=off` when building for one cluster.
 
-## 5. Stage 2
+## 5. Stage 2 and the writers
 
-`run_fast` gave each station to one rank, so with 3 stations only 3 ranks
-worked. Two changes:
+Measured on the Stage 2 of the removed engine; what carried over to `run_inter`:
 
-- **sources split over all ranks** when there are fewer stations than ranks:
-  each rank sums its share on the output grid with the same placement as
-  `Station.add_to_response` (now at the real time, fraction of a sample included), and an MPI Reduce adds the parts on rank 0. With
-  more stations than ranks (a DRM box) the one-rank-per-station loop is kept,
-  since it already uses every rank and the split would add one Reduce per
-  station (2067-node DRM box: 4.7 s with one rank per station, 12.9 s split).
-  `SM_S2_SPLIT=1` forces the split, `SM_S2_SPLIT=0` disables it;
-- **split crust models cached** per (source depth, receiver depth).
-- **STF convolution** (`SM_S2_CONV=fast`, off by default): each source time
-  function is resampled once per (source, pair time step) instead of once
-  per component and pair, the three components are convolved in one FFT,
-  and only up to the last sample that `add_to_response` keeps (the
-  convolution is causal, so those samples do not change). The pair time
-  step is `t[1] - t[0]` of the pair's own grid, which differs from the
-  nominal `dt` in the last bits and can change the resampled STF by one
-  sample, so the cache is keyed on its exact value.
-- **compact database** (`SM_GF_F32=1`, see section 3): less to read and
-  decompress, and no float64 to float32 conversion per pair.
-
-Stage 2 of the 4096-source, 3-station case on one node (16 x 2), same database:
-
-| Variant | Stage 2 | Read | `subgreen2` | Convolution | Motions |
-|---|---|---|---|---|---|
-| reference | 6.92 s | 2.41 s | 1.50 s | 2.61 s | - |
-| compact database, gzip | 3.95 s | 0.92 s | 0.41 s | 2.29 s | bit-identical |
-| compact database, uncompressed | **3.85 s** | 0.53 s | 0.46 s | 2.50 s | bit-identical |
-| `SM_S2_CONV=fast` | 6.95 s | - | - | **1.43 s** (from 2.67) | 1e-7 of the peak |
-
-The convolution gain grows with the ratio between the trace length
-(`2*nfft`) and the output window: 3.1-3.5x on a small DRM box with
-`nfft` 8192 and a 10 s window.
-
-| Case | Before | Sources split | Difference |
-|---|---|---|---|
-| FF-A (4096 sources, 3 stations), 1 node | 42.0 s | 5.5 s (16 ranks) | 4e-14 |
-| FF-B (32 768 sources, 3 stations), 1 node | 633 s | 251 s (32 ranks) | 2e-13 |
-
-FF-B: same mechanism and crust as FF-A, plane 60 x 23.3 km from 3.0 to 17.9
-km depth, Mw 7.1, 32 768 subfaults, three stations above the rupture (Rrup
-4.0-6.7 km, Rjb < 0.1 km), `nfft` 32768, `dk` 0.044, `tmax` 54.2, 28 932
-Green's functions.
-
-The crust cache alone is bit-identical and saves ~10 %.
-
-### Many receivers: batched Stage 2 and block writes
-
-With many receivers and few sources the useful work per receiver is small and
-Stage 2 was bound by writing. On a cube of 132 651 receivers every 20 m
-(LOH.1, one point source, 250 samples of 0.01 s, 4 743 Green's functions)
-with 10 ranks, the computation (FK core, STF convolution, database reads)
-added up to about 15 s, but the stage took 339.5 s: rank 0 spent 312 s in
-`write_station` and the other ranks 321 s waiting to send. Four causes:
-
-- the progressive writer made 11 h5py writes and one file flush per station
-  and built three `interp1d` objects per station;
-- each station sat in its own `(3, nt)` chunk, so the chunk index grew with
-  the receivers;
-- the per-station loop sends in lockstep: the `Send` of station `i` waits
-  until rank 0, which also computes its own share, reaches `i`;
-- every receiver read and decompressed its slot again (132 651 reads for
-  4 743 slots).
-
-What changed, without new settings (sizes come from the available RAM, the
-number of ranks and the record length):
-
+- **sources split over all ranks** when there are few receivers: each rank
+  sums its share on the output grid and an MPI `Reduce` adds the parts on
+  rank 0 (4096 sources, 3 stations, one node: 42.0 s to 5.5 s; 32 768
+  sources: 633 s to 251 s; differences 1e-13). The time Stage 2 of
+  `run_inter` splits the sources this way;
+- **split crust models cached** per (source depth, receiver depth), ~10 %,
+  bit-identical;
 - **block writes**: both progressive writers (`HDF5StationListWriter`,
   `DRMHDF5StationListWriter`) buffer stations and write one slice per dataset
   and one flush per block of min(256 MB, 5 % of the available RAM). They
   interpolate with `np.interp` (same end clamping as before) and copy a
   station that is already on the output grid. `/Data.attrs['n_written']`
   (`/DRM_Data` for DRM) counts the stations written;
-- **chunks of whole stations of about 64 KB**. In a serial profile of
-  the writer for that cube, writing took 14.9 s with one station per chunk,
-  3.1 s with 64 KB, 4.2 s with 256 KB and 8.6 s with 1 MB; reading one
-  station at random took 0.02 ms with one station per chunk, 0.019 ms with
-  64 KB and 0.72 ms with 1 MB (above HDF5's default 1 MB chunk cache);
-- **batched messages with a dedicated writer**: with at least 4 ranks and 8
-  stations per rank, rank 0 only receives and writes, and ranks 1..P-1
-  compute blocks of contiguous stations and send one message per block
-  (about 4 MB, at least 4 blocks per rank, up to 4 messages in flight). Rank
-  0 takes the blocks in arrival order, so a slow rank does not hold back the
-  others. Below those thresholds, or with `SM_S2_BATCH=0`, the per-station
-  loop is used (few stations with many sources keep every rank computing);
-- **Green's function slots kept in RAM** per rank, up to 30 % of the
-  available RAM split over the ranks, so receivers that share a slot read it
-  once.
+- **chunks of whole stations of about 64 KB**. In a serial profile of the
+  writer for a cube of 132 651 receivers, writing took 14.9 s with one station
+  per chunk, 3.1 s with 64 KB, 4.2 s with 256 KB and 8.6 s with 1 MB; reading
+  one station at random took 0.02 ms with one station per chunk, 0.019 ms
+  with 64 KB and 0.72 ms with 1 MB (above HDF5's default 1 MB chunk cache).
 
-`psutil` gives the available RAM; without it 2 GB is assumed. The motions are
+On that cube (one point source, 250 samples, 10 ranks) Stage 2 went from
+339.5 s to 18.7-19.6 s, most of it from the writers. The motions are
 bit-identical to the previous code for both writers, `progressive` and
-`legacy`, with 1, 2, 4, 5 and 10 ranks (on a station on the output grid the
-values are copied; elsewhere `np.interp` and `interp1d` agree on every case
-measured, though they could differ by one ulp at an exact grid node).
-
-Stage 2 of the cube above, 10 ranks:
-
-| Step | Stage 2 |
-|---|---|
-| previous code | 339.5 s |
-| block writes | 52.3 s |
-| + `np.interp` | 37.0 s |
-| + batched messages (`SM_S2_BATCH=0`: 35.9-37.1 s) | 28.6-32.0 s |
-| + slot cache and 64 KB chunks | **18.7-19.6 s** |
-
-A fault of 400 sources and 60 stations stays on the per-station loop and
-takes the same time as before (3.9 s, now 4.0 s with 10 ranks). The
-existing grouped path (`SM_S2_GROUP=1`) also writes station by station and
-gains from the new writer (393 s to 55 s on the cube), but in this regime it
-is slower than the batched path because it reduces each chunk to rank 0.
-
-### Grouped Stage 2 (`SM_S2_GROUP=1`)
-
-For one source, `subfocal` combines the components of the slot's Green's
-function with coefficients that depend only on the source mechanism and the
-source-receiver azimuth, and the convolution with the source time function
-is linear, so the two can be swapped. With `SM_S2_GROUP=1` the components
-are convolved once per (source, slot, pair time step) and every receiver of
-that group only applies its own coefficients and integer shift. On a DRM box
-of 8179 receivers and a 32 768-subfault fault there are 6.4e5 such groups
-for 2.7e8 pairs (about 400 receivers per group).
-
-The other parts of the grouped path:
-
-- only the samples that `add_to_response` keeps are computed (the output
-  window is about a third of the `2*nfft` trace);
-- `t0` comes from `core.subtrav` with the single-precision steps of
-  `subgreen2`, so windows, shifts and time grids are those of the per-pair
-  path; `subgreen2` is no longer called per pair;
-- receivers go in chunks (`SM_S2_CHUNK`, or as many as fit in
-  `SM_S2_CHUNK_MB`, default 1024 MB of buffers per rank); within a chunk
-  each rank owns a set of slots balanced by pair count, reads each slot
-  once, and the partial responses are summed with one Reduce per chunk
-  (`SM_S2_ORDER=source` gives each rank a block of sources instead);
-- groups of fewer than 3 receivers combine first and convolve 3 components;
-- with Numba a compiled kernel combines and adds each group in one pass over
-  the receiver buffers (`SM_S2_FUSED=0` uses a matrix product instead).
-
-The combination is done in float64. The per-pair path combines in single
-precision inside `subfocal`, and that round-off, summed over the sources, is
-the only difference: recomputing every pair on its own in float64 gives the
-grouped result to 2e-15. That is why the option is off by default.
-
-| Case | Per-pair path | Grouped | Difference / peak |
-|---|---|---|---|
-| DRM box, 64 receivers x 32 768 subfaults, float64 gzip database, 2 nodes x 16 | 869 s (`SM_S2_CONV=fast`: 737 s) | **128 s** | 1.7e-5 |
-| Same box, all 8179 receivers, 2 nodes x 16, without the kernel | previous code: 33 197 s on 10 nodes | **11 961 s** (14x fewer node-hours) | 3.2e-5 over 24 534 traces |
-| Same box, float32 compact database of the current core, all receivers | 9 896 s on 10 nodes (`SM_S2_CONV=fast`) = 27.5 node-h | **3 507 s on 3 nodes** = 3.1 node-h (database copied to each node's local disk first, 171 s) | 3.5e-5; peaks within 5.4e-5; response spectra within 1.8e-4 |
-| One surface receiver x 32 768 subfaults, 1 node x 16 | 38.6 / 41.8 s (`fast`: 31.0 / 33.9 s) | **12.6 / 17.7 s** | 0.8-3e-5 |
-| 3 surface receivers x 4096 subfaults, 1 node x 16 | 2-9 s | 2-7 s | 4e-7 |
-
-With few receivers the gain comes from the cropped window and from no
-longer calling `subgreen2` per pair; with many it also comes from the shared
-convolutions. What remains is the shifted add into the receiver buffers,
-about 1 MB per pair, which is bound by memory bandwidth (about 42 GB/s per
-node with 16 ranks): fewer operations per sample barely change it.
-Reading the database from each node's local disk instead of the shared one
-cut the read time from about 1 300 s to 57 s per rank on the whole box.
+`legacy`. What remains in a large Stage 2 is the shifted add into the
+receiver buffers, bound by memory bandwidth (about 42 GB/s per node with 16
+ranks); reading the database from each node's local disk instead of the
+shared one cut the read time from about 1 300 s to 57 s per rank on a box of
+8179 receivers.
 
 ## 6. What was tried and not adopted
 
@@ -509,7 +291,7 @@ cut the read time from about 1 300 s to 57 s per rank on the whole box.
   below 0.5 s: the source time functions are also discretised with the run
   `dt`. It would need separate time steps for the Green's functions and the
   sources.
-- **Grouping slots beyond `hs` by distance band** (Stage 1): each group uses
+- **Grouping distances beyond `hs` by distance band** (Stage 1): each group uses
   the wavenumber step of its largest distance. 7.7x on the 32 768-source,
   1-station case, but results
   change by a few per cent where `dk` is not converged; it can only be judged
@@ -519,10 +301,11 @@ cut the read time from about 1 300 s to 57 s per rank on the whole box.
 
 `subtrav` returns the first-arrival time `t0`. It took 1-based layer indices
 where its ray loop needs 0-based ones, so the ray crossed the wrong layers
-whenever source and receiver were not in adjacent layers. With OP, Stage 2
-places the GF of a slot at the `t0` of each real pair, so a wrong `t0` puts
-each subfault at the wrong time. On FF-A the fix changes `t0` in
-99 % of the slots (median 0.16 s, max 1.05 s).
+whenever source and receiver were not in adjacent layers. Stage 2 places each
+Green's function at the `t0` of each real pair, so a wrong `t0` puts each
+subfault at the wrong time. On FF-A (4096 FFSP subfaults, three stations at
+Rrup 6.7-16.1 km, five-layer crust) the fix changes `t0` in 99 % of the
+Green's functions (median 0.16 s, max 1.05 s).
 
 Check: FF-A with the crust truncated at 32.8 km, run
 with the old and the fixed core (Q = 1000 in every layer) and with SW4 on
@@ -711,8 +494,8 @@ machine / processes per machine, and half of it as the budget of each stage:
    `U` per process fits in the budget, else blocks of receivers (sources are
    never repeated). The time-domain path blocks on its output buffers instead:
    2 x 3 x (`nout` + 4) x 8 B per receiver (the block buffer and its reduced
-   copy on rank 0). This replaces the fixed 1 GiB rule of `stage2_tensor`;
-   `SM_S2_CHUNK` still overrides the block.
+   copy on rank 0). Without a plan `stage2_tensor` falls back to 1 GiB of
+   output buffers per process.
 4. Writer on rank 0; partial files per machine allowed when there is more
    than one machine.
 5. Ruptures per pass = min(requested, budget / `U` per process); 1 on the GPU.
@@ -746,7 +529,7 @@ time-domain sum is 0.17 h on one node, the frequency sum above 0.06 h).
 - With the fixed core, the station at Rrup 6.7 km shows a small pulse at
   1.0-1.7 s (5-10 % of the PGV) that neither SW4 nor the old core has. It is
   energy ahead of the first arrival inside the `tb` padding of the Green's
-  functions of many subfaults (an FK precursor), not a misplaced slot; with
+  functions of many subfaults (an FK precursor), not a misplaced Green's function; with
   the old core the window started about 1 s later and hid it. It does not
   move the peaks; which FK parameter controls it is still to be measured.
 - `check_parameters` recommends `dk` 0.4 whatever the input, and that value
@@ -756,3 +539,42 @@ time-domain sum is 0.17 h on one node, the frequency sum above 0.06 h).
   The difference against the CPU is broadband noise around 60 Hz that grows
   when differentiating to acceleration (<= 1e-5 at the PGA itself); it has
   to be judged after low-pass filtering to the model's band.
+
+## 11. Removed engines and variables
+
+ShakerMaker keeps two engines, `run()` and `run_inter(scheme='tensor')`.
+The slot-reuse engine (`run_nearest`, `gen_pairs`, `compute_gf`, `run_fast`,
+its `/pair_to_slot` database) and the `grid` scheme of `run_inter` were
+removed, and with them these environment variables. Nothing reads them any
+more; setting them has no effect.
+
+| Variable | Was | Replacement |
+|---|---|---|
+| `SM_S2_SPLIT` | force or disable the source split of the removed Stage 2 | none: the time Stage 2 of `run_inter` always splits the sources; the frequency Stage 2 owns receivers |
+| `SM_S2_CONV` | fast STF convolution of the removed Stage 2 | none: `run_inter` convolves once per source and virtual node |
+| `SM_S2_GROUP` | grouped Stage 2 | none: `run_inter` Stage 2 (time or frequency) |
+| `SM_S2_ORDER` | slot or source order of the grouped Stage 2 | none |
+| `SM_S2_CHUNK` | receivers per chunk | the planner's receiver block (`shakermaker/planner.py`), or 1 GiB of output buffers per process without a plan |
+| `SM_S2_CHUNK_MB` | MB of buffers per chunk | as `SM_S2_CHUNK` |
+| `SM_S2_CACHE_MB` | node-trace cache of the time Stage 2 | fixed: 1024 MB per process |
+| `SM_S2_FUSED` | numba fused kernel on/off | fixed: numba kernels always on when numba imports |
+| `SM_S2_KERNEL` | Stage 2 kernel of the `run_inter` time path (`v2`, the default, or the per-node path) | fixed: `v2` (order 3) |
+| `SM_S2_T0` | arrival time of a reused slot: its representative's depth (default) or the receiver's own (`own`) | none: no slots, every pair is placed at its own exact depth |
+| `SM_S2_T0_CHECK` | check of every slot's `t0` against the `/t0` stored by Stage 1 (`strict` stopped) | none (no slots) |
+| `SM_S2_BATCH` | batched messages of the removed Stage 2 | none: receiver ownership / one `Reduce` per receiver block |
+| `SM_GF_STATIC` | round-robin Stage 1 | none: the master-worker Stage 1 of `run_inter` |
+| `SM_GF_COSTFILE` | slot order from a previous run | none |
+| `SM_GF_RANK0_COMPUTE` | rank 0 computing in Stage 1 | none |
+| `SM_GF_BATCH` | several slots per core call | the planner's `calls_max` |
+| `SM_GF_BATCH_MB` | memory per core call | the planner's `calls_max` (`SM_MEM_GB` to cap the memory) |
+| `SM_GF_BATCH_MAX` | distances per core call | the planner's `calls_max` |
+| `SM_GF_F32` | compact float32 database | moot: `run_inter` stores float32 (compressed) by design |
+| `SM_S0_LEGACY` | pairs x slots Stage 0 | none (no Stage 0 grouping) |
+| `SHAKERMAKER_PERF_STATS_DEBUG` | per-rank prints around the performance `Reduce` (hang B06 of `run_fast`) | `SM_PERF_JSON=<dir>` and `SM_NODE_MONITOR=<s>` |
+
+The environment variables that remain: `SM_DEVICE`, `SM_PROCS_PER_NODE`,
+`SM_THREADS`, `SM_MEM_GB`, `SM_STAGE2` (planner overrides, section 9),
+`SM_PERF_JSON` and `SM_NODE_MONITOR` (performance record), and the scheduler
+and GPU variables the planner reads (`SLURM_*`, `_CONDOR_*`, `PBS_JOBID`,
+`CUDA_VISIBLE_DEVICES`). `OMP_NUM_THREADS` is only recorded in the
+performance JSON.

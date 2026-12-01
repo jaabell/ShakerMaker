@@ -1,13 +1,13 @@
 # Exercise 7: Receiver geometries & the fast pipeline
 
 **Goal.** Build a production-style run: a half-space model, a Gaussian source,
-a *grid* of receivers (not just one station), and the optimised three-stage
-pipeline `run_nearest` writing straight to an `.h5drm` file. This is the
+a *grid* of receivers (not just one station), and the interpolated
+Green's-function engine `run_inter` writing straight to an `.h5drm` file. This is the
 pattern most real ShakerMaker scripts follow.
 
 By the end you will understand **which receiver geometry to pick**, **what the
-clustering tolerances do**, and **why the OP pipeline is the right tool** the
-moment you have more than a few receivers.
+band parameters of `run_inter` do**, and **why `run_inter` is the right tool**
+the moment you have more than a few receivers.
 
 ## The full script
 
@@ -47,16 +47,18 @@ folder = 'DRM_shell'
 # --- 4. The model ---
 model = shakermaker.ShakerMaker(crust, fault, stations)
 
-# --- 5. The optimised pipeline, straight to H5DRM ---
-gf_db  = f'./{folder}/gf_database_{dx*1000:.0f}m.h5'
+# --- 5. Interpolated Green's functions, straight to H5DRM ---
+gf_db  = f'./{folder}/gf_database_{dx*1000:.0f}m'
 out    = f'./{folder}/Surface_{dx*1000:.0f}m.h5drm'
 writer = DRMHDF5StationListWriter(out)
 
-model.run_nearest(
+f_err = 10.0                     # Hz, band where the interpolation error is controlled
+model.run_inter(
     stage='all',
     h5_database_name=gf_db,
-    # Stage 0: geometry clustering
-    delta_h=2.5e-3, delta_v_rec=2.5e-3, delta_v_src=2.5e-3, npairs_max=100000,
+    scheme='tensor',
+    # Green's function database (receiver depths exact)
+    f_err=f_err, freq_cut=2.5 * f_err, dh_min=0.040,
     # Core numerical parameters
     dt=0.005, nfft=2048*2, dk=0.05, tb=20, smth=1,
     # Stage 2: output
@@ -156,38 +158,35 @@ exactly why the next step matters.
 `ShakerMaker(crust, fault, stations)` binds the three ingredients. Nothing is
 computed yet.
 
-### 5 · `run_nearest`: the optimised pipeline
+### 5 · `run_inter`: interpolated Green's functions
 
 With thousands of receivers, computing every (source, receiver) pair is
-wasteful: most pairs share the same *geometry* and therefore the same Green's
-functions. `run_nearest` exploits that in three stages
-([full reference](../guides/running.md#the-op-pipeline-run_nearest)):
+wasteful: in a layered crust the Green's functions depend only on the
+*geometry* of a pair (horizontal distance, source depth, receiver depth).
+`run_inter` exploits that in two steps
+([full reference](../guides/running.md#many-receivers-run_inter)):
 
-- **Stage 0** clusters all pairs into unique-geometry **slots**. The
-  tolerances decide how close two pairs must be to count as one:
-  `delta_h` (horizontal distance), `delta_v_rec` (receiver depth),
-  `delta_v_src` (source depth). *Smaller* tolerances → more, stricter slots
-  (more exact, more kernel calls); *larger* → fewer slots (faster, more
-  reuse). `npairs_max` caps how many pairs are held in memory per batch.
-- **Stage 1** runs the FK kernel **once per slot**, saving the Green's
-  functions to `<db>_gf.h5`.
-- **Stage 2** assembles each station's seismogram (recombine mechanism +
-  azimuth, convolve the STF) and streams it to the `writer`.
+- **Stages 0–1** build the Green's function database: for every receiver
+  depth and source depth (both exact), the FK kernel on a set of distances
+  chosen by bisection, no finer than `dh_min` (km), until the interpolation
+  error is below tolerance in the band `f_err` (Hz). `freq_cut` stops the
+  kernel above 1.4 × `freq_cut`, so do not use the output above it.
+- **Stage 2** assembles each station's seismogram (interpolate in distance,
+  recombine mechanism + azimuth, convolve the STF) and streams it to the
+  `writer`.
 
-`h5_database_name` is the **root**; the pipeline writes `<root>_map.h5` and
+`h5_database_name` is the **root**; `run_inter` writes `<root>_map.h5` and
 `<root>_gf.h5`. Because the Green's-function database persists, you can re-run
-**only Stage 2** (`stage=2`) later, e.g. to add stations or change the output
-window, without recomputing the kernel.
+**only Stage 2** (`stage=2`) later, e.g. for another rupture with the same
+source positions or another output window, without recomputing the kernel.
 
 `writer_mode='progressive'` flushes each station to the `.h5drm` and frees its
 memory immediately, so even a large box runs in O(1) RAM.
 
-The payoff is visible: for a 6×6 surface array, the pipeline computes the
-kernel fresh only where the geometry is new (orange) and **reuses** it
-everywhere a near-enough slot already exists (blue) — here 13 of 37 receivers
-are served from cache:
-
-![Nearest method: computed-fresh vs reused Green's functions](../assets/images/nearest_calc_vs_reuse.png){ width=520 }
+Interpolation, unlike reusing one Green's function for nearby receivers, keeps
+neighbouring stations coherent, which is what a DRM boundary needs (see the
+[run_inter guide](../guides/run_inter.md)). For a handful of stations,
+`model.run(...)` with the same core parameters computes every pair exactly.
 
 ## What you get
 
@@ -201,6 +200,6 @@ h5ls -r DRM_shell/Surface_10m.h5drm
 
 ## Checkpoint
 
-You can choose a receiver geometry for the job, size it, and drive the OP
-pipeline to a ready-to-use `.h5drm`. This is the template for real DRM
+You can choose a receiver geometry for the job, size it, and drive `run_inter`
+to a ready-to-use `.h5drm`. This is the template for real DRM
 production runs. Back to the [exercise index](index.md).
