@@ -224,6 +224,11 @@ with runs made before this change.
 - **Always pass the database root name**, not `<root>_map.h5` or
   `<root>_gf.h5` explicitly, to `gen_pairs`/`compute_gf`/`run_fast`/
   `run_nearest` — they append the suffixes themselves.
+- **Databases from before and after the matrix-form FK sum differ** (by up to
+  about 1e-5 of the peak; `subfk.f` sums over wavenumber as a matrix product,
+  see `docs/web/guides/performance.md`, "Sum over wavenumber as a matrix
+  product"). This holds for `compute_gf` (`run_nearest`) and `run_inter`
+  alike: do not mix databases built with the two cores in one campaign.
 - **Stage 2 needs Stage 0's `/pair_to_slot`** to already exist in the
   `_map.h5` file — running `run_fast`/`run_nearest(stage=2)` cold, without
   ever running Stage 0, will fail.

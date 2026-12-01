@@ -11,19 +11,29 @@ Each test pins a bug that was fixed or a property the engine relies on:
 - one call with several distances that share the wavenumber step returns,
   for each distance, exactly what a call with that distance alone returns
   (Stage 1 batches slots on this property);
-- the Bessel table, the spectra sized to the computed band and the trimmed
-  output (ntout) leave the Green's functions bit-identical to the core
-  before them: data/subgreen_reference.npz was written on Linux (gfortran
-  16.2, -O3 -funroll-loops) by the core of fork master 6db339a (python -m
-  tests.engine.test_core_contracts, run before the change); ntout returns the
-  leading samples of the full trace and is rejected outside 1..2*nfft.
+- the frequency cut leaks at most 5.3e-3 of the peak into the band (5e-4
+  from 20 samples after the first arrival) on a reference pair, sigma 2 and
+  freq_cut 1.25 x band: a guard against changes of the cut taper;
+- the Green's functions stay within 2e-5 of the reference written by the
+  core of fork master 6db339a (data/subgreen_reference.npz, gfortran 16.2 on
+  Linux, python -m tests.engine.test_core_contracts run with that core); ntout
+  returns the leading samples of the full trace and is rejected outside
+  1..2*nfft.
 
-The reference holds the SHA-256 of every output of the 12 reference calls and
-the values of 9 of them (not the 7-distance calls at nfft 2048: with them the
-file would exceed 1 MB). On Linux, where the reference was made, every call
-must match its hash: the comparison is exact. Another compiler or platform may
-round the float32 arithmetic differently, so elsewhere the stored values are
-compared within 1e-5 of their peak and the hashes are not used.
+Since the sum over wavenumber is a matrix product (subfk.f) the float32
+accumulation runs in another order than in the reference core: tdata differs
+from it by up to 1.6e-6 of the peak of each trace on these calls (8e-7 at nfft
+32768), which is why the comparison has a tolerance, 2e-5 of the peak of each
+trace (of the peak of the call for traces below 1e-3 of it, components that
+are zero by symmetry). The reference holds the values of 9 of the 12 calls
+(with the three 7-distance calls at nfft 2048 the file would exceed 1 MB).
+SHA-256 of every output of the reference core are kept in the file as
+provenance. The three 7-distance calls at nfft 2048 (their distances reach past
+xmaxin, so no stored call shares their wavenumber step) are compared with
+data/subgreen_reference_nx7.npz instead, written by the matrix-sum core itself
+(python -m tests.engine.test_core_contracts nx7, gfortran on Linux): their
+first 1024 samples, within 1e-6 of the peak of each trace on Linux and 4e-5
+with other compilers (ifx orders the float32 operations differently).
 """
 
 import hashlib
@@ -167,7 +177,10 @@ REF_NFFT, REF_DT = 1024, 0.01
 REF_SETS = {1: np.array([1.2]), 7: np.array([0.0, 0.05, 0.35, 1.2, 2.2, 3.7, 4.4])}
 REF_NFFTS = (512, 2048)
 REF_OUTPUTS = ("tdata", "zz", "ee", "nn", "t0")
-REF_EXACT = sys.platform.startswith("linux")
+REF_TOL = 2e-5
+NX7_DATA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", "subgreen_reference_nx7.npz")
+NX7_SAMPLES = 1024
+NX7_TOL = 1e-6 if sys.platform.startswith("linux") else 4e-5
 
 
 def _ref_crust():
@@ -197,6 +210,15 @@ def _ref_stored(nx, nfft):
     return nx == 1 or nfft == REF_NFFTS[0]
 
 
+def _within(val, ref):
+    """Worst difference of every trace (last axis) over its peak, or over the peak
+    of the whole array for traces below 1e-3 of it."""
+    val, ref = np.asarray(val, dtype=np.float64), np.asarray(ref, dtype=np.float64)
+    peak = np.abs(ref).max(axis=-1)
+    scale = np.maximum(peak, 1e-3 * peak.max())
+    return float((np.abs(val - ref).max(axis=-1) / scale).max())
+
+
 @pytest.mark.parametrize("nfft", REF_NFFTS)
 @pytest.mark.parametrize("nx", list(REF_SETS))
 @pytest.mark.parametrize("name", list(REF_CASES))
@@ -206,16 +228,25 @@ def test_subgreen_matches_reference(name, nx, nfft):
     out = dict(zip(REF_OUTPUTS, _ref_call(**REF_CASES[name], xs=REF_SETS[nx], nfft=nfft)))
     for k, val in out.items():
         assert np.all(np.isfinite(val)), f"{key}: {k} has NaN"
-        if REF_EXACT:
-            assert hashlib.sha256(val.tobytes()).hexdigest() == str(ref[f"{key}/{k}/sha256"]), \
-                f"{key}: {k} differs from the reference"
-        elif _ref_stored(nx, nfft):
+    if _ref_stored(nx, nfft):
+        for k, val in out.items():
             r = ref[f"{key}/{k}"]
             assert val.shape == r.shape and val.dtype == r.dtype, f"{key}: {k}"
-            assert np.abs(val - r).max() <= 1e-5 * np.abs(r).max(), f"{key}: {k} differs from the reference"
-    if REF_EXACT and _ref_stored(nx, nfft):
-        for k, val in out.items():                       # the stored values match their hash too
-            assert np.array_equal(val, ref[f"{key}/{k}"]), f"{key}: {k}"
+            if k == "t0":
+                assert np.array_equal(val, r), f"{key}: t0 differs"     # travel times: no wavenumber sum
+            else:
+                assert _within(val, r) <= REF_TOL, f"{key}: {k} differs by {_within(val, r):.1e} of the peak"
+    else:
+        nx7 = np.load(NX7_DATA)
+        for k, val in out.items():
+            r = nx7[f"{name}/{k}"]
+            if k == "t0":
+                assert np.array_equal(val, r), f"{key}: t0 differs"
+            else:
+                assert val.dtype == r.dtype, f"{key}: {k}"
+                v = val[..., :NX7_SAMPLES]
+                assert v.shape == r.shape and _within(v, r) <= NX7_TOL, \
+                    f"{key}: {k} differs by {_within(v, r):.1e} of the peak"
 
 
 @pytest.mark.parametrize("name", list(REF_CASES))
@@ -238,7 +269,49 @@ def test_subgreen_rejects_ntout_out_of_range(ntout):
         _ref_call(**REF_CASES["surface_fcut10"], ntout=ntout)
 
 
-if __name__ == "__main__":
+def test_frequency_cut_leak():
+    # One pair of the V7 validation case (two layers over a half-space, source at
+    # 1.5 km, surface receiver at 1.93 km; dt 0.005, nfft 1024, dk 0.05, sigma 2,
+    # tb 80): freq_cut 12.5 Hz against no cut, after a brick-wall at the 10 Hz band,
+    # in the first 480 samples (the motions of V7). Measured 5.2e-3 overall, in the
+    # samples before the arrival (the start transient of the cut, see subfk.f), and
+    # 2.1e-4 from 20 samples after it.
+    c = _ref_crust()
+    c.split_at_depth(1.5)
+    c.split_at_depth(0.0)
+    dt, nfft, tb, x = 0.005, 1024, 80, np.array([1.93])
+
+    def call(fcut):
+        td, *_ = core.subgreen(
+            c.nlayers, c.get_layer(1.5) + 1, c.get_layer(0.0) + 1, 2, 0, c.d, c.a, c.b, c.rho, c.qa, c.qb,
+            dt, nfft, tb, 1, 2.0, 1, 1, 2, 0.0, 1.0, 0.05, 15.0, 0.9, x,
+            0.0, np.pi / 2, 0.0, 0.0, 0.0, 1.93, 0.0, 0.0, fcut)
+        s = np.fft.rfft(td[0, :, :nfft].astype(np.float64), axis=-1)
+        s[..., np.fft.rfftfreq(nfft, dt) > 10.0] = 0
+        return np.fft.irfft(s, n=nfft, axis=-1)[:, :480]
+
+    cut, ref = call(12.5), call(0.0)
+    peak = np.abs(ref).max(axis=-1)
+    ok = peak > 1e-3 * peak.max()
+    d = np.abs(cut - ref)
+    assert (d.max(axis=-1)[ok] / peak[ok]).max() <= 5.3e-3
+    assert (d[:, tb + 20:].max(axis=-1)[ok] / peak[ok]).max() <= 5e-4
+
+
+def _write_nx7():
+    """data/subgreen_reference_nx7.npz from the core that is imported now: the first
+    NX7_SAMPLES samples of the three 7-distance calls at nfft 2048 (t0 whole)."""
+    out = {}
+    for name, case in REF_CASES.items():
+        for k, val in zip(REF_OUTPUTS, _ref_call(**case, xs=REF_SETS[7], nfft=REF_NFFTS[1])):
+            out[f"{name}/{k}"] = val if k == "t0" else val[..., :NX7_SAMPLES]
+    np.savez_compressed(NX7_DATA, **out)
+    print(NX7_DATA, os.path.getsize(NX7_DATA), "bytes", "core:", core.__file__, file=sys.stderr)
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["nx7"]:
+    _write_nx7()
+elif __name__ == "__main__":
     # Write the reference with the core that is imported now: hashes of every call,
     # values of the calls _ref_stored selects.
     out = {}

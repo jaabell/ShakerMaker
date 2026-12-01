@@ -52,7 +52,7 @@ core calls. In Stage 2 the sources are split among all ranks. The database is
 |---|---|---|
 | `scheme` | `'tensor'` | the only scheme (any other value raises `ValueError`); `src_levels='interp'` is experimental |
 | `f_err` | the band of use (Hz) | band in which the interpolation error is measured |
-| `freq_cut` | 1.25 × band | the core stops at 1.4 × `freq_cut`; nothing changes below `freq_cut` |
+| `freq_cut` | 1.25 × band | the core stops at 1.4 × `freq_cut`; it changes the band by a few 1e-3 (see "The frequency cut in the band") |
 | `dh_min` | 0.020 × 20 / band (km): 20 m at 20 Hz, 27 m at 15 Hz, 40 m at 10 Hz, 80 m at 5 Hz | spacing of the candidate distances; smaller in the near field (below) |
 | `dh0` | default (2 × `dh_min`) | initial node spacing of the bisection; starting coarser accepts cells with a larger interior error |
 | `eps_v`, `eps_s` | 0.01, 0.05 (default) | value and slope tolerances of a distance cell |
@@ -267,6 +267,35 @@ be split below dh_min = 20.0 m (largest value error 173.3 %, tolerance 1.0 %).
 | a few percent | tolerance slightly exceeded in a few cells | usually acceptable; check the DRM layer difference if in doubt |
 | tens of percent or more | the interpolation failed there (near field) | reduce `dh_min` (e.g. 5 m) and rebuild the database |
 
+## The frequency cut in the band
+
+`freq_cut` saves most of Stage 1 (frequencies above 1.4 × `freq_cut` are not
+computed), but it is not exact inside the band. The core works on the damped
+contour (ω − iσ) and multiplies every trace by exp(σt) after the inverse FFT;
+that product spreads the content the cut removes into every band, as a
+transient at the **start** of each trace, in the samples before the first
+arrival. On one pair of the validation case V7 (10 Hz band, `sigma` 2,
+`nfft` 1024) it is 5.2e-3 of the peak before the arrival and 2e-4 after it;
+the motions of V7 differ from `run` without a cut by 1.7 % at most (0.8 %
+median), and from `run` with the same cut by 2.6e-4. A taper that starts lower
+(at the band edge) lowers that peak but moves the error into the top of the
+band and compares worse with SW4, so the cosine taper from `freq_cut` stays.
+
+For validation-grade references, two settings reduce it, at a cost:
+
+| Setting | Leak at the core (one V7 pair) | V7 vs `run` without a cut (median / max) | V1-V4 against SW4 | Stage 1 cost |
+|---|---|---|---|---|
+| `freq_cut` = 1.25 × band (default) | 5.2e-3 | 8.2e-3 / 1.7e-2 | peak ratio 0.982-0.995, lag up to 2 samples | 1 |
+| `freq_cut` = 2 × band | 1.7e-3 | 3.0e-3 / 9.2e-3 | peak ratio 0.990-1.000, lag up to 1 sample | about 1.6 × the frequencies |
+| `freq_cut` = 2.5 × band | 1.3e-3 | 2.8e-3 / 5.8e-3 | peak ratio 0.990-1.000, lag 0-1 | 2 × the frequencies |
+| `sigma` 1 and `nfft` × 2 | 5e-4 to 1.2e-3 | not measured | not measured | 2 × |
+
+The cost factors are the computed frequencies (1.4 × `freq_cut`); on the small
+V1-V4 cases the whole `run_inter` took 1.27× (2 ×) and 1.46× (2.5 ×) longer.
+The worst receiver correlation is not monotonic: in two LOH.1 cases with
+receivers near the source depth it dips at 2 × band (0.83-0.89, against
+0.91-0.97 at 1.25 ×) and is back at 2.5 × (0.92-0.97).
+
 ## How not to use it
 
 - **Near field with the default `dh_min`.** A source in a slow shallow layer
@@ -274,7 +303,9 @@ be split below dh_min = 20.0 m (largest value error 173.3 %, tolerance 1.0 %).
   than $0.1 / (f_\text{max} \Delta p)$, with $\Delta p \approx 1/V_s - 1/V_p$
   of that layer (about 8 m at 20 Hz for $V_s$ = 0.75 km/s). Watch the warning.
 - **A band above `freq_cut`.** Content above `freq_cut` is tapered and above
-  1.4 × `freq_cut` it is zero. Do not use the output above the band of use.
+  1.4 × `freq_cut` it is zero. Do not use the output above the band of use,
+  and expect a few 1e-3 of the peak inside it (see "The frequency cut in the
+  band").
 - **A coarser `dh0`.** Starting the bisection at 8 × `dh_min` lets cells with a
   large interior error pass (4.3 % instead of 0.9 % at 5–10 Hz in a 10 Hz
   band). Keep the default.

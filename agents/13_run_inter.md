@@ -52,8 +52,12 @@ sparse stations where reuse is acceptable.
 - `shakermaker/core/subfk.f`, `subgreen.f`, `core.pyf` — optional `fcutin`
   (frequency cut), `xmaxin` (common wavenumber step) and `ntout` (leading
   samples returned) of `core.subgreen`; `subfk` keeps a Bessel table per
-  (wavenumber, distance) and sums only over the computed band (bit-identical
-  to the previous core, `tests/engine/test_core_contracts.py`).
+  (wavenumber, distance), sums only over the computed band, and does the sum
+  over wavenumber as a matrix product per chunk of frequencies, in a fixed
+  order (a distance gives the same result alone or with others, for any
+  thread count). Within 2e-5 of the previous core, not bit-identical
+  (`tests/engine/test_core_contracts.py`): databases built before and after
+  must not be mixed in one campaign.
 
 ## Signature (tensor scheme, the relevant arguments)
 
@@ -335,6 +339,23 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
   defaults are fine.
 - **Do not use the output above the band.** Above `freq_cut` it is tapered,
   above 1.4·`freq_cut` it is zero.
+- **The cut also leaks into the band**: the core multiplies each trace by
+  exp(sigma t) after the inverse FFT over a periodic window, which spreads the
+  removed and uncomputed content back into every band, as a transient at the
+  start of the trace (before the first arrival). One V7 pair, 10 Hz band, sigma
+  2, nfft 1024: 5.2e-3 of the peak before the arrival, ~2e-4 after it; V7
+  motions vs `run` without a cut 1.7 % max (8.2e-3 median), vs `run` with the
+  same cut 2.6e-4. Not a bent taper: a damping-corrected taper changes it by
+  4e-6. A taper starting at the band edge lowers the peak but moves the error
+  into the top of the band (worse against SW4), so the cosine from `freq_cut`
+  stays. Guarded by `test_frequency_cut_leak` (5.3e-3 overall, 5e-4 from 20
+  samples after the arrival).
+- **Validation-grade references** (`docs/web/guides/run_inter.md`, "The
+  frequency cut in the band"): `freq_cut` = 2 x band gives 1.7e-3 at the core
+  and V7 3.0e-3 median / 9.2e-3 max vs `run` without a cut, at about 1.6x the
+  Stage 1 frequencies; 2.5 x band 1.3e-3 and 2.8e-3 / 5.8e-3 at 2x; sigma 1
+  with nfft x 2 gives 5e-4 to 1.2e-3 at the core, at 2x the cost. Defaults
+  unchanged (1.25 x band, sigma 2).
 - **Keep `dh0` at its default.** Starting at 8·`dh_min` let cells with interior
   error pass (4.3 % vs 0.9 % at 5–10 Hz, 10 Hz band).
 - **Databases are not interchangeable**: `run_nearest` and `run_inter`
@@ -347,11 +368,15 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
 - **The core must be rebuilt** after updating (Fortran `subfk.f`,
   `subgreen.f`, `subfocal.f`, `subgreen2.f`, `core.pyf` changed).
 - **Distances per core call (`calls_max`)** is an argument of
-  `stage01_tensor`, not of `run_inter`. Default `None`: the largest `nx` with
-  `nx*9*(jtop*8 + ntout*4 + 2*nfft*4)` bytes within half the available memory
-  of each rank on the node (`psutil`; 64 without it), where `jtop` is the
-  number of computed frequencies and `ntout = max(nkeep, nstore, nhead)`; a
-  level with fewer candidates is one call. The value is printed once. Each
+  `stage01_tensor`, not of `run_inter`. Default `None`: the largest `nx` whose
+  call fits in half the available memory of each rank on the node (`psutil`;
+  64 without it), from `run_inter_tensor.core_memory`: per distance
+  `9*(jtop*8 + 2*ntout*4) + 20*nk_max + 88*T` bytes, fixed `24*nfft` plus
+  `T*max(16 MB, 88*nk_max)` (the chunk matrices every OpenMP thread of
+  `subfk` allocates, `T` threads per rank), where `jtop` is the number of
+  computed frequencies, `ntout = max(nkeep, nstore, nhead)` and `nk_max` the
+  wavenumbers of the Bessel table (`_nk_max`); the resource plan uses the same
+  estimate. A level with fewer candidates is one call. The value is printed once. Each
   call pays a fixed cost (the wavenumber kernel) and each distance ~1 % of it,
   so one call per level is the fastest; the database does not depend on it.
 - **`depth_tol`**: `CrustModel.depth_tol` stays 0.01 km for `run`/
