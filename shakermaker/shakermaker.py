@@ -1044,8 +1044,15 @@ class ShakerMaker:
           slots that already exist, so the first pair of a slot is the one
           that created it. It is recorded on creation; no argsort or unique.
         """
-        from numba import njit, types
-        from numba.typed import Dict
+        try:
+            from numba import njit, types
+            from numba.typed import Dict
+        except ImportError as exc:
+            raise ImportError(
+                "gen_pairs() (used by the deprecated run_fast/run_nearest "
+                "pipeline) needs the optional 'numba' package: "
+                "pip install numba. run() and run_inter() never need it."
+            ) from exc
 
         @njit(nogil=True)
         def _cell_key(a, b, c):

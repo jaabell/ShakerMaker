@@ -312,11 +312,11 @@ np_setup(
         "numpy>=1.24",
         "scipy",
         "h5py",
-        "numba",
     ],
     extras_require = {
         "mpi": ["mpi4py"],
         "perf": ["psutil"],
+        "numba": ["numba"],
         "compression": ["hdf5plugin"],
         "plot": ["matplotlib", "pandas"],
     },
