@@ -38,6 +38,7 @@ from shakermaker.stationlist import StationList
 from shakermaker.stationlistwriter import StationListWriter
 from shakermaker.core_calls import _STFCache, _subtrav_t0, _win_run, call_core  # noqa: F401 (re-exported)
 from shakermaker.perf import _NODE_MONITOR, _eta_str, _perf_counters, _perf_dump, _print_perf_stats
+from shakermaker._runlog import esmeralda_runlog
 
 
 try:
@@ -424,6 +425,20 @@ class ShakerMaker:
         npairs = self._receivers.nstations * self._source.nsources
         tstart = perf_counter()
 
+        if rank == 0:
+            esmeralda_runlog.update({
+                "app": "shakermaker",
+                "model": {"n_stations": self._receivers.nstations,
+                          "n_sources": self._source.nsources,
+                          "n_crust_layers": self._crust.nlayers,
+                          "dt": dt, "nfft": nfft, "tmin": tmin, "tmax": tmax,
+                          "mpi_ranks": nprocs},
+                "options": {"engine": "run", "dk": dk, "nx": nx, "kc": kc,
+                            "sigma": sigma, "smth": smth, "taper": taper,
+                            "wc1": wc1, "wc2": wc2, "pmin": pmin, "pmax": pmax,
+                            "tb": tb, "writer_mode": writer_mode},
+            })
+
         for i_station, station in enumerate(self._receivers):
             for i_psource, psource in enumerate(self._source):
                 aux_crust = copy.deepcopy(self._crust)
@@ -519,6 +534,24 @@ class ShakerMaker:
         if rank == 0:
             print(f"\n\nShakerMaker run done. Total time: {perf_time_total:.2f} s")
             print("-" * 50)
+
+        if rank == 0:
+            io_bytes = None
+            if writer is not None:
+                try:
+                    io_bytes = os.path.getsize(writer.filename)
+                except Exception:
+                    io_bytes = None
+            esmeralda_runlog.add_analysis({
+                "name": "run", "kind": "run", "steps": npairs,
+                "wall_s": round(perf_time_total, 3),
+                "phases_s": {"green_function": round(float(c['core'][0]), 3),
+                             "convolution": round(float(c['conv'][0]), 3),
+                             "comm": round(float(c['send'][0] + c['recv'][0]), 3),
+                             "io": round(float(c['add'][0]), 3)},
+            })
+            if io_bytes is not None:
+                esmeralda_runlog.update({"io": {"bytes_written": io_bytes, "files_written": 1}})
 
         _print_perf_stats(c, perf_time_total, 'run')
 
@@ -709,6 +742,21 @@ class ShakerMaker:
         stage2 = run_plan["stage2"]["scheme"]
         backend = run_plan["stage2"]["backend"]
         precision = run_plan["stage2"]["precision"]
+        if rank == 0:
+            esmeralda_runlog.update({
+                "app": "shakermaker",
+                "model": {"n_stations": self._receivers.nstations,
+                          "n_sources": self._source.nsources,
+                          "n_crust_layers": self._crust.nlayers,
+                          "dt": dt, "nfft": nfft, "tmin": tmin, "tmax": tmax,
+                          "mpi_ranks": nprocs},
+                "options": {"engine": "run_inter", "stage": stage, "scheme": scheme,
+                            "stage2": stage2, "backend": backend, "precision": precision,
+                            "store": store, "decimate": decimate, "freq_cut": freq_cut,
+                            "eps_v": eps_v, "eps_s": eps_s, "f_err": f_err,
+                            "src_levels": src_levels, "on_unresolved": on_unresolved,
+                            "dk": dk, "nx": nx, "kc": kc},
+            })
         _NODE_MONITOR.start()
         crust = self._crust
         own_tol = crust.__dict__.get("depth_tol")
@@ -751,6 +799,29 @@ class ShakerMaker:
             if rank == 0 and n_unres:
                 print(f"WARNING run_inter: {n_unres} distance cells missed eps_v = {eps_v:g} at dh_min = {1000 * dh_min:g} m "
                       f"(largest value error {100 * worst_unres:.1f} %); see Stage 1.", flush=True)
+            if rank == 0:
+                database_bytes = writer_bytes = None
+                try:
+                    # Stage 0/1 write "<base>_gf.h5" and "<base>_map.h5", not h5_database_name itself.
+                    base = h5_database_name.replace('.h5', '')
+                    database_bytes = sum(os.path.getsize(base + suffix)
+                                          for suffix in ('_gf.h5', '_map.h5')
+                                          if os.path.exists(base + suffix))
+                except Exception:
+                    database_bytes = None
+                if writer is not None:
+                    try:
+                        writer_bytes = os.path.getsize(writer.filename)
+                    except Exception:
+                        pass
+                esmeralda_runlog.add_analysis({
+                    "name": f"run_inter stage={stage}", "kind": "run_inter",
+                    "wall_s": round(perf_counter() - t_all, 3),
+                    "unresolved_cells": n_unres, "unresolved_max_error": round(worst_unres, 4),
+                })
+                io_bytes = sum(b for b in (database_bytes, writer_bytes) if b is not None) or None
+                if io_bytes is not None:
+                    esmeralda_runlog.update({"io": {"bytes_written": io_bytes}})
         finally:
             if own_tol is None:
                 del crust.depth_tol

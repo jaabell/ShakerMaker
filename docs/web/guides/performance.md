@@ -578,3 +578,24 @@ The environment variables that remain: `SM_DEVICE`, `SM_PROCS_PER_NODE`,
 and GPU variables the planner reads (`SLURM_*`, `_CONDOR_*`, `PBS_JOBID`,
 `CUDA_VISIBLE_DEVICES`). `OMP_NUM_THREADS` is only recorded in the
 performance JSON.
+
+## 12. Esmeralda run database (optional)
+
+`run()` and `run_inter()` report what they cheaply know -- problem size
+(stations, sources, crust layers, `dt`/`nfft`, time window, MPI ranks), the
+options the call was made with, per-stage wall time (Green's function
+computation, convolution/MPI comm, writer I/O), unresolved-cell counts
+(`run_inter`) and output bytes written -- to the Esmeralda cluster's run
+database, through `shakermaker/_runlog.py`.
+
+This is zero cost everywhere else: `_runlog.py` tries `import
+esmeralda_runlog` and falls back to a no-op stand-in when that package isn't
+installed, which is every environment except an Esmeralda cluster job. Even
+when the package *is* installed, it only activates inside a Slurm job with
+`ESMERALDA_RUNLOG_DIR` set (its own `install()`, called by the job launcher,
+decides) -- `run()`/`run_inter()` never import it conditionally and never
+check for a Slurm job themselves, they just call `update()`/`add_analysis()`
+and trust the package to no-op when inactive. Only rank 0 reports, and
+nothing here can raise or slow a run down: both calls swallow their own
+exceptions, and ShakerMaker only ever passes them values it already has in
+hand.

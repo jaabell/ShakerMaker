@@ -21,7 +21,8 @@ method and writes Domain Reduction Method (DRM) input motions (H5DRM format).
     Stages 0–1 of `run_inter` are in `gf_database.py`, Stage 2 in
     `stage2_time.py` (time domain) and `stage2_freq.py` (frequency domain, CPU
     or GPU), the resource plan in `planner.py`; FK core calls in
-    `core_calls.py`, timing counters in `perf.py`. `check_parameters`
+    `core_calls.py`, timing counters in `perf.py`, optional cluster run-log
+    reporting in `_runlog.py`. `check_parameters`
     validates dt/nfft/dk/tb. Exporters: `export_drm_geometry`, `export_sw4`,
     `export_sw4_topo`. Work is distributed over MPI (`mpi4py`, optional);
     `numba` compiles the Stage 2 kernels when available, with a pure-Python
@@ -69,7 +70,10 @@ whole command, same as `mpi4py` and `numba` at runtime.
 - **Units:** km, km/s, g/cm³, seconds; Z-E-N component ordering in outputs.
   Don't mix in SI meters without explicit conversion.
 - **Optional deps:** code must still run without `mpi4py` (serial) and without
-  `numba`. Only MPI rank 0 writes files / prints summaries.
+  `numba`. Only MPI rank 0 writes files / prints summaries. Same for the
+  optional `esmeralda_runlog` cluster-reporting hook (`shakermaker/_runlog.py`,
+  [performance guide, section 12](docs/web/guides/performance.md)): absent or
+  inactive, every call is a no-op.
 - **Portability:** Linux is primary, but Windows is supported — don't break
   `_win_run` or assume POSIX-only paths. `.gitattributes` normalizes line endings.
 - **Physics changes need evidence:** when touching the kernel, Green's
