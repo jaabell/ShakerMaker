@@ -1439,6 +1439,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#12-esmeralda-run-database-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. Esmeralda run database (optional)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -2582,6 +2593,17 @@
   
 </li>
       
+        <li class="md-nav__item">
+  <a href="#12-esmeralda-run-database-optional" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        12. Esmeralda run database (optional)
+      
+    </span>
+  </a>
+  
+</li>
+      
     </ul>
   
 </nav>
@@ -3620,6 +3642,24 @@ more; setting them has no effect.</p>
 and GPU variables the planner reads (<code>SLURM_*</code>, <code>_CONDOR_*</code>, <code>PBS_JOBID</code>,
 <code>CUDA_VISIBLE_DEVICES</code>). <code>OMP_NUM_THREADS</code> is only recorded in the
 performance JSON.</p>
+<h2 id="12-esmeralda-run-database-optional">12. Esmeralda run database (optional)<a class="headerlink" href="#12-esmeralda-run-database-optional" title="Permanent link">&para;</a></h2>
+<p><code>run()</code> and <code>run_inter()</code> report what they cheaply know -- problem size
+(stations, sources, crust layers, <code>dt</code>/<code>nfft</code>, time window, MPI ranks), the
+options the call was made with, per-stage wall time (Green's function
+computation, convolution/MPI comm, writer I/O), unresolved-cell counts
+(<code>run_inter</code>) and output bytes written -- to the Esmeralda cluster's run
+database, through <code>shakermaker/_runlog.py</code>.</p>
+<p>This is zero cost everywhere else: <code>_runlog.py</code> tries <code>import
+esmeralda_runlog</code> and falls back to a no-op stand-in when that package isn't
+installed, which is every environment except an Esmeralda cluster job. Even
+when the package <em>is</em> installed, it only activates inside a Slurm job with
+<code>ESMERALDA_RUNLOG_DIR</code> set (its own <code>install()</code>, called by the job launcher,
+decides) -- <code>run()</code>/<code>run_inter()</code> never import it conditionally and never
+check for a Slurm job themselves, they just call <code>update()</code>/<code>add_analysis()</code>
+and trust the package to no-op when inactive. Only rank 0 reports, and
+nothing here can raise or slow a run down: both calls swallow their own
+exceptions, and ShakerMaker only ever passes them values it already has in
+hand.</p>
 
 
 
