@@ -8,7 +8,7 @@ numba==0.67.0
 mpi4py==4.1.2
 meson==1.12.1
 ninja==1.13.2
-setuptools==80.9.0
+setuptools==84.2.1
 wheel
 psutil
 pytest
