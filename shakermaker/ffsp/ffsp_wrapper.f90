@@ -13,7 +13,7 @@ subroutine ffsp_run_wrapper( &
     x_hypc_in, y_hypc_in, depth_hypc_in, &
     xref_hypc_in, yref_hypc_in, &
     magnitude_in, fc_main_1_in, fc_main_2_in, rv_avg_in, &
-    ratio_rise_in, &
+    ratio_rise_in, vr_ratio_in, &
     strike_in, dip_in, rake_in, &
     pdip_max_in, prake_max_in, &
     nsubx_in, nsuby_in, &
@@ -59,6 +59,7 @@ subroutine ffsp_run_wrapper( &
     real, intent(in) :: xref_hypc_in, yref_hypc_in
     real, intent(in) :: magnitude_in, fc_main_1_in, fc_main_2_in, rv_avg_in
     real, intent(in) :: ratio_rise_in
+    real, intent(in) :: vr_ratio_in
     real, intent(in) :: strike_in, dip_in, rake_in
     real, intent(in) :: pdip_max_in, prake_max_in
     integer, intent(in) :: nsubx_in, nsuby_in
@@ -146,6 +147,7 @@ subroutine ffsp_run_wrapper( &
     Moment_o = magnitude_in
     fc_main_1 = fc_main_1_in
     fc_main_2 = fc_main_2_in
+    vr_ratio_fixed = vr_ratio_in
     nsubx = nsubx_in
     nsuby = nsuby_in
     
