@@ -14,6 +14,7 @@ subroutine ffsp_run_wrapper( &
     xref_hypc_in, yref_hypc_in, &
     magnitude_in, fc_main_1_in, fc_main_2_in, rv_avg_in, &
     ratio_rise_in, vr_ratio_in, &
+    cl_model_in, cl_strike_in, cl_dip_in, cl_limits_in, &
     strike_in, dip_in, rake_in, &
     pdip_max_in, prake_max_in, &
     nsubx_in, nsuby_in, &
@@ -34,6 +35,7 @@ subroutine ffsp_run_wrapper( &
     ! Output: Statistics
     ave_tr_out, ave_tp_out, ave_vr_out, err_spectra_out, pdf_out, &
     fc_main_1_out, fc_main_2_out, &
+    cl_strike_out, cl_dip_out, &
     ! Output: Spectral data dimensions
     ntime_spec_out, nphf_spec_out, lnpt_spec_out, &
     ! Output: STF time domain
@@ -60,6 +62,8 @@ subroutine ffsp_run_wrapper( &
     real, intent(in) :: magnitude_in, fc_main_1_in, fc_main_2_in, rv_avg_in
     real, intent(in) :: ratio_rise_in
     real, intent(in) :: vr_ratio_in
+    integer, intent(in) :: cl_model_in, cl_limits_in
+    real, intent(in) :: cl_strike_in, cl_dip_in
     real, intent(in) :: strike_in, dip_in, rake_in
     real, intent(in) :: pdip_max_in, prake_max_in
     integer, intent(in) :: nsubx_in, nsuby_in
@@ -126,6 +130,7 @@ subroutine ffsp_run_wrapper( &
     real :: xij, yij, xs, ys, xps, yps, zps, factor, rakei, dipi
     real :: ave_tr, ave_tp, ave_vr, err_spectra, pdf
     real, intent(out) :: fc_main_1_out, fc_main_2_out
+    real, intent(out) :: cl_strike_out, cl_dip_out
     
     !--------------------------------------------------------------------------
     ! 0. Clean up previous state (CRITICAL for repeated calls)
@@ -150,6 +155,11 @@ subroutine ffsp_run_wrapper( &
     vr_ratio_fixed = vr_ratio_in
     nsubx = nsubx_in
     nsuby = nsuby_in
+    ! set on every call: the module keeps its values between calls
+    id_cl = cl_model_in
+    id_cl_limits = cl_limits_in
+    cl_strike_user = cl_strike_in
+    cl_dip_user = cl_dip_in
     
     ! Calculate dimensions (for output)
     n_realizations_out = id_ran2_in - id_ran1_in + 1
@@ -196,6 +206,8 @@ subroutine ffsp_run_wrapper( &
     !--------------------------------------------------------------------------
     call mainfault(dip_in, freq_min_in, freq_max_in, rv_avg_in, &
                    ratio_rise_in, nb_taper_TRBL_in)
+    cl_strike_out = slip_clx
+    cl_dip_out = slip_cly
 
     ! The axes and DCF target are identical for every realization.
     call compute_spectral_common(fc_main_1, fc_main_2, &
