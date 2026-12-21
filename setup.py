@@ -110,10 +110,14 @@ class F2pyBuildExt(build_ext):
     """
 
     def finalize_options(self):
+        # --build-temp given to build_ext or to build: keep it. Checked before finalizing, because the
+        # default path differs per platform (build/temp.<plat> on Linux, build/temp.<plat>/Release with
+        # MSVC on Windows), so it cannot be recognised afterwards by its parent directory.
+        explicit = (self.build_temp is not None
+                    or "build_temp" in self.distribution.get_option_dict("build"))
         build_ext.finalize_options(self)
-        base = self.get_finalized_command("build").build_base
         self._own_temp = None
-        if os.path.dirname(os.path.abspath(self.build_temp)) == os.path.abspath(base):
+        if not explicit:
             # The default build/temp.* is replaced by a fresh directory outside the source tree: a
             # synced checkout (Dropbox, OneDrive) locks files under build/ during the link step and
             # carries build/ to other machines. An explicit --build-temp is kept.
