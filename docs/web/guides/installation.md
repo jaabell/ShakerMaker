@@ -113,7 +113,7 @@ so you can edit Python and re-import without reinstalling:
 python setup.py build_ext --inplace        # or: pip install -e . --no-build-isolation
 ```
 
-The repository path may contain spaces (before 2.2.2 the f2py call split it at every space and the build failed). The build runs in a fresh temporary directory outside the checkout, removed after a successful build, so a synced folder never sees `build/temp.*`; `--build-temp DIR` keeps a directory of your own.
+The repository path may contain spaces (up to 3.0.0 the f2py call split it at every space and the build failed). The build runs in a fresh temporary directory outside the checkout, removed after a successful build, so a synced folder never sees `build/temp.*`; `--build-temp DIR` keeps a directory of your own.
 
 Both commands build the two extensions, `shakermaker/core.*.so` and
 `shakermaker/ffsp/ffsp_core.*.so`, the same way (f2py, meson backend, `-O3`,
@@ -188,9 +188,8 @@ for an hour the first time. The steps below are condensed from the full
 internal build log; the order matters.
 
 !!! warning "Read these first, they cause most failures"
-    - **Paths with spaces break the build.** If the repo lives under
-      a folder whose name has a space (for example `C:\Users\you\My Projects\…`), create a junction to a
-      space-free path and build from there.
+    - **Paths with spaces are supported** by `setup.py`. The junction of step 1 is optional: use it
+      only if another tool of your chain still fails on a path with spaces.
     - **Use CMD, not PowerShell, for build steps.** PowerShell quoting breaks
       the compiler invocations.
     - **Use the pinned NumPy 2.2.6 to build and to run** (`requirements-dev.txt`;
@@ -208,16 +207,16 @@ internal build log; the order matters.
 | Python | 3.10.x | matches the `.pyd` suffix |
 | NumPy, meson, ninja | 2.2.6, 1.12.1, 1.13.2 | the pins of `requirements-dev.txt`; numpy builds **and** runs the extensions |
 
-### 1. Junction around the space-in-path problem
+### 1. Junction for a path with spaces (optional)
 
-In an **Administrator CMD**:
+The build itself accepts spaces in the path. If you prefer a space-free path anyway, in an **Administrator CMD**:
 
 ```cmd
 mkdir C:\shakermaker_compiler
 mklink /J "C:\shakermaker_compiler\ShakerMaker" "C:\Users\you\My Projects\ShakerMaker"
 ```
 
-All build commands then run from `C:\shakermaker_compiler\ShakerMaker`.
+The commands below then run from `C:\shakermaker_compiler\ShakerMaker` (from your own checkout if you skip the junction).
 
 ### 2. Environment + venv (fresh CMD every time)
 
