@@ -76,6 +76,14 @@ def _validate_ffsp_kernel_contract(params):
         raise ValueError("freq_min must be smaller than freq_max")
     if params['nsubx'] <= 0 or params['nsuby'] <= 0:
         raise ValueError("nsubx and nsuby must be positive")
+    # filter_field and stress_drop filter the random fields with the radix-2 FFT of Numerical Recipes (rlft3/fourn).
+    # Any other size makes fourn write past the end of the field array (heap overflow found with AddressSanitizer,
+    # ffsp_tool.f fourn called from spfield_n.f90 filter_field) and the kernel aborts with a glibc malloc error.
+    for name in ('nsubx', 'nsuby'):
+        n = int(params[name])
+        if n < 2 or n & (n - 1):
+            raise ValueError(f"{name} = {n}: FFSP filters its random fields with radix-2 FFTs (rlft3/fourn), "
+                             "so nsubx and nsuby must be powers of 2")
     if params['id_ran2'] < params['id_ran1']:
         raise ValueError("id_ran2 must be greater than or equal to id_ran1")
     if params['id_ran1'] < 1:
