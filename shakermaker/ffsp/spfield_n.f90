@@ -117,6 +117,10 @@ enddo
 !  Setting the parameters for computing random Slip-Amplitude field
 !
  select case(id_cl)
+ case(0)
+! Correlation lengths given by the user (km, FFSP convention: k in cycles/km times a)
+   slip_clx = cl_strike_user
+   slip_cly = cl_dip_user
  case(1)
 !The correlation length vs. magnitude (Mai and Beroza, 2002,JGR)
    slip_clx =10.**(-2.5+Mw/2.)
@@ -137,6 +141,7 @@ enddo
 !
 !  correlation length less than 0.7* fault width/length
 !
+ if (id_cl_limits == 1) then
  slip_cly=amin1(slip_cly, 0.7*fwy)
  slip_clx=amin1(slip_clx, 0.7*flx)
 ! correlation length along strike shall be less than 2*c_width
@@ -145,7 +150,8 @@ enddo
    ttmp=slip_cly
    slip_cly=slip_clx
    slip_clx=ttmp
-endif
+ endif
+ endif
 !!! ? check the value for M>7.3 event.
 if(Mw >7.3) print *, Mw, slip_clx, slip_cly
  sp1 = 2.0
