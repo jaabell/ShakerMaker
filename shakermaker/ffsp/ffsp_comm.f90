@@ -6,6 +6,11 @@ MODULE sp_sub_f
  integer:: ir_Mw,ir_Dip,ir_Fl,ir_Fw
 !
  integer:: id_cl=1
+! Slip correlation length. id_cl = 1..4: law of Mw (1 Mai and Beroza 2002, 2 Graves SCEC 2005,
+! 3 Somerville et al. 1999, 4 Graves and Pitarka 2010); id_cl = 0: cl_strike_user, cl_dip_user (km).
+! id_cl_limits = 1 applies the FFSP caps (0.7 L, 0.7 W, max(2 a_dip, L/4), swap if L < W); 0 skips them.
+ integer:: id_cl_limits=1
+ real:: cl_strike_user=-1.0, cl_dip_user=-1.0
  integer:: id_lrtp=1
 !
  real:: rstm_mean,pktm_mean,td_target,t_percent
