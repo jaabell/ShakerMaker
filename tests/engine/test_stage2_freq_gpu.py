@@ -57,7 +57,8 @@ def test_gpu_ran_on_the_device(runs):
 
 
 def test_gpu_needs_complex64(runs):
-    with pytest.raises(ValueError):
+    # the planner runs on rank 0 and re-raises its error on every rank as RuntimeError
+    with pytest.raises(RuntimeError, match="complex64"):
         _model().run_inter(stage=2, h5_database_name=runs["db"], stage2='freq', backend='gpu',
                            precision='complex128', **RUN)
 
