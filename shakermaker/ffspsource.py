@@ -66,6 +66,18 @@ def _read_hdf_mapping(group):
     return result
 
 
+def _vr_ratio_to_kernel(value):
+    """Map rupture_velocity_ratio to the kernel flag: 'auto' -> -1 (FFSP iterates alpha), number -> fixed alpha."""
+    if isinstance(value, bytes):
+        value = value.decode()
+    if isinstance(value, str) and value.strip().lower() == 'auto':
+        return -1.0
+    ratio = float(value)
+    if not 0.0 < ratio <= 2.0:
+        raise ValueError("rupture_velocity_ratio must be 'auto' or a number in (0, 2]")
+    return ratio
+
+
 def _validate_ffsp_kernel_contract(params):
     """Reject inputs that would trigger a Fortran STOP or exceed ABI buffers."""
     positive = ('fault_length', 'fault_width', 'rv_avg', 'freq_min', 'freq_max')
@@ -78,6 +90,7 @@ def _validate_ffsp_kernel_contract(params):
         raise ValueError("nsubx and nsuby must be positive")
     if params['id_ran2'] < params['id_ran1']:
         raise ValueError("id_ran2 must be greater than or equal to id_ran1")
+    _vr_ratio_to_kernel(params.get('rupture_velocity_ratio', 'auto'))
     if params['id_ran1'] < 1:
         raise ValueError("id_ran1 must be greater than or equal to 1")
 
@@ -177,7 +190,8 @@ class FFSPSource:
                  is_moment: int,
                  crust_model: CrustModel,
                  output_name: str = "FFSP_OUTPUT",
-                 verbose: bool = True):
+                 verbose: bool = True,
+                 rupture_velocity_ratio="auto"):
         """
         Initialize FFSP source model.
 
@@ -225,6 +239,12 @@ class FFSPSource:
             Output file prefix
         verbose : bool, optional
             Print progress messages
+        rupture_velocity_ratio : 'auto' or float, optional
+            Rupture velocity factor alpha (Vr = alpha * beta below 5 km depth,
+            0.7 * alpha * beta above). 'auto' (default) keeps the FFSP behaviour:
+            alpha starts at 0.7 and is corrected until the 95 % moment duration
+            matches the target of the magnitude. A number in (0, 2] fixes alpha
+            and the duration follows from the rupture front.
         """
         if verbose:
             print(FFSP_CITATION)
@@ -250,6 +270,8 @@ class FFSPSource:
             'angle_north_to_x': angle_north_to_x,
             'is_moment': is_moment,
             'output_name': output_name,
+            'rupture_velocity_ratio': ('auto' if _vr_ratio_to_kernel(rupture_velocity_ratio) < 0
+                                       else float(rupture_velocity_ratio)),
         }
 
         self.crust_model = crust_model
@@ -346,6 +368,7 @@ class FFSPSource:
             self.params['fc_main_2'],
             self.params['rv_avg'],
             self.params['ratio_rise'],
+            _vr_ratio_to_kernel(self.params.get('rupture_velocity_ratio', 'auto')),
             self.params['strike'],
             self.params['dip'],
             self.params['rake'],
@@ -920,7 +943,8 @@ class FFSPSource:
             is_moment=params['is_moment'],
             crust_model=crust_model,
             output_name=params.get('output_name', 'FFSP_OUTPUT'),
-            verbose=False  # Don't print during load
+            verbose=False,  # Don't print during load
+            rupture_velocity_ratio=params.get('rupture_velocity_ratio', 'auto'),
         )
         
         # Now load the data into the initialized object
@@ -1520,7 +1544,8 @@ class FFSPSource:
              is_moment=params['is_moment'],
              crust_model=crust_model,
              output_name=params.get('output_name', output_name),
-             verbose=verbose
+             verbose=verbose,
+             rupture_velocity_ratio=params.get('rupture_velocity_ratio', 'auto'),
          )
          
          # Load data files using existing method
@@ -1614,7 +1639,8 @@ class FFSPSource:
              is_moment=params['is_moment'],
              crust_model=crust_model,
              output_name=output_name,
-             verbose=verbose
+             verbose=verbose,
+             rupture_velocity_ratio=params.get('rupture_velocity_ratio', 'auto'),
          )
          
          # 6. Load data files using existing method
