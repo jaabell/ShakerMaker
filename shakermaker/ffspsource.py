@@ -78,6 +78,32 @@ def _vr_ratio_to_kernel(value):
     return ratio
 
 
+CORRELATION_MODELS = {
+    'mai_beroza_2002': 1,       # a_strike = 10**(-2.5 + Mw/2), a_dip = 10**(-1.5 + Mw/3)
+    'graves_2005': 2,           # a_strike = a_dip = 10**(-2.0 + Mw/2)
+    'somerville_1999': 3,       # a_strike = 10**(-1.72 + Mw/2), a_dip = 10**(-1.93 + Mw/2)
+    'graves_pitarka_2010': 4,   # a_strike = 10**(-1.7 + Mw/2), a_dip = 10**(-0.7 + Mw/3)
+    'custom': 0,                # a_strike, a_dip given in correlation_length (km)
+}
+
+
+def _correlation_to_kernel(model, length, limits):
+    """Map the correlation options to the kernel flags (id_cl, a_strike, a_dip, limits)."""
+    if isinstance(model, bytes):
+        model = model.decode()
+    if model not in CORRELATION_MODELS:
+        raise ValueError(f"correlation_model must be one of {list(CORRELATION_MODELS)}")
+    if model == 'custom':
+        if length is None or len(length) != 2 or min(length) <= 0:
+            raise ValueError("correlation_model='custom' needs correlation_length=(a_strike, a_dip) > 0 in km")
+        a_strike, a_dip = float(length[0]), float(length[1])
+    else:
+        if length is not None:
+            raise ValueError("correlation_length is only used with correlation_model='custom'")
+        a_strike = a_dip = -1.0
+    return CORRELATION_MODELS[model], a_strike, a_dip, int(bool(limits))
+
+
 def _validate_ffsp_kernel_contract(params):
     """Reject inputs that would trigger a Fortran STOP or exceed ABI buffers."""
     positive = ('fault_length', 'fault_width', 'rv_avg', 'freq_min', 'freq_max')
@@ -91,6 +117,8 @@ def _validate_ffsp_kernel_contract(params):
     if params['id_ran2'] < params['id_ran1']:
         raise ValueError("id_ran2 must be greater than or equal to id_ran1")
     _vr_ratio_to_kernel(params.get('rupture_velocity_ratio', 'auto'))
+    _correlation_to_kernel(params.get('correlation_model', 'mai_beroza_2002'),
+                           params.get('correlation_length'), params.get('correlation_limits', 1))
     if params['id_ran1'] < 1:
         raise ValueError("id_ran1 must be greater than or equal to 1")
 
@@ -191,7 +219,10 @@ class FFSPSource:
                  crust_model: CrustModel,
                  output_name: str = "FFSP_OUTPUT",
                  verbose: bool = True,
-                 rupture_velocity_ratio="auto"):
+                 rupture_velocity_ratio="auto",
+                 correlation_model: str = 'mai_beroza_2002',
+                 correlation_length=None,
+                 correlation_limits: bool = True):
         """
         Initialize FFSP source model.
 
@@ -245,6 +276,17 @@ class FFSPSource:
             alpha starts at 0.7 and is corrected until the 95 % moment duration
             matches the target of the magnitude. A number in (0, 2] fixes alpha
             and the duration follows from the rupture front.
+        correlation_model : str, optional
+            Law of the slip correlation length: 'mai_beroza_2002' (default, the FFSP
+            behaviour), 'graves_2005', 'somerville_1999', 'graves_pitarka_2010', or
+            'custom' to give the lengths in correlation_length.
+        correlation_length : (float, float), optional
+            (a_strike, a_dip) in km, only with correlation_model='custom'. FFSP
+            convention: the filter uses k in cycles/km times a.
+        correlation_limits : bool, optional
+            Apply the FFSP caps (a <= 0.7 L, 0.7 W; a_strike <= max(2 a_dip, L/4);
+            swap if L < W). True by default. The rise-time and rupture-velocity
+            correlation lengths are min(a, 10 km) in every case.
         """
         if verbose:
             print(FFSP_CITATION)
@@ -272,7 +314,12 @@ class FFSPSource:
             'output_name': output_name,
             'rupture_velocity_ratio': ('auto' if _vr_ratio_to_kernel(rupture_velocity_ratio) < 0
                                        else float(rupture_velocity_ratio)),
+            'correlation_model': correlation_model,
+            'correlation_limits': int(bool(correlation_limits)),
         }
+        if correlation_length is not None:
+            self.params['correlation_length'] = [float(v) for v in correlation_length]
+        _correlation_to_kernel(correlation_model, self.params.get('correlation_length'), correlation_limits)
 
         self.crust_model = crust_model
         self.output_name = output_name
@@ -369,6 +416,9 @@ class FFSPSource:
             self.params['rv_avg'],
             self.params['ratio_rise'],
             _vr_ratio_to_kernel(self.params.get('rupture_velocity_ratio', 'auto')),
+            *_correlation_to_kernel(self.params.get('correlation_model', 'mai_beroza_2002'),
+                                    self.params.get('correlation_length'),
+                                    self.params.get('correlation_limits', 1)),
             self.params['strike'],
             self.params['dip'],
             self.params['rake'],
@@ -395,6 +445,7 @@ class FFSPSource:
          rise_time, peak_time, strike, dip, rake,
          ave_tr, ave_tp, ave_vr, err_spectra, pdf,
          fc_main_1_effective, fc_main_2_effective,
+         cl_strike_effective, cl_dip_effective,
          # Spectral data
          ntime_spec, nphf_spec, lnpt_spec,
          stf_time, stf,
@@ -532,6 +583,8 @@ class FFSPSource:
         self.params.setdefault('fc_main_2_requested', self.params['fc_main_2'])
         self.params['fc_main_1'] = float(fc_main_1_effective)
         self.params['fc_main_2'] = float(fc_main_2_effective)
+        self.params['correlation_length_strike_used'] = float(cl_strike_effective)
+        self.params['correlation_length_dip_used'] = float(cl_dip_effective)
         self.params['ntime'] = int(ntime_spec)
         self.params['nphf'] = int(nphf_spec)
         self.params['lnpt'] = int(lnpt_spec)
@@ -945,6 +998,9 @@ class FFSPSource:
             output_name=params.get('output_name', 'FFSP_OUTPUT'),
             verbose=False,  # Don't print during load
             rupture_velocity_ratio=params.get('rupture_velocity_ratio', 'auto'),
+            correlation_model=params.get('correlation_model', 'mai_beroza_2002'),
+            correlation_length=params.get('correlation_length'),
+            correlation_limits=bool(params.get('correlation_limits', 1)),
         )
         
         # Now load the data into the initialized object
@@ -1546,6 +1602,9 @@ class FFSPSource:
              output_name=params.get('output_name', output_name),
              verbose=verbose,
              rupture_velocity_ratio=params.get('rupture_velocity_ratio', 'auto'),
+             correlation_model=params.get('correlation_model', 'mai_beroza_2002'),
+             correlation_length=params.get('correlation_length'),
+             correlation_limits=bool(params.get('correlation_limits', 1)),
          )
          
          # Load data files using existing method
@@ -1641,6 +1700,9 @@ class FFSPSource:
              output_name=output_name,
              verbose=verbose,
              rupture_velocity_ratio=params.get('rupture_velocity_ratio', 'auto'),
+             correlation_model=params.get('correlation_model', 'mai_beroza_2002'),
+             correlation_length=params.get('correlation_length'),
+             correlation_limits=bool(params.get('correlation_limits', 1)),
          )
          
          # 6. Load data files using existing method
