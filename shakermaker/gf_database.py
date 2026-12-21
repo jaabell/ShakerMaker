@@ -40,6 +40,10 @@ import h5py
 import numpy as np
 
 COMPS = np.array([0, 1, 3, 4, 5, 6, 7, 8])
+# Version of the Stage 1 GF database, the gf_db_version attribute of the GF file (none = 1).
+# 2: the FK core sums the wavenumbers as a matrix product; tdata differs by up to ~1e-5 of the
+# peak against version 1, so do not mix databases of both versions. Stage 2 reads both.
+GF_DATABASE_VERSION = 2
 TAG_TASK, TAG_RES = 71, 72
 
 
@@ -575,6 +579,7 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
         kw.update(**hdf5plugin.Zfp(precision=int(store[3:])))
     t1 = perf_counter()
     with h5py.File(gf_file, "w", locking=False) as hg, h5py.File(map_file, "w", locking=False) as hm:
+        hg.attrs["gf_db_version"] = GF_DATABASE_VERSION
         ds = hg.create_dataset("tdata", shape=(nslot, 9, nsamp), **kw)
         dsh = hg.create_dataset("thead", shape=(nslot, 9, nhead), **dict(kw, chunks=(1, 1, nhead))) if nhead else None
         t0s = np.empty(nslot)
@@ -666,6 +671,7 @@ def _stage01_exact_streamed(model, h5_database_name, sx, rx, zr_lev, r_lev, core
         os.makedirs(os.path.dirname(gf_file), exist_ok=True)
     hg = h5py.File(gf_file, "w", locking=False)
     hm = h5py.File(map_file, "w", locking=False)
+    hg.attrs["gf_db_version"] = GF_DATABASE_VERSION
     ds = hg.create_dataset("tdata", shape=(0, 9, nsamp), **kw)
     dsh = (hg.create_dataset("thead", shape=(0, 9, nhead), **dict(kw, chunks=(1, 1, nhead), maxshape=(None, 9, nhead)))
            if nhead else None)
