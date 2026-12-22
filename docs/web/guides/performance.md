@@ -697,3 +697,71 @@ only: these ruptures are not used as a physical check.
 - 65 536 subfaults: 67× (one station; 29 276 s against 436 s).
 - 131 072 subfaults: 3.5–103× per station (369–27 397 s against 94–267 s); the
   gain follows the cost of the old engine at that station.
+## 14. The run profiler
+
+Every run of `run()` and `run_inter()` ends with a profile: the phase tree
+printed by rank 0 and one group appended to an HDF5 record next to the output,
+`<output>.smprof.h5` (`shakermaker/profiler.py`). It is on by default. The
+counters it reports are the ones the stages keep anyway around their blocks
+of work (a core call, a receiver block, a write), so no clock is added inside
+the kernels; the only communication is one `gather` per stage, where a barrier
+already exists, and only rank 0 writes. On the small model of the engine
+tests (137 receivers, 12 sources) the motions are bit-identical with the
+profiler on and off and the wall time differs by less than the run-to-run
+noise (`tests/engine/test_profiler.py`).
+
+What is printed, and stored, per run:
+
+- the problem (`nsources`, `nreceivers`, `dt`, `nfft`, window), the options
+  (`stage2`, `backend`, `precision`, `store`) and the accuracy settings
+  (`freq_cut`, `eps_v`, `dh_min`, cells that miss `eps_v`), so that a faster
+  run that relaxed a tolerance is not mistaken for an improvement;
+- one line per stage (`stage1_gf`, `stage2_time` or `stage2_freq`, or `run`)
+  with its wall time, its share of the total, `max/mean` over the ranks
+  (1.00 is balanced; a large value and the rank named are an imbalance) and
+  the cost per unit: seconds per Green's function and per core call in
+  Stage 1, per pair and per receiver in Stage 2 and in `run()`;
+- one line per counter of the stage (`core`, `read`, `conv`, `add`,
+  `kernel`, `upload`, `send`, `recv`, `wstation`, ...), with the maximum
+  over the ranks and its share;
+- the total, the peak resident memory per rank (maximum and mean; Linux,
+  macOS and Windows);
+- the planner's estimate of each stage next to the measured time, and their
+  ratio: with many runs this calibrates the cost model of `planner.py`.
+
+```
+ShakerMaker profile  run_inter  2026-12-22 10:34:53  luisa  1 rank(s)
+  problem   nsources 12  nreceivers 137  dt 0.01  nfft 256  dk 0.2  tb 40  tmin 0  tmax 2
+  options   stage all  scheme tensor  stage2 time  backend cpu  precision complex64  store f32
+  accuracy  freq_cut 50  f_err 20  eps_v 0.01  eps_s 0.05  dh_min 0.02  unresolved_cells 0
+  phase                      wall s    share  max/mean  per unit
+  stage1_gf                    1.89    44.6 %      1.00  3.77 ms / gf (500)  157 ms / core_call (12)
+    core                       1.85    43.7 %      1.00
+  stage2_time                  2.34    55.3 %      1.00  1.42 ms / pair (1644)  17.1 ms / receiver (137)
+    read                       0.03     0.6 %      1.00
+    conv                       0.04     0.8 %      1.00
+    add                        1.66    39.2 %      1.00
+  total                        4.23 s   peak RSS 654 MB/rank (max), 654 MB (mean)
+  planner   stage1_gf estimate 1.55 s, measured 1.89 s (x1.22)  |  stage2_time estimate ...
+  record    gf.smprof.h5:/runs/20261222_103453_run_inter
+```
+
+The record keeps the same tree: `/runs/<YYYYMMDD_HHMMSS>_<engine>` with the
+header as attributes, `/phases/<stage>` (attributes `wall_s`, `share`,
+`units`, `n_units`, `s_per_unit`) and `/phases/<stage>/<counter>`
+(`wall_max`, `wall_min`, `wall_mean`, `slowest_rank`, `share`), the table
+`/ranks/<stage>` (one row per rank, one column per counter plus `wall`) and
+`/peak_rss_mb`. Runs on the same output accumulate in one file, so a campaign
+can be compared run by run:
+
+```bash
+python -m shakermaker profile list  box.smprof.h5                 # the runs of the record
+python -m shakermaker profile show  box.smprof.h5 [run_id]        # the tree of one run (the last by default)
+python -m shakermaker profile diff  a.smprof.h5 b.smprof.h5 [run_a run_b]   # stage by stage, and the settings that differ
+```
+
+Control: `SM_PROFILE=off` disables it (nothing reduced, printed or written;
+the benchmark setting), `SM_PROFILE=deep` also stores the write timeline of
+each stage (`/series/<stage>/write_timeline`: receiver, start, seconds) and
+`SM_PROFILE_FILE=<path>` sends the record elsewhere. `SM_PERF_JSON` and
+`SM_NODE_MONITOR` (per-rank JSON, node sampler) keep working as before.
