@@ -31,6 +31,7 @@ shakermaker/
   stage2_freq.py         <- Stage 2 of run_inter in frequency (CPU/GPU). See 13_run_inter.md.
   planner.py             <- resource plan of run_inter. See 13_run_inter.md.
   perf.py                <- performance counters (SM_PERF_JSON, SM_NODE_MONITOR). See 11_mpi_and_hpc.md.
+  profiler.py            <- the run profiler: phase tree + <output>.smprof.h5 after every run (SM_PROFILE). See 13_run_inter.md.
   crustmodel.py          <- CrustModel. See 01_crust_model.md.
   pointsource.py          <- PointSource. See 02_sources_and_stf.md.
   faultsource.py          <- FaultSource. See 02_sources_and_stf.md.
