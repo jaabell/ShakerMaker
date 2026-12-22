@@ -17,6 +17,8 @@ export_sw4 / export_sw4_topo (SW4 inputs) and write.
 Modules behind this facade:
   core_calls.py   calls into the FK core (call_core, _subtrav_t0, _STFCache, _win_run)
   perf.py         timing counters, SM_PERF_JSON record, SM_NODE_MONITOR sampler
+  profiler.py     the run profiler: phase tree printed and <output>.smprof.h5 written
+                  at the end of every run (SM_PROFILE=off disables it)
 
 The MPI state of the whole package lives here (comm, rank, nprocs, use_mpi, MPI);
 the engine modules read it from this module at call time.
@@ -37,7 +39,8 @@ from shakermaker.faultsource import FaultSource
 from shakermaker.stationlist import StationList
 from shakermaker.stationlistwriter import StationListWriter
 from shakermaker.core_calls import _STFCache, _subtrav_t0, _win_run, call_core  # noqa: F401 (re-exported)
-from shakermaker.perf import _NODE_MONITOR, _eta_str, _perf_counters, _perf_dump, _print_perf_stats
+from shakermaker.perf import _NODE_MONITOR, _eta_str, _perf_counters
+from shakermaker.profiler import PROFILER
 from shakermaker._runlog import esmeralda_runlog
 
 
@@ -385,6 +388,8 @@ class ShakerMaker:
 
         perf_time_begin = perf_counter()
         c = _perf_counters()
+        PROFILER.begin("run", nsources=self._source.nsources, nreceivers=self._receivers.nstations,
+                       dt=dt, nfft=nfft, dk=dk, tb=tb, tmin=tmin, tmax=tmax, writer_mode=writer_mode)
 
         # Start every run from zero: in legacy mode the stations keep the
         # previous run's response, which add_to_response would add to.
@@ -553,7 +558,8 @@ class ShakerMaker:
             if io_bytes is not None:
                 esmeralda_runlog.update({"io": {"bytes_written": io_bytes, "files_written": 1}})
 
-        _print_perf_stats(c, perf_time_total, 'run')
+        PROFILER.stage("run", c, perf_time_total, units={"pair": npairs, "receiver": self._receivers.nstations})
+        PROFILER.end(getattr(writer, "filename", None), output_mb=io_bytes / 2**20 if rank == 0 and io_bytes else None)
 
     def run_inter(self,
                   stage='all',
@@ -758,12 +764,18 @@ class ShakerMaker:
                             "dk": dk, "nx": nx, "kc": kc},
             })
         _NODE_MONITOR.start()
+        PROFILER.begin("run_inter", nsources=self._source.nsources, nreceivers=self._receivers.nstations,
+                       dt=dt, nfft=nfft, dk=dk, tb=tb, tmin=tmin, tmax=tmax, stage=stage, scheme=scheme,
+                       stage2=stage2, backend=backend, precision=precision, store=store, writer_mode=writer_mode,
+                       freq_cut=freq_cut, f_err=f_err, eps_v=eps_v, eps_s=eps_s, dh_min=dh_min,
+                       on_unresolved=on_unresolved, n_ruptures=len(ruptures) if ruptures else 1)
         crust = self._crust
         own_tol = crust.__dict__.get("depth_tol")
         crust.depth_tol = depth_tol
         try:
             t_all = perf_counter()
             n_unres, worst_unres = 0, 0.0
+            database_bytes = writer_bytes = None
             if stage in (0, 1, 'all'):
                 from shakermaker.gf_database import stage01_tensor
                 t_s = perf_counter()
@@ -776,8 +788,14 @@ class ShakerMaker:
                 n_unres, worst_unres = int(stats1.get("unresolved_cells", 0)), float(stats1.get("unresolved_max_error", 0.0))
                 if use_mpi and nprocs > 1:
                     n_unres, worst_unres = comm.bcast((n_unres, worst_unres), root=0)      # rank 0 has the statistics
-                _perf_dump('stage01_tensor', {}, perf_counter() - t_s,
-                           extra={"unresolved_cells": n_unres, "unresolved_max_error": worst_unres})
+                # the same counter names on every rank: the workers' stats1 is empty
+                PROFILER.stage("stage1_gf", {"core": stats1.get("seconds_core", 0.0),
+                                             "write": stats1.get("seconds_write", 0.0)},
+                               perf_counter() - t_s,
+                               units={"gf": stats1.get("computed"), "core_call": stats1.get("calls")},
+                               extra={"unresolved_cells": n_unres, "unresolved_max_error": worst_unres,
+                                      "levels": stats1.get("levels_computed"), "stored": stats1.get("stored"),
+                                      "gf_mb": stats1.get("gf_bytes", 0) / 2**20 if stats1.get("gf_bytes") else None})
                 if n_unres and worst_unres > 0.10 and on_unresolved == 'raise':
                     raise ValueError(
                         f"run_inter Stage 1: {n_unres} distance cells miss eps_v = {eps_v:g} at dh_min = {1000 * dh_min:g} m "
@@ -800,7 +818,6 @@ class ShakerMaker:
                 print(f"WARNING run_inter: {n_unres} distance cells missed eps_v = {eps_v:g} at dh_min = {1000 * dh_min:g} m "
                       f"(largest value error {100 * worst_unres:.1f} %); see Stage 1.", flush=True)
             if rank == 0:
-                database_bytes = writer_bytes = None
                 try:
                     # Stage 0/1 write "<base>_gf.h5" and "<base>_map.h5", not h5_database_name itself.
                     base = h5_database_name.replace('.h5', '')
@@ -822,6 +839,10 @@ class ShakerMaker:
                 io_bytes = sum(b for b in (database_bytes, writer_bytes) if b is not None) or None
                 if io_bytes is not None:
                     esmeralda_runlog.update({"io": {"bytes_written": io_bytes}})
+            PROFILER.end(getattr(writer, "filename", None) or h5_database_name, plan=run_plan.get("estimate"),
+                         unresolved_cells=n_unres, unresolved_max_error=worst_unres,
+                         database_mb=database_bytes / 2**20 if database_bytes else None,
+                         output_mb=writer_bytes / 2**20 if writer_bytes else None)
         finally:
             if own_tol is None:
                 del crust.depth_tol
