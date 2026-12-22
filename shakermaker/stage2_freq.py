@@ -61,7 +61,8 @@ import numpy as np
 from shakermaker import core
 from shakermaker.core_calls import _STFCache, _subtrav_t0
 from shakermaker.gf_database import COMPS, _require_hdf5plugin, check_database, grid_lookup, stencil, stencil4
-from shakermaker.perf import _perf_dump, _timed_write
+from shakermaker.perf import _timed_write
+from shakermaker.profiler import PROFILER
 
 _KERNEL = [None]
 Rupture = namedtuple("Rupture", "source writer")    # a FaultSource and its writer (see stage2_freq)
@@ -842,5 +843,8 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
               f"{node_spectrum}, {backend}{device}), {nprocs} ranks: {total:.1f} s (read {c['read']:.1f}, "
               f"spectra {c['spectra']:.1f}, core {c['core']:.1f}, add {c['add']:.1f}, upload {c['upload']:.1f}, "
               f"recv {c['recv']:.1f})", flush=True)
-    _perf_dump("stage2_freq", {k: [v] for k, v in c.items()}, total)
+    PROFILER.stage("stage2_freq", {k: v for k, v in c.items() if k != 'device_mb'}, total,
+                   units={"pair": nsta * nsrc * n_rup, "receiver": nsta},
+                   extra={"backend": backend, "precision": precision, "nf": nf, "n_fft": n_fft,
+                          "gpu": gpu_name, "device_mb": c.get('device_mb')})
     return c
