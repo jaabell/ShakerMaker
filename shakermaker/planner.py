@@ -409,9 +409,11 @@ def plan(problem, resources, policy):
                   u_proc_bytes=u_proc, checkpoint_fraction=CHECKPOINT_FRACTION,
                   ruptures_per_pass=1 if run_backend == "gpu" else
                   int(max(1, min(problem["n_ruptures"], budget // max(u_proc, 1)))))
-    return dict(stage1=stage1, stage2=stage2, writer=dict(rank=0, partial_files=nodes > 1),
-                procs=procs, procs_per_node=procs_per_node, nodes=nodes, mem_proc_bytes=mem_proc,
-                problem=problem, resources=resources, policy=policy)
+    p = dict(stage1=stage1, stage2=stage2, writer=dict(rank=0, partial_files=nodes > 1),
+             procs=procs, procs_per_node=procs_per_node, nodes=nodes, mem_proc_bytes=mem_proc,
+             problem=problem, resources=resources, policy=policy)
+    p["estimate"] = estimate(p)        # kept with the plan: the profiler records it next to the measured time
+    return p
 
 
 def plan_line(p):
