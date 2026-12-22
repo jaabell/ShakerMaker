@@ -21,7 +21,9 @@ method and writes Domain Reduction Method (DRM) input motions (H5DRM format).
     Stages 0–1 of `run_inter` are in `gf_database.py`, Stage 2 in
     `stage2_time.py` (time domain) and `stage2_freq.py` (frequency domain, CPU
     or GPU), the resource plan in `planner.py`; FK core calls in
-    `core_calls.py`, timing counters in `perf.py`, optional cluster run-log
+    `core_calls.py`, timing counters in `perf.py`, the run profiler in
+    `profiler.py` (phase tree and `<output>.smprof.h5` at the end of every run,
+    `SM_PROFILE=off` disables it), optional cluster run-log
     reporting in `_runlog.py`. `check_parameters`
     validates dt/nfft/dk/tb. Exporters: `export_drm_geometry`, `export_sw4`,
     `export_sw4_topo`. Work is distributed over MPI (`mpi4py`, optional);
