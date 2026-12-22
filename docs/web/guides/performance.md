@@ -730,7 +730,7 @@ What is printed, and stored, per run:
   ratio: with many runs this calibrates the cost model of `planner.py`.
 
 ```
-ShakerMaker profile  run_inter  2026-12-22 10:34:53  luisa  1 rank(s)
+ShakerMaker profile  run_inter  2026-12-22 10:34:53  laptop  1 rank(s)
   problem   nsources 12  nreceivers 137  dt 0.01  nfft 256  dk 0.2  tb 40  tmin 0  tmax 2
   options   stage all  scheme tensor  stage2 time  backend cpu  precision complex64  store f32
   accuracy  freq_cut 50  f_err 20  eps_v 0.01  eps_s 0.05  dh_min 0.02  unresolved_cells 0
