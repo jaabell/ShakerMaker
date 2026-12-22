@@ -41,7 +41,8 @@ Module map (file, size, content):
 | `shakermaker/stage2_time.py` | 390 | Stage 2 in time (`stage2='time'`): `stage2_tensor` :126, `_kernel2` :74 (numba kernel, order 3), `_fused` :25 (other orders), `upsample` :57 (rebuilds a decimated database at `dt`). |
 | `shakermaker/stage2_freq.py` | 657 | Stage 2 in frequency (`stage2='freq'`): `stage2_freq` :236, `_kernel` :72 (numba, one source and one receiver level per call), `fft_size` :228, `subtrav_t0` :125 (arrival times of many distances in one `core.subtravn` call, bit-identical to `_subtrav_t0`), `owned_receivers` :135 (receiver ownership per rank), `_gpu_kernel` / `gpu_device` (CuPy). |
 | `shakermaker/planner.py` | 463 | resource plan: `read_policy` :262, `detect_resources` :209, `plan` :324, `plan_run_inter` :447. |
-| `shakermaker/perf.py` | 182 | `_perf_counters`, `_perf_dump`, `_perf_timeline`, `_NodeMonitor`/`_NODE_MONITOR`, `_timed_write`, `_print_perf_stats`, `_eta_str`; reads `SM_PERF_JSON` and `SM_NODE_MONITOR`. |
+| `shakermaker/perf.py` | 182 | `_perf_counters`, `_perf_dump`, `_perf_timeline`, `_NodeMonitor`/`_NODE_MONITOR`, `_timed_write`, `_print_perf_stats` (hands the counters to the profiler), `_eta_str`; reads `SM_PERF_JSON` and `SM_NODE_MONITOR`. |
+| `shakermaker/profiler.py` | 390 | the run profiler: `PROFILER.begin` / `.stage` (collective, one gather per stage) / `.end` (rank 0 prints the phase tree and appends `/runs/<id>` to `<output>.smprof.h5`), `read_record`, `format_record`, `format_diff`, CLI `python -m shakermaker profile`; reads `SM_PROFILE`, `SM_PROFILE_FILE`. |
 
 Other sources:
 - `shakermaker/core/subtrav.f`, `core.pyf` — `subtravn`, `subtrav` for an
@@ -395,7 +396,7 @@ Cost on an RTX 4050: 77 ms per source for 8 179 receivers at `nf` 7 168
 ## Environment variables
 
 The only environment variables the engine reads (`os.environ` appears only in
-`planner.py` and `perf.py`):
+`planner.py`, `perf.py` and `profiler.py`):
 
 | Variable | Where | Effect |
 |---|---|---|
@@ -404,6 +405,8 @@ The only environment variables the engine reads (`os.environ` appears only in
 | `SM_PERF_JSON=<dir>` | `perf.py` | per-rank counters of every stage as JSON |
 | `SM_NODE_MONITOR=<s>` | `perf.py` | with `SM_PERF_JSON`: one sampler per machine writes CPU, memory, network and disk every `s` seconds to `node_<host>.jsonl` |
 | `OMP_NUM_THREADS` | `perf.py` | only recorded in the perf JSON (set it to 1 for Stage 2) |
+| `SM_PROFILE=on|off|deep` | `profiler.py` | the run profiler (on by default): phase tree printed and `<output>.smprof.h5` written at the end of every run; `off` for benchmarks; `deep` also keeps the write timeline |
+| `SM_PROFILE_FILE=<path>` | `profiler.py` | where the profiler record goes (default: next to the output) |
 
 Removed (no longer read anywhere; setting them has no effect):
 `SM_S2_SPLIT`, `SM_S2_CONV`, `SM_S2_GROUP`, `SM_S2_ORDER`, `SM_S2_CHUNK`,
