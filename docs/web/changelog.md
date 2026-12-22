@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+**Run profiler.** Every `run()` and `run_inter()` ends with a profile: the
+phase tree (wall time, share, `max/mean` over the ranks, seconds per Green's
+function, per pair and per receiver, peak RSS, the planner's estimate next to
+the measured time) printed by rank 0 and appended as one group per run to
+`<output>.smprof.h5`; `python -m shakermaker profile show|diff|list` reads it.
+On by default, `SM_PROFILE=off` disables it; results are unchanged. See
+[The run profiler](guides/performance.md#14-the-run-profiler).
+
 **Two engines remain.**
 
 - `ShakerMaker.run()`: every (source, receiver) pair computed on its own by
@@ -43,6 +51,7 @@ engine is split into modules. `from shakermaker import ShakerMaker` and
 | `shakermaker/stage2_freq.py` | Stage 2 of `run_inter` in frequency (CPU and GPU) |
 | `shakermaker/planner.py` | resource plan of `run_inter` |
 | `shakermaker/perf.py` | performance counters (`SM_PERF_JSON`, `SM_NODE_MONITOR`) |
+| `shakermaker/profiler.py` | the run profiler: phase tree and `<output>.smprof.h5` record of every run |
 
 The module `shakermaker/run_inter_tensor.py` is now
 `gf_database.py` and `stage2_time.py`.
