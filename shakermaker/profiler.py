@@ -15,15 +15,19 @@ to an HDF5 record next to the output:
       /ranks/<stage>                   dataset [nprocs x ncounters]; attrs: columns
       /series/<name>                   (deep only) the write timeline and the per-level series
 
-Control:
-  SM_PROFILE=on         default: the tree is printed and the record written
-  SM_PROFILE=off        nothing is reduced, printed or written
+Control (opt-in):
+  SM_PROFILE=off        default: nothing is reduced, printed or written
+  SM_PROFILE=on         the tree is printed and the record written
   SM_PROFILE=deep       the series are kept too
   SM_PROFILE_FILE=path  where the record goes (default: next to the output)
 
 No clock is added inside the kernels: the counters are the ones the stages keep
 anyway, and the only communication is one gather per stage, where a barrier
-already exists. SM_PERF_JSON keeps working: stage() also writes that record.
+already exists. The counters are gathered by name: a rank may keep counters the
+others do not (the upsample of a decimated slot, the GPU kernel time), and a
+counter a rank never touched reads 0 in its row. SM_PERF_JSON keeps working:
+stage() also writes that record. The tree is printed only when the run shows
+its progress (showProgress); the record is written either way.
 
 Read a record (shakermaker/__main__.py):
   python -m shakermaker profile list out.smprof.h5
@@ -84,6 +88,19 @@ def _scalar(value):
     return float(arr[0]) if arr.size else 0.0
 
 
+def _table(rows):
+    """The rank x counter table out of one {counter: seconds} dict per rank.
+
+    The counter names are the union over the ranks, in order of first appearance,
+    with 'wall' last; a counter a rank did not keep reads 0 in its row."""
+    keys = []
+    for row in rows:
+        keys.extend(k for k in row if k != "wall" and k not in keys)
+    keys.append("wall")
+    table = np.array([[float(row.get(k, 0.0)) for k in keys] for row in rows], dtype=float)
+    return keys[:-1], table
+
+
 def _fmt_time(seconds):
     if seconds >= 1.0:
         return f"{seconds:.3g} s"
@@ -121,7 +138,7 @@ class Profiler:
     (collective: every rank calls it), end() prints the tree and writes the record."""
 
     def __init__(self):
-        self.mode = (os.environ.get("SM_PROFILE", "on").strip().lower() or "on")
+        self.mode = (os.environ.get("SM_PROFILE", "off").strip().lower() or "off")
         self._reset()
 
     def _reset(self):
@@ -130,6 +147,7 @@ class Profiler:
         self.stages = []
         self.series = {}
         self.started = None
+        self.show = True
         self._t0 = None
 
     @property
@@ -141,12 +159,14 @@ class Profiler:
         return self.mode == "deep"
 
     # ------------------------------------------------------------------ run
-    def begin(self, engine, **header):
-        """Open a run; header holds the problem and the options (None values are dropped)."""
+    def begin(self, engine, show=True, **header):
+        """Open a run; header holds the problem and the options (None values are dropped).
+        show=False (the run's showProgress) writes the record without printing the tree."""
         self._reset()
         if not self.enabled:
             return
         self.engine = engine
+        self.show = bool(show)
         self.header = {k: v for k, v in header.items() if v is not None}
         self.started = datetime.now()
         self._t0 = perf_counter()
@@ -163,15 +183,15 @@ class Profiler:
         perf._perf_dump(name, {k: np.atleast_1d(np.asarray(v, dtype=float)) for k, v in counters.items()}, wall, extra)
         if not self.enabled:
             return
-        keys = list(counters)
-        mine = np.array([_scalar(counters[k]) for k in keys] + [float(wall)], dtype=float)
+        mine = {k: _scalar(v) for k, v in counters.items()}
+        mine["wall"] = float(wall)
         if smod.use_mpi and smod.nprocs > 1:
             rows = smod.comm.gather(mine, root=0)
         else:
             rows = [mine]
         if smod.rank != 0:
             return
-        table = np.vstack(rows)                          # nprocs x (ncounters + 1)
+        keys, table = _table(rows)                       # nprocs x (ncounters + 1), by counter name
         walls = table[:, -1]
         reduced = {}
         for j, k in enumerate(keys):
@@ -227,7 +247,8 @@ class Profiler:
         except Exception:
             print(f"[profile] WARNING: the record could not be written to {path}", flush=True)
             traceback.print_exc()
-        print(format_record(record), flush=True)
+        if self.show:
+            print(format_record(record), flush=True)
         return record
 
 
@@ -238,7 +259,7 @@ PROFILER = Profiler()
 def write_record(record, path):
     """Append the record as /runs/<id> of the HDF5 file; returns 'path:/runs/<id>'."""
     import h5py
-    with h5py.File(path, "a") as f:
+    with h5py.File(path, "a", locking=False) as f:
         runs = f.require_group("runs")
         run_id, n = record["run"], 1
         while run_id in runs:
@@ -275,7 +296,7 @@ def write_record(record, path):
 def read_record(path, run=None):
     """The record of one run of the file (the last one by default), as end() builds it."""
     import h5py
-    with h5py.File(path, "r") as f:
+    with h5py.File(path, "r", locking=False) as f:
         runs = sorted(f["runs"])
         if not runs:
             raise ValueError(f"{path}: no runs")
@@ -390,7 +411,7 @@ def main(argv=None):
                           read_record(argv[2], argv[4] if len(argv) > 4 else None)))
     elif len(argv) >= 2 and argv[0] == "list":
         import h5py
-        with h5py.File(argv[1], "r") as f:
+        with h5py.File(argv[1], "r", locking=False) as f:
             for run in sorted(f["runs"]):
                 g = f["runs"][run]
                 print(f"{run:40s} {g.attrs.get('wall_s', float('nan')):10.1f} s  {g.attrs.get('host', '')}")
