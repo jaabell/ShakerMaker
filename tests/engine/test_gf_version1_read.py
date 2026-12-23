@@ -21,7 +21,7 @@ NUMPY_1_SHIFT = 2.857699462890625 - 2.857699394226074          # km, numpy 1.26 
 
 
 def _stage2(db, stage2):
-    w = _Capture("unused")
+    w = _Capture(db + "_out")
     _model().run_inter(stage=2, h5_database_name=db, stage2=stage2, writer=w, **KW)
     return w.data
 

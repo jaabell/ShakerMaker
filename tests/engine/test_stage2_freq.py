@@ -160,11 +160,11 @@ def _reference(m, db):
 def runs(tmp_path_factory):
     db = str(tmp_path_factory.mktemp("box") / "gf")
     out = {}
-    w = _Capture("unused")
+    w = _Capture(db + "_out")
     _model().run_inter(stage='all', h5_database_name=db, writer=w, stage2='time', **RUN)
     out["time"] = _traces(w.data)
     for name, kw in {"freq": {}, "c128": dict(precision='complex128'), "direct": dict(node_spectrum='direct')}.items():
-        w = _Capture("unused")
+        w = _Capture(db + "_out")
         _model().run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq', backend='cpu', **kw, **RUN)
         out[name] = _traces(w.data)
         out[name + "_t"] = {i: v[3] for i, v in w.data.items()}
@@ -321,7 +321,7 @@ def test_run_inter_passes_the_plan_checkpoints(runs, tmp_path, monkeypatch):
 def test_run_inter_passes_the_plan_capacity(runs, monkeypatch):
     _with_plan(monkeypatch, receiver_block=1)
     with pytest.raises(ValueError, match="blocks"):
-        _model().run_inter(stage=2, h5_database_name=runs["db"], writer=_Capture("unused"), stage2='freq', **RUN)
+        _model().run_inter(stage=2, h5_database_name=runs["db"], writer=_Capture(runs["db"] + "_out"), stage2='freq', **RUN)
 
 
 def _one_pass(db, tmp_path, **kw):
@@ -334,7 +334,7 @@ def _one_pass(db, tmp_path, **kw):
 def _separate(db, **kw):
     out = []
     for r in RUPTURES:
-        w = _Capture("unused")
+        w = _Capture(db + "_out")
         _model(_fault(*r)).run_inter(stage=2, h5_database_name=db, writer=w, stage2='freq', **dict(RUN, **kw))
         out.append(_traces(w.data))
     return out
