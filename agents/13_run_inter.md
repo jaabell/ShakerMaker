@@ -56,7 +56,12 @@ Other sources:
   order (a distance gives the same result alone or with others, for any
   thread count). Within 2e-5 of the previous core, not bit-identical
   (`tests/engine/test_core_contracts.py`): databases built before and after
-  must not be mixed in one campaign. Stage 2 takes the stored source
+  must not be mixed in one campaign. Stage 1 stamps the GF file with
+  `attrs['gf_db_version'] = GF_DATABASE_VERSION` (2, `gf_database.py`) and
+  `attrs['shakermaker_version']`; a file without them is of unknown version,
+  written by ShakerMaker ≤ 3.0.0 with either core, so it must not be mixed
+  with stamped databases either. Stage 2 reads stamped and unstamped files
+  alike (`tests/engine/test_gf_db_version.py`). Stage 2 takes the stored source
   level within `DEPTH_MATCH_KM` = 1e-6 km of each source depth
   (`gf_database.grid_lookup`, both Stage 2 paths): a database written under
   numpy 1.26 has levels 6.9e-8 km off the depths a numpy 2 script computes

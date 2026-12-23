@@ -30,6 +30,8 @@ def _as_version1(src, dst, shift):
     """Copy of the database src at dst in the older layout, its source levels moved by shift (km)."""
     for suffix in ("_gf.h5", "_map.h5"):
         shutil.copy(src + suffix, dst + suffix)
+    with h5py.File(dst + "_gf.h5", "r+") as hg:
+        del hg.attrs["gf_db_version"], hg.attrs["shakermaker_version"]
     with h5py.File(dst + "_map.h5", "r+") as hm:
         gt = hm["tensor"]
         del gt.attrs["nfft"], gt.attrs["tb"]
