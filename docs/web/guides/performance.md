@@ -699,16 +699,20 @@ only: these ruptures are not used as a physical check.
   gain follows the cost of the old engine at that station.
 ## 14. The run profiler
 
-Every run of `run()` and `run_inter()` ends with a profile: the phase tree
-printed by rank 0 and one group appended to an HDF5 record next to the output,
-`<output>.smprof.h5` (`shakermaker/profiler.py`). It is on by default. The
+With `SM_PROFILE=on` every run of `run()` and `run_inter()` ends with a
+profile: the phase tree printed by rank 0 and one group appended to an HDF5
+record next to the output, `<output>.smprof.h5` (`shakermaker/profiler.py`).
+It is opt-in: without the variable nothing is reduced, printed or written. The
 counters it reports are the ones the stages keep anyway around their blocks
 of work (a core call, a receiver block, a write), so no clock is added inside
 the kernels; the only communication is one `gather` per stage, where a barrier
-already exists, and only rank 0 writes. On the small model of the engine
-tests (137 receivers, 12 sources) the motions are bit-identical with the
-profiler on and off and the wall time differs by less than the run-to-run
-noise (`tests/engine/test_profiler.py`).
+already exists, and only rank 0 writes. The counters are gathered by name, so
+a rank may keep counters the others do not (`upsample` on the ranks that read
+a decimated slot, `kernel` on the GPU) and a counter a rank never touched
+reads 0 in its row. On the small model of the engine tests (137 receivers,
+12 sources) the motions are bit-identical with the profiler on and off and
+the wall time differs by less than the run-to-run noise
+(`tests/engine/test_profiler.py`).
 
 What is printed, and stored, per run:
 
@@ -760,8 +764,12 @@ python -m shakermaker profile show  box.smprof.h5 [run_id]        # the tree of 
 python -m shakermaker profile diff  a.smprof.h5 b.smprof.h5 [run_a run_b]   # stage by stage, and the settings that differ
 ```
 
-Control: `SM_PROFILE=off` disables it (nothing reduced, printed or written;
-the benchmark setting), `SM_PROFILE=deep` also stores the write timeline of
-each stage (`/series/<stage>/write_timeline`: receiver, start, seconds) and
-`SM_PROFILE_FILE=<path>` sends the record elsewhere. `SM_PERF_JSON` and
-`SM_NODE_MONITOR` (per-rank JSON, node sampler) keep working as before.
+Control: `SM_PROFILE=on` enables it, `SM_PROFILE=deep` also stores the write
+timeline of each stage (`/series/<stage>/write_timeline`: receiver, start,
+seconds) and `SM_PROFILE_FILE=<path>` sends the record elsewhere (without a
+writer file the record goes to `./shakermaker.smprof.h5`). The record is
+opened with `locking=False`, like the Green's function database, so it works
+on Lustre and NFS. With `showProgress=False` the record is still written but
+the tree is not printed. On a cluster, `export SM_PROFILE=on` in the job
+script profiles every run of the job; `SM_PERF_JSON` and `SM_NODE_MONITOR`
+(per-rank JSON, node sampler) keep working as before.
