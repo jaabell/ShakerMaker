@@ -405,7 +405,7 @@ The only environment variables the engine reads (`os.environ` appears only in
 | `SM_PERF_JSON=<dir>` | `perf.py` | per-rank counters of every stage as JSON |
 | `SM_NODE_MONITOR=<s>` | `perf.py` | with `SM_PERF_JSON`: one sampler per machine writes CPU, memory, network and disk every `s` seconds to `node_<host>.jsonl` |
 | `OMP_NUM_THREADS` | `perf.py` | only recorded in the perf JSON (set it to 1 for Stage 2) |
-| `SM_PROFILE=on|off|deep` | `profiler.py` | the run profiler (on by default): phase tree printed and `<output>.smprof.h5` written at the end of every run; `off` for benchmarks; `deep` also keeps the write timeline |
+| `SM_PROFILE=on|deep` | `profiler.py` | the run profiler (off by default): phase tree printed and `<output>.smprof.h5` written at the end of every run (`locking=False`; counters gathered by name over the ranks; no tree with `showProgress=False`); `deep` also keeps the write timeline |
 | `SM_PROFILE_FILE=<path>` | `profiler.py` | where the profiler record goes (default: next to the output) |
 
 Removed (no longer read anywhere; setting them has no effect):
