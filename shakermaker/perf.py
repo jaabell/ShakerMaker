@@ -28,14 +28,21 @@ def _perf_counters():
 
 
 def _perf_timeline(key, item):
-    """Append an item to a per-rank timeline kept only when SM_PERF_JSON is set."""
-    if _PERF_JSON_DIR:
+    """Append an item to a per-rank timeline, kept when SM_PERF_JSON is set or the
+    profiler runs in deep mode (SM_PROFILE=deep); _perf_dump clears it per stage."""
+    if _PERF_JSON_DIR or _deep():
         _PERF_EXTRA.setdefault(key, []).append(item)
+
+
+def _deep():
+    from shakermaker.profiler import PROFILER
+    return PROFILER.deep
 
 
 def _perf_dump(stage, c, total, extra=None):
     """Write this rank's counters for one stage to SM_PERF_JSON (if set)."""
     if not _PERF_JSON_DIR:
+        _PERF_EXTRA.clear()
         return
     import json, socket
     from shakermaker import shakermaker as smod
@@ -152,28 +159,12 @@ def _timed_write(writer, station, i_station, c, t_begin):
 
 
 def _print_perf_stats(c, total, stage="stage"):
-    """Reduce timing counters across MPI ranks and print on rank 0.
-
-    Every counter is reported (max, min and mean over ranks); the per-rank
-    values also go to SM_PERF_JSON when that is set.
-    """
-    from shakermaker import shakermaker as smod
-    _perf_dump(stage, c, total)
-    if not (smod.use_mpi and smod.nprocs > 1):
-        return
-    comm, rank, nprocs, mpi = smod.comm, smod.rank, smod.nprocs, smod.MPI
-    if rank == 0:
-        print("\nPerformance statistics (all MPI processes):")
-    for key in c:
-        mx = np.array([-np.inf]); mn = np.array([np.inf]); sm = np.array([0.0])
-        comm.Reduce(c[key], mx, op=mpi.MAX, root=0)
-        comm.Reduce(c[key], mn, op=mpi.MIN, root=0)
-        comm.Reduce(c[key], sm, op=mpi.SUM, root=0)
-        if rank == 0 and total > 0 and mx[0] > 0:
-            print(f"  time_{key:9s}:  "
-                  f"max={mx[0]:.3f}s ({mx[0]/total*100:.2f}%)  "
-                  f"min={mn[0]:.3f}s ({mn[0]/total*100:.2f}%)  "
-                  f"mean={sm[0]/nprocs:.3f}s")
+    """Hand one stage's timing counters to the run profiler (shakermaker/profiler.py),
+    which reduces them over the ranks (max, min, mean), prints them with the phase tree
+    at the end of the run and keeps them in the run record; the per-rank values also go
+    to SM_PERF_JSON when that is set. Kept for callers of the old name."""
+    from shakermaker.profiler import PROFILER
+    PROFILER.stage(stage, c, total)
 
 
 def _eta_str(elapsed, done, total):

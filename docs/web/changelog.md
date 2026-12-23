@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+**Run profiler (opt-in).** With `SM_PROFILE=on` every `run()` and
+`run_inter()` ends with a profile: the phase tree (wall time, share,
+`max/mean` over the ranks, seconds per Green's function, per pair and per
+receiver, peak RSS, the planner's estimate next to the measured time) printed
+by rank 0 and appended as one group per run to `<output>.smprof.h5`;
+`python -m shakermaker profile show|diff|list` reads it. Off by default;
+results are unchanged either way. The
+`SM_PERF_JSON` files take the stage names of the tree (`stage1_gf_rank*.json`,
+`stage2_time_rank*.json`; before `stage01_tensor_*`, `stage2_tensor_*`). See
+[The run profiler](guides/performance.md#14-the-run-profiler).
+
 **Two engines remain.**
 
 - `ShakerMaker.run()`: every (source, receiver) pair computed on its own by
@@ -43,6 +54,7 @@ engine is split into modules. `from shakermaker import ShakerMaker` and
 | `shakermaker/stage2_freq.py` | Stage 2 of `run_inter` in frequency (CPU and GPU) |
 | `shakermaker/planner.py` | resource plan of `run_inter` |
 | `shakermaker/perf.py` | performance counters (`SM_PERF_JSON`, `SM_NODE_MONITOR`) |
+| `shakermaker/profiler.py` | the run profiler: phase tree and `<output>.smprof.h5` record of every run |
 
 The module `shakermaker/run_inter_tensor.py` is now
 `gf_database.py` and `stage2_time.py`.
@@ -83,6 +95,14 @@ See [Installation](guides/installation.md). numpy 2 keeps float32 arithmetic in 
 (NEP 50), so a script deriving source depths from float32 data gets values ~1e-7 km from
 those of numpy 1.x; Stage 2 matches source depths to the stored levels within 1e-6 km, and
 databases written under numpy 1.x stay readable.
+
+**Measured.** The engine was measured at the scale of a production campaign (DRM boxes of
+8 179 receivers and 32 768 subfaults at 25 Hz, full faults of 131 072 subfaults against
+SW4): node-hours per box, scaling across nodes, Stage 1 and Stage 2 with the current
+accuracy rule, full faults against SW4 and the speed on generated ruptures are in the
+[performance guide, section 13](guides/performance.md#13-measured-at-production-scale);
+the in-band accuracy of the rule and what `eps_v` 1e-3 buys at `dh_min` 16 m are in the
+[`run_inter` guide](guides/run_inter.md#accuracy-rule).
 
 **Topics** (branch numbers of the series of pull requests).
 

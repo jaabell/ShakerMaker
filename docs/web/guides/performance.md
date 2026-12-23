@@ -347,6 +347,7 @@ A DRM box of 8 179 nodes and 32 768 point sources (1 792 levels, `dt` 0.005 s,
 10 Hz band, 64 processes): Stage 1 34 min, Stage 2 38 min. In Stage 2 the
 next cost is reading and rebuilding the decimated traces that are not in the
 per-rank cache.
+The same box at 25 Hz is in [section 13](#13-measured-at-production-scale).
 
 ### Stage 2 in the frequency domain (`stage2='freq'`)
 
@@ -599,3 +600,176 @@ and trust the package to no-op when inactive. Only rank 0 reports, and
 nothing here can raise or slow a run down: both calls swallow their own
 exceptions, and ShakerMaker only ever passes them values it already has in
 hand.
+
+## 13. Measured at production scale
+
+The numbers above use the 10 Hz example box. This section records what was
+measured at the scale of a production campaign, on the cluster of the
+hardware note (Ryzen 9 5950X nodes, 16 cores, 58 GB usable, exclusive). One
+node·h is one node for one hour (nodes × seconds / 3 600). "The previous engine"
+is `run_inter` before these changes, with the time Stage 2, as the production boxes
+were computed; "the frequency path" is `stage2='freq'`, `backend='cpu'`,
+complex64.
+
+### One DRM box
+
+8 179 receivers, 32 768 subfaults, 25 Hz band, `dt` 0.0025 s, 1 792 source
+depth levels, Stage 2 on an existing database (the copy of the database to
+the node's local disk, 273–457 s, is not included):
+
+| | Previous engine (time path, 4 nodes × 8 ranks) | Frequency path (1 node × 16 ranks) |
+|---|---|---|
+| nine boxes (three cases × three magnitudes, Mw 6.5–7.0) | 179.2 node·h | 17.5 node·h (10.2× fewer) |
+| per box | 19.9 node·h | 1.9 ± 0.6 node·h |
+| window of 65 536 samples (`nf` 7 170) | 14.6–15.8 node·h | 0.97–1.22 node·h (12–15×) |
+| window of 131 072 samples (`nf` 14 338) | 18.5–27.2 node·h | 2.10–2.53 node·h (7.3–12×) |
+
+The frequency path costs in proportion to `nf`, so the gain is smaller on the
+longer window. Against the production boxes, over all receivers and
+components (`max |difference| / peak`): velocity 8e-5 to 3e-4, acceleration
+1.4e-3 to 3e-3, displacement about 1e-5; correlation 1.000 and peak ratios
+0.997–1.000 in all nine; the same `.h5drm` structure and metadata. The same
+input on two nodes agrees to 1e-9. The difference grows with frequency: below
+2 Hz it is about 1e-5 of the Fourier amplitude, at 10–25 Hz 1.4e-3.
+
+The same work took 2 776, 3 490 and 4 355 s on three nodes of the same model
+(1.6×): compare timings on one node only.
+
+### Scaling across nodes
+
+| Path | Nodes × ranks | Full rupture (32 768 subfaults) |
+|---|---|---|
+| time (previous engine) | 2 × 16 | 27 320 s = 15.2 node·h |
+| time (previous engine) | 5 × 16 | 11 842 s = 16.4 node·h |
+| time (previous engine) | 10 × 16 | 6 052 s = 16.8 node·h |
+
+The time path keeps its node·h nearly constant from 2 to 10 nodes: more nodes
+buy wall time at little extra cost. The frequency path does not scale across
+nodes: one box is split by receivers, and every node reads the whole
+database. With 4 096 subfaults, 32 ranks on 2 nodes took 1 162 s and 16 ranks
+on one node 622 s (the receive and the spectra counters grow from 27 and
+169 s to 161 and 383 s). Run one box per node with 16 ranks, and several
+boxes on several nodes.
+
+### Stage 1 and Stage 2 of a full box with the current accuracy rule
+
+The same box with the current defaults (`freq_cut` 62.5 Hz = 2.5 × the band,
+`eps_v` 1e-3, `dh_min` 16 m), against the production database (old core,
+`freq_cut` 31.25 Hz, `eps_v` 1e-2):
+
+| Stage | Current defaults | Production |
+|---|---|---|
+| Stage 1 | 7 360 s on 4 nodes × 16 ranks = 8.2 node·h; 830 598 nodes stored (of 834 036 computed), 257 GB (zfp20) | 31.8 node·h, 62 GB |
+| Stage 2, frequency path, 1 node × 16 ranks | 16 607 s = 4.6 node·h (read 302, spectra 693, core 788, add 13 869 s), `nf` 14 338 | 14.8 node·h (time path, 4 nodes) |
+
+Stage 1 costs 3.9× fewer node·h with twice the frequencies and a ten times
+smaller tolerance, because of the matrix-form wavenumber sum. Stage 2 costs
+4.8× the same box on the old database (`nf` doubles and the database has
+four times the nodes), still 3.2× below production. What the rule changes in
+the result, and what `eps_v` 1e-3 buys at 16 m, is in the
+[`run_inter` guide](run_inter.md#accuracy-rule).
+
+### Full faults against SW4
+
+Two sites with a stored SW4 solution, every subfault of the fault, frequency
+path on one node × 16 ranks × 2 threads (the fault database was computed with
+the core before the matrix-form sum); the reference is the campaign run of
+the previous engine on 5 nodes:
+
+| Case | Fault database | Sum | Total | Previous engine |
+|---|---|---|---|---|
+| 557 receivers, 131 072 subfaults, 5 Hz band, 16 layers | 9 808 s | 2 004 s | 3.4 node·h | 12.8 node·h (3.8×) |
+| 932 receivers, 131 072 subfaults, 7 layers, `nfft` 8 192 | 39 168 s | 1 977 s | 11.4 node·h | 70 node·h (6.1×) |
+
+In both, the new engine against SW4 equals the previous engine against SW4 to the
+fourth decimal in every band (0.1–5 Hz median correlation 0.9994 and 0.9997);
+new against old: correlation 1.0000, peak ratios within 3e-4, relative RMS
+1e-5 to 6e-5. The fault database is 83–95 % of the time; the matrix-form sum
+lowers it 3–9×.
+
+### Speed on generated ruptures
+
+Finite faults from a kinematic rupture generator, five stations each, one node
+× 16 ranks, seconds per station, previous engine against the frequency path. Speed
+only: these ruptures are not used as a physical check.
+
+- 32 768 subfaults: 47–77× (four stations; 8 886–20 090 s against 187–260 s).
+- 65 536 subfaults: 67× (one station; 29 276 s against 436 s).
+- 131 072 subfaults: 3.5–103× per station (369–27 397 s against 94–267 s); the
+  gain follows the cost of the old engine at that station.
+## 14. The run profiler
+
+With `SM_PROFILE=on` every run of `run()` and `run_inter()` ends with a
+profile: the phase tree printed by rank 0 and one group appended to an HDF5
+record next to the output, `<output>.smprof.h5` (`shakermaker/profiler.py`).
+It is opt-in: without the variable nothing is reduced, printed or written. The
+counters it reports are the ones the stages keep anyway around their blocks
+of work (a core call, a receiver block, a write), so no clock is added inside
+the kernels; the only communication is one `gather` per stage, where a barrier
+already exists, and only rank 0 writes. The counters are gathered by name, so
+a rank may keep counters the others do not (`upsample` on the ranks that read
+a decimated slot, `kernel` on the GPU) and a counter a rank never touched
+reads 0 in its row. On the small model of the engine tests (137 receivers,
+12 sources) the motions are bit-identical with the profiler on and off and
+the wall time differs by less than the run-to-run noise
+(`tests/engine/test_profiler.py`).
+
+What is printed, and stored, per run:
+
+- the problem (`nsources`, `nreceivers`, `dt`, `nfft`, window), the options
+  (`stage2`, `backend`, `precision`, `store`) and the accuracy settings
+  (`freq_cut`, `eps_v`, `dh_min`, cells that miss `eps_v`), so that a faster
+  run that relaxed a tolerance is not mistaken for an improvement;
+- one line per stage (`stage1_gf`, `stage2_time` or `stage2_freq`, or `run`)
+  with its wall time, its share of the total, `max/mean` over the ranks
+  (1.00 is balanced; a large value and the rank named are an imbalance) and
+  the cost per unit: seconds per Green's function and per core call in
+  Stage 1, per pair and per receiver in Stage 2 and in `run()`;
+- one line per counter of the stage (`core`, `read`, `conv`, `add`,
+  `kernel`, `upload`, `send`, `recv`, `wstation`, ...), with the maximum
+  over the ranks and its share;
+- the total, the peak resident memory per rank (maximum and mean; Linux,
+  macOS and Windows);
+- the planner's estimate of each stage next to the measured time, and their
+  ratio: with many runs this calibrates the cost model of `planner.py`.
+
+```
+ShakerMaker profile  run_inter  2026-12-22 10:34:53  laptop  1 rank(s)
+  problem   nsources 12  nreceivers 137  dt 0.01  nfft 256  dk 0.2  tb 40  tmin 0  tmax 2
+  options   stage all  scheme tensor  stage2 time  backend cpu  precision complex64  store f32
+  accuracy  freq_cut 50  f_err 20  eps_v 0.01  eps_s 0.05  dh_min 0.02  unresolved_cells 0
+  phase                      wall s    share  max/mean  per unit
+  stage1_gf                    1.89    44.6 %      1.00  3.77 ms / gf (500)  157 ms / core_call (12)
+    core                       1.85    43.7 %      1.00
+  stage2_time                  2.34    55.3 %      1.00  1.42 ms / pair (1644)  17.1 ms / receiver (137)
+    read                       0.03     0.6 %      1.00
+    conv                       0.04     0.8 %      1.00
+    add                        1.66    39.2 %      1.00
+  total                        4.23 s   peak RSS 654 MB/rank (max), 654 MB (mean)
+  planner   stage1_gf estimate 1.55 s, measured 1.89 s (x1.22)  |  stage2_time estimate ...
+  record    gf.smprof.h5:/runs/20261222_103453_run_inter
+```
+
+The record keeps the same tree: `/runs/<YYYYMMDD_HHMMSS>_<engine>` with the
+header as attributes, `/phases/<stage>` (attributes `wall_s`, `share`,
+`units`, `n_units`, `s_per_unit`) and `/phases/<stage>/<counter>`
+(`wall_max`, `wall_min`, `wall_mean`, `slowest_rank`, `share`), the table
+`/ranks/<stage>` (one row per rank, one column per counter plus `wall`) and
+`/peak_rss_mb`. Runs on the same output accumulate in one file, so a campaign
+can be compared run by run:
+
+```bash
+python -m shakermaker profile list  box.smprof.h5                 # the runs of the record
+python -m shakermaker profile show  box.smprof.h5 [run_id]        # the tree of one run (the last by default)
+python -m shakermaker profile diff  a.smprof.h5 b.smprof.h5 [run_a run_b]   # stage by stage, and the settings that differ
+```
+
+Control: `SM_PROFILE=on` enables it, `SM_PROFILE=deep` also stores the write
+timeline of each stage (`/series/<stage>/write_timeline`: receiver, start,
+seconds) and `SM_PROFILE_FILE=<path>` sends the record elsewhere (without a
+writer file the record goes to `./shakermaker.smprof.h5`). The record is
+opened with `locking=False`, like the Green's function database, so it works
+on Lustre and NFS. With `showProgress=False` the record is still written but
+the tree is not printed. On a cluster, `export SM_PROFILE=on` in the job
+script profiles every run of the job; `SM_PERF_JSON` and `SM_NODE_MONITOR`
+(per-rank JSON, node sampler) keep working as before.
