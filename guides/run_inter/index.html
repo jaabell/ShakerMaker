@@ -1142,6 +1142,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Minimal example">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-example-per-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One example per configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2391,6 +2408,23 @@
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Minimal example">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#one-example-per-configuration" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        One example per configuration
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2592,6 +2626,47 @@ validation and its limits are explained in
 <p>Rank 0 coordinates Stage 1 and writes the database; the other ranks compute
 core calls. In Stage 2 the sources are split among all ranks. The database is
 <code>&lt;h5_database_name&gt;_gf.h5</code> and <code>_map.h5</code>.</p>
+<h3 id="one-example-per-configuration">One example per configuration<a class="headerlink" href="#one-example-per-configuration" title="Permanent link">&para;</a></h3>
+<p>Each runs in <code>examples/16_run_inter/</code> on one process (or <code>mpirun -n 4</code>), in
+seconds to a minute and a half, and prints PASS (or SKIP):</p>
+<table>
+<thead>
+<tr>
+<th>Configuration</th>
+<th>Example</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>time Stage 2 against the exact <code>run()</code> (DRM layer difference)</td>
+<td><code>drm_coherence.py</code></td>
+</tr>
+<tr>
+<td>frequency Stage 2 (<code>stage2='freq'</code>) against the time Stage 2 on one database</td>
+<td><code>drm_freq.py</code></td>
+</tr>
+<tr>
+<td>several ruptures on one database in one Stage 2 pass (<a href="#one-database-many-ruptures">below</a>)</td>
+<td><code>drm_ruptures.py</code></td>
+</tr>
+<tr>
+<td>the resource plan and its dry run (<code>dry_run=True</code>), also for a production-size problem</td>
+<td><code>drm_plan.py</code></td>
+</tr>
+<tr>
+<td>checkpoint and <code>resume=True</code> of the frequency Stage 2</td>
+<td><code>drm_resume.py</code></td>
+</tr>
+<tr>
+<td><code>backend='gpu'</code> (SKIP without a usable GPU)</td>
+<td><code>drm_gpu.py</code></td>
+</tr>
+<tr>
+<td>receivers near a source: <code>on_unresolved</code> and the <a href="#accuracy-rule">near-field setting</a></td>
+<td><code>drm_unresolved.py</code></td>
+</tr>
+</tbody>
+</table>
 <h2 id="parameters">Parameters<a class="headerlink" href="#parameters" title="Permanent link">&para;</a></h2>
 <table>
 <thead>

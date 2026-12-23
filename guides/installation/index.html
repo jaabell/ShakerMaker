@@ -971,10 +971,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#1-junction-around-the-space-in-path-problem" class="md-nav__link">
+  <a href="#1-junction-for-a-path-with-spaces-optional" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Junction around the space-in-path problem
+        1. Junction for a path with spaces (optional)
       
     </span>
   </a>
@@ -2611,10 +2611,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#1-junction-around-the-space-in-path-problem" class="md-nav__link">
+  <a href="#1-junction-for-a-path-with-spaces-optional" class="md-nav__link">
     <span class="md-ellipsis">
       
-        1. Junction around the space-in-path problem
+        1. Junction for a path with spaces (optional)
       
     </span>
   </a>
@@ -2879,6 +2879,7 @@ tested combination).</p>
 so you can edit Python and re-import without reinstalling:</p>
 <div class="language-bash highlight"><pre><span></span><code><span id="__span-4-1"><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a>python<span class="w"> </span>setup.py<span class="w"> </span>build_ext<span class="w"> </span>--inplace<span class="w">        </span><span class="c1"># or: pip install -e . --no-build-isolation</span>
 </span></code></pre></div>
+<p>The repository path may contain spaces (up to 3.0.0 the f2py call split it at every space and the build failed). The build runs in a fresh temporary directory outside the checkout, removed after a successful build, so a synced folder never sees <code>build/temp.*</code>; <code>--build-temp DIR</code> keeps a directory of your own.</p>
 <p>Both commands build the two extensions, <code>shakermaker/core.*.so</code> and
 <code>shakermaker/ffsp/ffsp_core.*.so</code>, the same way (f2py, meson backend, <code>-O3</code>,
 OpenMP for the FK core). Before compiling, <code>setup.py</code> checks the toolchain and
@@ -2931,9 +2932,8 @@ internal build log; the order matters.</p>
 <div class="admonition warning">
 <p class="admonition-title">Read these first, they cause most failures</p>
 <ul>
-<li><strong>Paths with spaces break the build.</strong> If the repo lives under
-  a folder whose name has a space (for example <code>C:\Users\you\My Projects\…</code>), create a junction to a
-  space-free path and build from there.</li>
+<li><strong>Paths with spaces are supported</strong> by <code>setup.py</code>. The junction of step 1 is optional: use it
+  only if another tool of your chain still fails on a path with spaces.</li>
 <li><strong>Use CMD, not PowerShell, for build steps.</strong> PowerShell quoting breaks
   the compiler invocations.</li>
 <li><strong>Use the pinned NumPy 2.2.6 to build and to run</strong> (<code>requirements-dev.txt</code>;
@@ -2979,12 +2979,12 @@ internal build log; the order matters.</p>
 </tr>
 </tbody>
 </table>
-<h3 id="1-junction-around-the-space-in-path-problem">1. Junction around the space-in-path problem<a class="headerlink" href="#1-junction-around-the-space-in-path-problem" title="Permanent link">&para;</a></h3>
-<p>In an <strong>Administrator CMD</strong>:</p>
+<h3 id="1-junction-for-a-path-with-spaces-optional">1. Junction for a path with spaces (optional)<a class="headerlink" href="#1-junction-for-a-path-with-spaces-optional" title="Permanent link">&para;</a></h3>
+<p>The build itself accepts spaces in the path. If you prefer a space-free path anyway, in an <strong>Administrator CMD</strong>:</p>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-9-1"><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a>mkdir C:\shakermaker_compiler
 </span><span id="__span-9-2"><a id="__codelineno-9-2" name="__codelineno-9-2" href="#__codelineno-9-2"></a>mklink /J "C:\shakermaker_compiler\ShakerMaker" "C:\Users\you\My Projects\ShakerMaker"
 </span></code></pre></div>
-<p>All build commands then run from <code>C:\shakermaker_compiler\ShakerMaker</code>.</p>
+<p>The commands below then run from <code>C:\shakermaker_compiler\ShakerMaker</code> (from your own checkout if you skip the junction).</p>
 <h3 id="2-environment-venv-fresh-cmd-every-time">2. Environment + venv (fresh CMD every time)<a class="headerlink" href="#2-environment-venv-fresh-cmd-every-time" title="Permanent link">&para;</a></h3>
 <div class="language-text highlight"><pre><span></span><code><span id="__span-10-1"><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a>call "C:\Program Files\Microsoft Visual Studio\2022\Community\Common7\Tools\VsDevCmd.bat" -arch=x64 -host_arch=x64
 </span><span id="__span-10-2"><a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a>call "%ProgramFiles(x86)%\Intel\oneAPI\setvars.bat" intel64
