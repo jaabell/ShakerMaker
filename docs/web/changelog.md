@@ -84,6 +84,14 @@ See [Installation](guides/installation.md). numpy 2 keeps float32 arithmetic in 
 those of numpy 1.x; Stage 2 matches source depths to the stored levels within 1e-6 km, and
 databases written under numpy 1.x stay readable.
 
+**Measured.** The engine was measured at the scale of a production campaign (DRM boxes of
+8 179 receivers and 32 768 subfaults at 25 Hz, full faults of 131 072 subfaults against
+SW4): node-hours per box, scaling across nodes, Stage 1 and Stage 2 with the current
+accuracy rule, full faults against SW4 and the speed on generated ruptures are in the
+[performance guide, section 13](guides/performance.md#13-measured-at-production-scale);
+the in-band accuracy of the rule and what `eps_v` 1e-3 buys at `dh_min` 16 m are in the
+[`run_inter` guide](guides/run_inter.md#accuracy-rule).
+
 **Topics** (branch numbers of the series of pull requests).
 
 | PR | Change |
