@@ -2,8 +2,9 @@
 
 run_inter on the small model of run_inter_common with the profiler on writes one group
 per run to the record next to the output, with the phases and counters the stages keep;
-the motions are bit-identical to a run with SM_PROFILE=off, which writes nothing; the
-record reads back, prints and compares; deep mode keeps the write timeline."""
+the motions are bit-identical to a run with the profiler off (the default), which writes
+nothing; the record reads back, prints and compares; deep mode keeps the write timeline;
+ranks with different counters line up by name; showProgress=False prints no tree."""
 
 import os
 
@@ -102,3 +103,35 @@ def test_record_path():
 
 def test_peak_rss_is_measured():
     assert prof._peak_rss_mb() > 1.0
+
+
+def test_off_by_default(monkeypatch):
+    monkeypatch.delenv("SM_PROFILE", raising=False)
+    assert prof.Profiler().mode == "off" and not prof.Profiler().enabled
+    monkeypatch.setenv("SM_PROFILE", "on")
+    assert prof.Profiler().enabled and not prof.Profiler().deep
+
+
+def test_ranks_with_different_counters_line_up_by_name():
+    # rank 3 read a decimated slot (upsample), rank 1 kept nothing but the wall time
+    rows = [dict(read=1.0, add=2.0, wall=3.0), dict(wall=0.5),
+            dict(read=0.5, add=1.0, wall=2.0), dict(read=0.2, upsample=0.7, add=0.1, wall=1.5)]
+    keys, table = prof._table(rows)
+    assert keys == ["read", "add", "upsample"]
+    assert table.shape == (4, 4) and table[1].tolist() == [0.0, 0.0, 0.0, 0.5]
+    assert table[3].tolist() == [0.2, 0.1, 0.7, 1.5] and table[:, -1].max() == 3.0
+
+
+def test_show_false_writes_the_record_without_printing(tmp_path, capsys):
+    p = prof.PROFILER
+    mode = p.mode
+    try:
+        p.mode = "on"
+        p.begin("run", show=False, nsources=1)
+        p.stage("run", {"core": 0.5}, 0.6, units={"pair": 2})
+        rec = p.end(str(tmp_path / "box.h5drm"))
+    finally:
+        p.mode = mode
+    assert capsys.readouterr().out == ""
+    assert os.path.exists(tmp_path / "box.smprof.h5") and rec["stages"][0]["columns"] == ["core", "wall"]
+    assert prof.read_record(str(tmp_path / "box.smprof.h5"))["header"]["nsources"] == 1
