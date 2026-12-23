@@ -174,6 +174,16 @@ middle vertical section of the box). Error of the difference between the two
 DRM layers: `run_inter` 0.15–0.5 % (0.1–10 Hz). `run_inter` alone takes ~4 s on
 one process; the reference dominates the runtime (~8 min on one process).
 
+The other configurations, one small runnable example each in
+`examples/16_run_inter/` (PASS or SKIP, run by `examples/run_all_smoke.py`):
+`drm_freq.py` (`stage2='freq'` against `stage2='time'` on one database),
+`drm_ruptures.py` (`ruptures=[(source, writer), ...]`, one pass against
+separate passes), `drm_plan.py` (`dry_run=True` and `planner.plan` on a
+production-size problem), `drm_resume.py` (checkpoint, interruption,
+`resume=True`), `drm_gpu.py` (`backend='gpu'`, SKIP without a device),
+`drm_unresolved.py` (`on_unresolved='raise'` in the near field, then
+`dh_min` 1 m and `eps_v` 1e-4 with `'warn'`, against `run()`).
+
 Production pattern — one database, many ruptures with the same subfault
 positions:
 

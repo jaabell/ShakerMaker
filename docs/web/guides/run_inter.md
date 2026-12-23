@@ -46,6 +46,21 @@ Rank 0 coordinates Stage 1 and writes the database; the other ranks compute
 core calls. In Stage 2 the sources are split among all ranks. The database is
 `<h5_database_name>_gf.h5` and `_map.h5`.
 
+### One example per configuration
+
+Each runs in `examples/16_run_inter/` on one process (or `mpirun -n 4`), in
+seconds to a minute and a half, and prints PASS (or SKIP):
+
+| Configuration | Example |
+|---|---|
+| time Stage 2 against the exact `run()` (DRM layer difference) | `drm_coherence.py` |
+| frequency Stage 2 (`stage2='freq'`) against the time Stage 2 on one database | `drm_freq.py` |
+| several ruptures on one database in one Stage 2 pass ([below](#one-database-many-ruptures)) | `drm_ruptures.py` |
+| the resource plan and its dry run (`dry_run=True`), also for a production-size problem | `drm_plan.py` |
+| checkpoint and `resume=True` of the frequency Stage 2 | `drm_resume.py` |
+| `backend='gpu'` (SKIP without a usable GPU) | `drm_gpu.py` |
+| receivers near a source: `on_unresolved` and the [near-field setting](#accuracy-rule) | `drm_unresolved.py` |
+
 ## Parameters
 
 | Parameter | Recommended | Meaning |

@@ -10,7 +10,7 @@
 # per frequency band. Figure: run_inter_drm_coherence.png.
 #
 #   python drm_coherence.py              (or: mpirun -n 4 python drm_coherence.py)
-# 2026-11-02
+# 2026-11-02; 2026-11-30 the current accuracy rule (freq_cut and eps_v defaults)
 
 import os
 import tempfile
@@ -30,6 +30,9 @@ from shakermaker.stf_extensions.gaussian import Gaussian
 HERE = os.path.dirname(os.path.abspath(__file__))
 FK = dict(dt=0.005, nfft=1024, tb=100, dk=0.1, kc=30.0, sigma=2, taper=0.9, pmax=1, smth=1)
 TMAX, BAND = 4.0, 10.0
+# The current accuracy rule: freq_cut (2.5 x f_err) and eps_v (1e-3) at their defaults; dh_min 10 m resolves every
+# distance cell of this box (40 m left 72 cells above eps_v)
+INTER = dict(scheme="tensor", f_err=BAND, dh_min=0.010)
 
 
 def crust():
@@ -69,8 +72,10 @@ def section(b):
 
 
 class Keep(StationListWriter):
-    def __init__(self):
-        super().__init__("unused")
+    """The responses in memory, by receiver index; name is the output name (several ruptures need distinct ones)."""
+
+    def __init__(self, name="unused"):
+        super().__init__(name)
         self.v = {}
 
     def initialize(self, station_list, num_samples, tmin=None, tmax=None, dt=None, writer_mode=None):
@@ -103,8 +108,7 @@ def run(kind, db):
     w = Keep()
     kw = dict(writer=w, writer_mode="progressive", showProgress=False, tmin=0.0, tmax=TMAX, **FK)
     if kind == "inter":
-        model.run_inter(stage="all", h5_database_name=db, scheme="tensor", f_err=BAND, freq_cut=1.25 * BAND,
-                        dh_min=0.020 * 20.0 / BAND, **kw)
+        model.run_inter(stage="all", h5_database_name=db, **INTER, **kw)
     else:
         model._crust.depth_tol = 1e-6          # every receiver at its own depth, as in run_inter
         model.run(**kw)
