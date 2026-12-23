@@ -9,7 +9,7 @@ python module ffsp_core
             x_hypc_in, y_hypc_in, depth_hypc_in, &
             xref_hypc_in, yref_hypc_in, &
             magnitude_in, fc_main_1_in, fc_main_2_in, rv_avg_in, &
-            ratio_rise_in, &
+            ratio_rise_in, vr_ratio_in, &
             strike_in, dip_in, rake_in, &
             pdip_max_in, prake_max_in, &
             nsubx_in, nsuby_in, &
@@ -48,6 +48,7 @@ python module ffsp_core
             real intent(in) :: fc_main_2_in
             real intent(in) :: rv_avg_in
             real intent(in) :: ratio_rise_in
+            real intent(in) :: vr_ratio_in
             real intent(in) :: strike_in
             real intent(in) :: dip_in
             real intent(in) :: rake_in

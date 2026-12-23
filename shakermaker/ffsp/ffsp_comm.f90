@@ -9,6 +9,9 @@ MODULE sp_sub_f
  integer:: id_lrtp=1
 !
  real:: rstm_mean,pktm_mean,td_target,t_percent
+! vr_ratio_fixed <= 0: 'auto', alpha is iterated until T95 matches the Mw target (FFSP default)
+! vr_ratio_fixed  > 0: alpha is fixed to this value and T95 follows from the rupture front
+ real:: vr_ratio_fixed=-1.0
  real:: Mw,Moment_o,fc_main_1,fc_main_2,flx,fwy,dx,dy,x_hypc,y_hypc,depth_hypc, &
         lat_hypc,lon_hypc
 

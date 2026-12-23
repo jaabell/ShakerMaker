@@ -459,7 +459,11 @@ write(*,*)"correlation between pktm and rise time= ", cr_sv
 !
 ! rupture initiation time
 !
-ave_vr=0.7
+if(vr_ratio_fixed > 0.0)then
+  ave_vr=vr_ratio_fixed
+else
+  ave_vr=0.7
+endif
 niter=0
 lloop=.true.
 do while(lloop)
@@ -552,10 +556,16 @@ do while(lloop)
   percent=t_percent
   call stf_duration(percent,td,tb,te)
   write(*,*)"duration =",percent,td,tb,te
-  if(abs(td/td_target-1.0)<0.025 .or. niter > itrmax) lloop=.false.
-  write(*,*)"Before average rupture velocity = ", td, td_target, ave_vr
-  ave_vr=ave_vr*td/td_target
-  write(*,*)"After average rupture velocity = ", td, td_target, ave_vr
+  if(vr_ratio_fixed > 0.0)then
+    ! fixed alpha: one pass, no correction; T95 is whatever the front gives
+    lloop=.false.
+    write(*,*)"Fixed average rupture velocity = ", td, td_target, ave_vr
+  else
+    if(abs(td/td_target-1.0)<0.025 .or. niter > itrmax) lloop=.false.
+    write(*,*)"Before average rupture velocity = ", td, td_target, ave_vr
+    ave_vr=ave_vr*td/td_target
+    write(*,*)"After average rupture velocity = ", td, td_target, ave_vr
+  endif
 enddo
 
 ! As high frequency radiation is more sensitive to rise time,
