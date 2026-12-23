@@ -10,6 +10,7 @@ python module ffsp_core
             xref_hypc_in, yref_hypc_in, &
             magnitude_in, fc_main_1_in, fc_main_2_in, rv_avg_in, &
             ratio_rise_in, vr_ratio_in, &
+            cl_model_in, cl_strike_in, cl_dip_in, cl_limits_in, &
             strike_in, dip_in, rake_in, &
             pdip_max_in, prake_max_in, &
             nsubx_in, nsuby_in, &
@@ -26,6 +27,7 @@ python module ffsp_core
             strike_out, dip_out, rake_out, &
             ave_tr_out, ave_tp_out, ave_vr_out, err_spectra_out, pdf_out, &
             fc_main_1_out, fc_main_2_out, &
+            cl_strike_out, cl_dip_out, &
             ntime_spec_out, nphf_spec_out, lnpt_spec_out, &
             stf_time_out, stf_out, &
             freq_spec_out, moment_rate_out, dcf_out, &
@@ -49,6 +51,10 @@ python module ffsp_core
             real intent(in) :: rv_avg_in
             real intent(in) :: ratio_rise_in
             real intent(in) :: vr_ratio_in
+            integer intent(in) :: cl_model_in
+            real intent(in) :: cl_strike_in
+            real intent(in) :: cl_dip_in
+            integer intent(in) :: cl_limits_in
             real intent(in) :: strike_in
             real intent(in) :: dip_in
             real intent(in) :: rake_in
@@ -96,6 +102,8 @@ python module ffsp_core
             real dimension(id_ran2_in-id_ran1_in+1),intent(out),depend(id_ran1_in,id_ran2_in) :: pdf_out
             real intent(out) :: fc_main_1_out
             real intent(out) :: fc_main_2_out
+            real intent(out) :: cl_strike_out
+            real intent(out) :: cl_dip_out
             
             ! Output: Spectral data dimensions
             integer intent(out) :: ntime_spec_out
