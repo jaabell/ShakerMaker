@@ -17,8 +17,8 @@ export_sw4 / export_sw4_topo (SW4 inputs) and write.
 Modules behind this facade:
   core_calls.py   calls into the FK core (call_core, _subtrav_t0, _STFCache, _win_run)
   perf.py         timing counters, SM_PERF_JSON record, SM_NODE_MONITOR sampler
-  profiler.py     the run profiler: phase tree printed and <output>.smprof.h5 written
-                  at the end of every run (SM_PROFILE=off disables it)
+  profiler.py     the run profiler (opt-in, SM_PROFILE=on): phase tree printed and
+                  <output>.smprof.h5 written at the end of the run
 
 The MPI state of the whole package lives here (comm, rank, nprocs, use_mpi, MPI);
 the engine modules read it from this module at call time.
@@ -388,7 +388,8 @@ class ShakerMaker:
 
         perf_time_begin = perf_counter()
         c = _perf_counters()
-        PROFILER.begin("run", nsources=self._source.nsources, nreceivers=self._receivers.nstations,
+        PROFILER.begin("run", show=showProgress, nsources=self._source.nsources,
+                       nreceivers=self._receivers.nstations,
                        dt=dt, nfft=nfft, dk=dk, tb=tb, tmin=tmin, tmax=tmax, writer_mode=writer_mode)
 
         # Start every run from zero: in legacy mode the stations keep the
@@ -764,7 +765,8 @@ class ShakerMaker:
                             "dk": dk, "nx": nx, "kc": kc},
             })
         _NODE_MONITOR.start()
-        PROFILER.begin("run_inter", nsources=self._source.nsources, nreceivers=self._receivers.nstations,
+        PROFILER.begin("run_inter", show=showProgress, nsources=self._source.nsources,
+                       nreceivers=self._receivers.nstations,
                        dt=dt, nfft=nfft, dk=dk, tb=tb, tmin=tmin, tmax=tmax, stage=stage, scheme=scheme,
                        stage2=stage2, backend=backend, precision=precision, store=store, writer_mode=writer_mode,
                        freq_cut=freq_cut, f_err=f_err, eps_v=eps_v, eps_s=eps_s, dh_min=dh_min,
