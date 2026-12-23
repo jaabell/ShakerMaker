@@ -545,7 +545,7 @@ buffers per process); the `SM_GF_*` batching is the plan's `calls_max`;
   3.4 node·h vs 12.8, 932 receivers 11.4 vs 70; new vs SW4 = old vs SW4 to the 4th decimal
   (0.1–5 Hz median correlation 0.9994 / 0.9997); the fault database is 83–95 % of the time.
 - Generated ruptures, speed only (s per station, old / frequency path): 32 768 subfaults 47–77×,
-  65 536: 67×, 131 072: 3.5–103×. Details: `docs/web/guides/performance.md` section 12.
+  65 536: 67×, 131 072: 3.5–103×. Details: `docs/web/guides/performance.md` section 13.
 - `stage2='freq'` (`tests/engine/test_stage2_freq.py`: 331 receivers, 16 sources, 12.5 Hz): against
   the exact-placement reference 3.9e-7 (velocity), 1.1e-6 (acceleration); time
   path against it 3.0e-4; complex64 against complex128 3.9e-7; `'direct'` node
