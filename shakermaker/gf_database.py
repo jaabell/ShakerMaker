@@ -609,7 +609,8 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
                          eps_v=eps_v, eps_s=eps_s, f_err=f_err, dz_src0=dz_src0, dh0=dh0,
                          src_levels=src_levels, freq_cut=float(fk.get("freq_cut", 0.0) or 0.0),
                          dz_src_min=dz_src_min, dh_min=dh_min, delta_v_rec=delta_v_rec, tmax=tmax,
-                         eps_bands=np.asarray(eps_bands, dtype=np.float64))
+                         eps_bands=np.asarray(eps_bands, dtype=np.float64),
+                         gf_db_version=GF_DATABASE_VERSION, shakermaker_version=shakermaker_version)
         g_m.create_dataset("zr_lev", data=zr_lev); g_m.create_dataset("r_lev", data=r_lev)
         stats["stored"] = nslot
         for k_, v_ in stats.items():
@@ -761,7 +762,8 @@ def _stage01_exact_streamed(model, h5_database_name, sx, rx, zr_lev, r_lev, core
                      eps_v=o["eps_v"], eps_s=o["eps_s"], f_err=o["f_err"], dz_src0=o["dz_src0"], dh0=dh0,
                      src_levels="exact", freq_cut=float(o["fk"].get("freq_cut", 0.0) or 0.0),
                      dz_src_min=o["dz_src_min"], dh_min=dh_min, delta_v_rec=o["delta_v_rec"], tmax=o["tmax"],
-                     eps_bands=np.asarray(o["eps_bands"], dtype=np.float64), per_level=1)
+                     eps_bands=np.asarray(o["eps_bands"], dtype=np.float64), per_level=1,
+                     gf_db_version=GF_DATABASE_VERSION, shakermaker_version=shakermaker_version)
     g_m.create_dataset("zr_lev", data=zr_lev); g_m.create_dataset("r_lev", data=r_lev)
     stats["stored"] = nslot
     stats["seconds_total"] = perf_counter() - o["t_begin"]
@@ -819,14 +821,21 @@ def grid_lookup(grids, zr_lev):
     return grid_of
 
 
-def check_database(gt, dt, nfft, tb, tmax):
+def check_database(gt, dt, nfft, tb, tmax, gf_db_version=None):
     """Raise ValueError when the Stage 2 parameters do not match the Stage 1 database.
 
     ``gt`` is the ``tensor`` group of the map file. dt, nfft and tb must be the values Stage 1 used;
     tmax may be shorter than the database's but not longer. Attributes a database written by an
-    older version lacks (nfft, tb) are not checked.
+    older version lacks (nfft, tb) are not checked. ``gf_db_version``, when given, is the version
+    the database must carry (a campaign check): an unstamped file, written by ShakerMaker <= 3.0.0,
+    never matches it.
     """
     bad = []
+    if gf_db_version is not None:
+        have = int(gt.attrs["gf_db_version"]) if "gf_db_version" in gt.attrs else None
+        if have != int(gf_db_version):
+            bad.append(f"gf_db_version = {int(gf_db_version)} (database "
+                       + (f"{have}" if have is not None else "unstamped, written by ShakerMaker <= 3.0.0") + ")")
     if abs(float(gt.attrs["dt"]) - dt) > 1e-9 * max(1.0, abs(dt)):
         bad.append(f"dt = {dt} (database {float(gt.attrs['dt'])})")
     for name, value in (("nfft", nfft), ("tb", tb)):
