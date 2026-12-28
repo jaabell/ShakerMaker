@@ -122,6 +122,21 @@ def test_ranks_with_different_counters_line_up_by_name():
     assert table[3].tolist() == [0.2, 0.1, 0.7, 1.5] and table[:, -1].max() == 3.0
 
 
+def test_counters_kept_by_one_rank_are_not_an_imbalance():
+    # rank 0 dispatches and writes, the three workers run the core: min and mean over the ranks that kept each
+    rows = [dict(core=0.0, dispatch=4.0, write=1.0, wall=5.0), dict(core=3.8, wall=4.9),
+            dict(core=4.0, wall=4.9), dict(core=3.6, wall=4.9)]
+    keys, table = prof._table(rows)
+    r = prof._reduce(keys, table)
+    assert r["core"]["ranks_kept"] == 3 and r["core"]["wall_min"] == 3.6 and abs(r["core"]["wall_mean"] - 3.8) < 1e-12
+    assert r["dispatch"]["ranks_kept"] == 1 and r["dispatch"]["wall_mean"] == 4.0 and r["dispatch"]["slowest_rank"] == 0
+    assert r["write"] == dict(wall_max=1.0, wall_min=1.0, wall_mean=1.0, slowest_rank=0, ranks_kept=1)
+    rec = dict(header=dict(engine="run_inter", wall_s=5.0, nprocs=4), peak_rss_mb=[],
+               stages=[dict(name="stage1_gf", wall_s=5.0, wall_mean_s=4.925, counters=r, units={}, extra={})])
+    text = prof.format_record(rec)
+    assert "dispatch                   4.00" in text and "rank 0 only" in text and "slowest" not in text
+
+
 def test_show_false_writes_the_record_without_printing(tmp_path, capsys):
     p = prof.PROFILER
     mode = p.mode
