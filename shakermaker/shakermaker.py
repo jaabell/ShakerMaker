@@ -790,9 +790,12 @@ class ShakerMaker:
                 n_unres, worst_unres = int(stats1.get("unresolved_cells", 0)), float(stats1.get("unresolved_max_error", 0.0))
                 if use_mpi and nprocs > 1:
                     n_unres, worst_unres = comm.bcast((n_unres, worst_unres), root=0)      # rank 0 has the statistics
-                # the same counter names on every rank: the workers' stats1 is empty
-                PROFILER.stage("stage1_gf", {"core": stats1.get("seconds_core", 0.0),
-                                             "write": stats1.get("seconds_write", 0.0)},
+                # every rank times its own core calls; under MPI rank 0 makes none: its seconds_core is
+                # the dispatch loop (sending tasks, receiving results, selecting the distances)
+                counters1 = {"core": stats1.get("seconds_core", 0.0), "write": stats1.get("seconds_write", 0.0)}
+                if use_mpi and nprocs > 1 and rank == 0:
+                    counters1 = {"core": 0.0, "dispatch": counters1["core"], "write": counters1["write"]}
+                PROFILER.stage("stage1_gf", counters1,
                                perf_counter() - t_s,
                                units={"gf": stats1.get("computed"), "core_call": stats1.get("calls")},
                                extra={"unresolved_cells": n_unres, "unresolved_max_error": worst_unres,
