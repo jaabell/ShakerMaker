@@ -725,9 +725,14 @@ What is printed, and stored, per run:
   (1.00 is balanced; a large value and the rank named are an imbalance) and
   the cost per unit: seconds per Green's function and per core call in
   Stage 1, per pair and per receiver in Stage 2 and in `run()`;
-- one line per counter of the stage (`core`, `read`, `conv`, `add`,
-  `kernel`, `upload`, `send`, `recv`, `wstation`, ...), with the maximum
-  over the ranks and its share;
+- one line per counter of the stage (`core`, `dispatch`, `read`, `conv`,
+  `add`, `kernel`, `upload`, `send`, `recv`, `wstation`, ...), with the
+  maximum over the ranks, its share and `max/mean` over the ranks that kept
+  the counter. Under MPI every Stage 1 worker times its own core calls and
+  rank 0, which makes none, keeps `dispatch` (sending tasks, receiving
+  results, selecting the distances); a counter one rank keeps (`dispatch`,
+  `write`, `recv`, `wstation`) is marked `rank 0 only` instead of being read
+  as an imbalance;
 - the total, the peak resident memory per rank (maximum and mean; Linux,
   macOS and Windows);
 - the planner's estimate of each stage next to the measured time, and their
@@ -753,7 +758,7 @@ ShakerMaker profile  run_inter  2026-12-22 10:34:53  laptop  1 rank(s)
 The record keeps the same tree: `/runs/<YYYYMMDD_HHMMSS>_<engine>` with the
 header as attributes, `/phases/<stage>` (attributes `wall_s`, `share`,
 `units`, `n_units`, `s_per_unit`) and `/phases/<stage>/<counter>`
-(`wall_max`, `wall_min`, `wall_mean`, `slowest_rank`, `share`), the table
+(`wall_max`, `wall_min`, `wall_mean`, `slowest_rank`, `ranks_kept`, `share`), the table
 `/ranks/<stage>` (one row per rank, one column per counter plus `wall`) and
 `/peak_rss_mb`. Runs on the same output accumulate in one file, so a campaign
 can be compared run by run:
