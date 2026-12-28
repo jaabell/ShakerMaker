@@ -3,7 +3,8 @@
 Every engine stage already keeps timing counters around its blocks of work
 (c['core'], c['conv'], c['write'], ...). At the end of a stage every rank hands
 them to the process-wide Profiler, which reduces them over the ranks once (max,
-min, mean, slowest rank) and keeps the rank x counter table. At the end of
+min, mean and slowest rank; min and mean over the ranks that kept the counter)
+and keeps the rank x counter table. At the end of
 run() / run_inter() rank 0 prints the phase tree and appends one group per run
 to an HDF5 record next to the output:
 
@@ -11,7 +12,7 @@ to an HDF5 record next to the output:
     /runs/<YYYYMMDD_HHMMSS>_<engine>   attrs: problem, accuracy, machine, wall time,
                                        peak RSS, planner estimate
       /phases/<stage>                  attrs: wall_s, share, unit, n_units, s_per_unit
-      /phases/<stage>/<counter>        attrs: wall_max, wall_min, wall_mean, share, slowest_rank
+      /phases/<stage>/<counter>        attrs: wall_max, wall_min, wall_mean, share, slowest_rank, ranks_kept
       /ranks/<stage>                   dataset [nprocs x ncounters]; attrs: columns
       /series/<name>                   (deep only) the write timeline and the per-level series
 
@@ -25,7 +26,9 @@ No clock is added inside the kernels: the counters are the ones the stages keep
 anyway, and the only communication is one gather per stage, where a barrier
 already exists. The counters are gathered by name: a rank may keep counters the
 others do not (the upsample of a decimated slot, the GPU kernel time), and a
-counter a rank never touched reads 0 in its row. SM_PERF_JSON keeps working:
+counter a rank never touched reads 0 in its row and is left out of its min and
+mean; one kept by a single rank is printed as "rank k only" rather than as an
+imbalance. SM_PERF_JSON keeps working:
 stage() also writes that record. The tree is printed only when the run shows
 its progress (showProgress); the record is written either way.
 
@@ -99,6 +102,21 @@ def _table(rows):
     keys.append("wall")
     table = np.array([[float(row.get(k, 0.0)) for k in keys] for row in rows], dtype=float)
     return keys[:-1], table
+
+
+def _reduce(keys, table):
+    """max, min, mean and slowest rank of every counter column of the rank x counter table.
+
+    min and mean are over the ranks that kept the counter (a non-zero value): the
+    coordinator's dispatch loop, recv and the station writes live on rank 0 only, and
+    the workers' core time is not kept by rank 0; ranks_kept says how many did."""
+    reduced = {}
+    for j, k in enumerate(keys):
+        col = table[:, j]
+        kept = col[col > 0] if (col > 0).any() else col
+        reduced[k] = dict(wall_max=float(col.max()), wall_min=float(kept.min()), wall_mean=float(kept.mean()),
+                          slowest_rank=int(col.argmax()), ranks_kept=int((col > 0).sum()))
+    return reduced
 
 
 def _fmt_time(seconds):
@@ -193,13 +211,8 @@ class Profiler:
             return
         keys, table = _table(rows)                       # nprocs x (ncounters + 1), by counter name
         walls = table[:, -1]
-        reduced = {}
-        for j, k in enumerate(keys):
-            col = table[:, j]
-            reduced[k] = dict(wall_max=float(col.max()), wall_min=float(col.min()),
-                              wall_mean=float(col.mean()), slowest_rank=int(col.argmax()))
         self.stages.append(dict(name=name, wall_s=float(walls.max()), wall_mean_s=float(walls.mean()),
-                                counters=reduced, columns=keys + ["wall"], ranks=table,
+                                counters=_reduce(keys, table), columns=keys + ["wall"], ranks=table,
                                 units={k: int(v) for k, v in (units or {}).items() if v},
                                 extra={k: v for k, v in (extra or {}).items() if v is not None}))
 
@@ -354,7 +367,10 @@ def format_record(record):
             if r["wall_max"] <= 0:
                 continue
             ratio = r["wall_max"] / max(r["wall_mean"], 1e-12)
-            slow = f"  rank {r['slowest_rank']} slowest" if ratio > 1.5 else ""
+            if r.get("ranks_kept") == 1 and h.get("nprocs", 1) > 1:
+                slow = f"  rank {r['slowest_rank']} only"
+            else:
+                slow = f"  rank {r['slowest_rank']} slowest" if ratio > 1.5 else ""
             out.append(f"    {k:20s} {r['wall_max']:10.2f}  {100 * r['wall_max'] / total:6.1f} %  {ratio:8.2f}{slow}")
         for k, v in st["extra"].items():
             out.append(f"    {k:20s} {v:.4g}" if isinstance(v, (float, np.floating)) else f"    {k:20s} {v}")
