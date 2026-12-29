@@ -45,6 +45,27 @@ case                      engine     n  cc med  cc min   peak  lag    drm  vs ex
 The thresholds are in `cases.toml`, per case; `PASS` needs every one of them. Receivers within 25 m of the source depth
 are listed (`n_excluded` in the CSV) but not scored in V4.
 
+## Full-fault validation against SW4
+
+Beyond the fixed cases, the current engine was checked on complete faults, every subfault included,
+against the previous engine and against SW4 (see the [performance guide, section
+13](performance.md#13-measured-at-production-scale) for the cost):
+
+- **Two sites with a stored SW4 solution**, 131 072 subfaults each: 557 receivers, 5 Hz band, a crust of
+  16 layers; and 932 receivers, 7 layers, `nfft` 8 192. The new engine against SW4 equals the previous engine
+  against SW4 to the fourth decimal in every band (0.1–5 Hz median correlation 0.9994 and 0.9997); new
+  against old: correlation 1.0000, peak ratios within 3e-4. The few low correlations against SW4 are the
+  same in both engines and come from receivers within 25 m of a source depth (limitation L1).
+- **Six faults from published inversions** (Whittier Narrows 1987, Parkfield 2004, Tottori 2000, Loma
+  Prieta 1989, Hector Mine 1999, Ridgecrest 2019), five stations each, 0.1–1 Hz, on Linux and on Windows:
+  correlation with the previous engine 0.996 or better, zero lag, and the simulated peak ground velocity
+  against the records within 1 % of the previous engine's (two exceptions: a near-zero component, and one
+  trace where the exercise's Butterworth filter passes energy above 3 Hz that the previous output carries;
+  with a sharp filter its peaks agree); 3–10× faster on Linux and 4–23× on Windows.
+- **Northridge 1994 with the published source** (9 925 point sources, 39 stations, 3 Hz): the three
+  engines (previous, time and frequency paths) agree to three decimals and give the published agreement with
+  SW4 (correlation 0.995 at 0.1–0.25 Hz, peak ratio 0.97).
+
 ## Known limitations
 
 Summary of the limitations of `run_inter`. They explain some thresholds and the receivers that V4 does
