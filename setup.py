@@ -113,23 +113,30 @@ class F2pyBuildExt(build_ext):
         # --build-temp given to build_ext or to build: keep it. Checked before finalizing, because the
         # default path differs per platform (build/temp.<plat> on Linux, build/temp.<plat>/Release with
         # MSVC on Windows), so it cannot be recognised afterwards by its parent directory.
-        explicit = (self.build_temp is not None
-                    or "build_temp" in self.distribution.get_option_dict("build"))
+        self._explicit_temp = (self.build_temp is not None
+                               or "build_temp" in self.distribution.get_option_dict("build"))
         build_ext.finalize_options(self)
         self._own_temp = None
-        if not explicit:
-            # The default build/temp.* is replaced by a fresh directory outside the source tree: a
-            # synced checkout (Dropbox, OneDrive) locks files under build/ during the link step and
-            # carries build/ to other machines. An explicit --build-temp is kept.
-            self._own_temp = self.build_temp = tempfile.mkdtemp(prefix="shakermaker-build-")
 
     def run(self):
         if self.extensions:
             check_toolchain()
         self._failed_optional = set()
+        if not self._explicit_temp:
+            # The default build/temp.* is replaced by a fresh directory outside the source tree: a
+            # synced checkout (Dropbox, OneDrive) locks files under build/ during the link step and
+            # carries build/ to other machines. An explicit --build-temp is kept. Created here and
+            # not in finalize_options, so that commands that only finalize build_ext (egg_info, as
+            # pip runs it for the metadata) leave no empty directory behind.
+            self._own_temp = self.build_temp = tempfile.mkdtemp(prefix="shakermaker-build-")
         build_ext.run(self)
-        if self._own_temp:                                    # only after a successful build
-            shutil.rmtree(self._own_temp, ignore_errors=True)
+        if self._own_temp:
+            if self._failed_optional:
+                # keep the meson logs of the failed optional module for reading
+                print(f"[f2py] build directory kept for the logs of {', '.join(sorted(self._failed_optional))}: "
+                      f"{self._own_temp}", flush=True)
+            else:
+                shutil.rmtree(self._own_temp, ignore_errors=True)
 
     def copy_extensions_to_source(self):
         # the --inplace copy step (run() above, after build_extensions()) iterates every
