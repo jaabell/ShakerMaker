@@ -65,7 +65,11 @@ Other sources:
   `check_database` refuse another version or an unstamped file (the campaign
   check), and the resume fingerprint of `stage2_freq` hashes every attribute
   of the map's `tensor` group, the stamp included
-  (`tests/engine/test_gf_db_version.py`). Stage 2 takes the stored source
+  (`tests/engine/test_gf_db_version.py`). A Stage 2 run interrupted before the
+  upgrade still resumes on the same database: the file keeps its attributes, so
+  the fingerprint does not change. A database stamped in the GF file only (the
+  first ones of version 2) counts as stamped. `gf_db_version` with `stage` 0 or 1 raises
+  `ValueError`. Stage 2 takes the stored source
   level within `DEPTH_MATCH_KM` = 1e-6 km of each source depth
   (`gf_database.grid_lookup`, both Stage 2 paths): a database written under
   numpy 1.26 has levels 6.9e-8 km off the depths a numpy 2 script computes
