@@ -124,11 +124,13 @@ def _kernel2():
 
 
 def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., tmax=100.,
-                  writer=None, writer_mode='progressive', showProgress=True, receiver_block=None):
+                  writer=None, writer_mode='progressive', showProgress=True, receiver_block=None,
+                  gf_db_version=None):
     """Stage 2 of the tensor scheme (virtual source-depth nodes, then distance per receiver).
 
     receiver_block: receivers per block, from the resource plan (shakermaker/planner.py);
-    None keeps 1 GiB of output buffers per process.
+    None keeps 1 GiB of output buffers per process. gf_db_version: the database version
+    required, checked with the other Stage 1 parameters (None: any).
     """
     from scipy.signal import fftconvolve
     from shakermaker import shakermaker as smod
@@ -142,7 +144,7 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
     gt = hm["tensor"]; order = int(gt.attrs["order"]); nkeep = int(gt.attrs["nkeep"])
     _require_hdf5plugin(gt.attrs.get("store", "zstd"))
     try:
-        check_database(gt, dt, nfft, tb, tmax)
+        check_database(gt, dt, nfft, tb, tmax, gf_db_version=gf_db_version, gf_attrs=dict(hg.attrs))
     except ValueError:
         hm.close(); hg.close()
         raise

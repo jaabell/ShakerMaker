@@ -56,12 +56,20 @@ Other sources:
   order (a distance gives the same result alone or with others, for any
   thread count). Within 2e-5 of the previous core, not bit-identical
   (`tests/engine/test_core_contracts.py`): databases built before and after
-  must not be mixed in one campaign. Stage 1 stamps the GF file with
-  `attrs['gf_db_version'] = GF_DATABASE_VERSION` (2, `gf_database.py`) and
-  `attrs['shakermaker_version']`; a file without them is of unknown version,
-  written by ShakerMaker ≤ 3.0.0 with either core, so it must not be mixed
-  with stamped databases either. Stage 2 reads stamped and unstamped files
-  alike (`tests/engine/test_gf_db_version.py`). Stage 2 takes the stored source
+  must not be mixed in one campaign. Stage 1 stamps the GF file and the
+  `tensor` group of the map file with `gf_db_version = GF_DATABASE_VERSION`
+  (2, `gf_database.py`) and `shakermaker_version`; a file without them is of
+  unknown version, written by ShakerMaker ≤ 3.0.0 with either core, so it
+  must not be mixed with stamped databases either. Stage 2 reads stamped and
+  unstamped files alike; `run_inter(stage=2, gf_db_version=2)` makes
+  `check_database` refuse another version or an unstamped file (the campaign
+  check), and the resume fingerprint of `stage2_freq` hashes every attribute
+  of the map's `tensor` group, the stamp included
+  (`tests/engine/test_gf_db_version.py`). A Stage 2 run interrupted before the
+  upgrade still resumes on the same database: the file keeps its attributes, so
+  the fingerprint does not change. A database stamped in the GF file only (the
+  first ones of version 2) counts as stamped. `gf_db_version` with `stage` 0 or 1 raises
+  `ValueError`. Stage 2 takes the stored source
   level within `DEPTH_MATCH_KM` = 1e-6 km of each source depth
   (`gf_database.grid_lookup`, both Stage 2 paths): a database written under
   numpy 1.26 has levels 6.9e-8 km off the depths a numpy 2 script computes

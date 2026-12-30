@@ -601,6 +601,7 @@ class ShakerMaker:
                   resume=False,
                   backend=None,
                   ruptures=None,
+                  gf_db_version=None,
                   # General
                   verbose=False,
                   debugMPI=False,
@@ -697,6 +698,11 @@ class ShakerMaker:
         summed in one pass over the database, in place of the model's source and
         ``writer``; every rupture has the point sources of the model at the same
         positions, with its own mechanism, rupture time and source time function.
+        ``gf_db_version`` (``stage=2``): the version the Stage 1 database must carry
+        (``gf_database.GF_DATABASE_VERSION`` for one written by this release); Stage 2
+        raises ValueError on another version or on an unstamped file (ShakerMaker
+        <= 3.0.0), so a campaign does not mix databases of different cores. None: any.
+        ValueError with ``stage`` 0 or 1, which read no database.
         """
         if scheme != 'tensor':
             raise ValueError(f"run_inter: scheme={scheme!r} is not available; only scheme='tensor' remains")
@@ -718,6 +724,8 @@ class ShakerMaker:
                 raise ValueError("ruptures carry their own writers: pass writer=None")
             if len(ruptures) == 0:
                 raise ValueError("ruptures is empty")
+        if gf_db_version is not None and stage in (0, 1):
+            raise ValueError(f"gf_db_version is checked by Stage 2: it has no effect with stage={stage}")
         if on_unresolved not in ('raise', 'warn'):
             raise ValueError(f"on_unresolved must be 'raise' or 'warn', not {on_unresolved!r}")
         if freq_cut is None:
@@ -788,12 +796,12 @@ class ShakerMaker:
                 stage2_freq(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                             writer=writer, writer_mode=writer_mode, precision=precision,
                             node_spectrum=node_spectrum, resume=resume, ruptures=ruptures, backend=backend,
-                            plan=run_plan, showProgress=showProgress)
+                            plan=run_plan, showProgress=showProgress, gf_db_version=gf_db_version)
             elif stage in (2, 'all'):
                 from shakermaker.stage2_time import stage2_tensor
                 stage2_tensor(self, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                               writer=writer, writer_mode=writer_mode, showProgress=showProgress,
-                              receiver_block=run_plan["stage2"]["receiver_block"])
+                              receiver_block=run_plan["stage2"]["receiver_block"], gf_db_version=gf_db_version)
             if rank == 0 and showProgress:
                 print(f"run_inter (tensor) stage={stage}: {perf_counter() - t_all:.1f} s", flush=True)
             if rank == 0 and n_unres:

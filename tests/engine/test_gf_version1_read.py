@@ -34,7 +34,7 @@ def _as_version1(src, dst, shift):
         del hg.attrs["gf_db_version"], hg.attrs["shakermaker_version"]
     with h5py.File(dst + "_map.h5", "r+") as hm:
         gt = hm["tensor"]
-        del gt.attrs["nfft"], gt.attrs["tb"]
+        del gt.attrs["nfft"], gt.attrs["tb"], gt.attrs["gf_db_version"], gt.attrs["shakermaker_version"]
         for gi in range(int(gt.attrs["ngrids"])):
             g = gt[f"g{gi}"]
             g["zs"][...] = g["zs"][:] + shift

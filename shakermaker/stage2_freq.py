@@ -335,10 +335,12 @@ def fft_size(dt, tmin, tmax, nkeep, nstored, q, stf_duration):
 
 def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., tmax=100.,
                 writer=None, writer_mode='progressive', precision='complex64', node_spectrum='truncated',
-                bins='band', plan=None, resume=False, ruptures=None, backend='cpu', showProgress=True):
+                bins='band', plan=None, resume=False, ruptures=None, backend='cpu', showProgress=True,
+                gf_db_version=None):
     """Stage 2 of the tensor scheme in the frequency domain (see the module docstring).
 
-    precision: 'complex64' or 'complex128' (node spectra and receiver accumulation);
+    gf_db_version: the database version required, checked with the other Stage 1 parameters
+    (None: any); precision: 'complex64' or 'complex128' (node spectra and receiver accumulation);
     node_spectrum: 'truncated' or 'direct'; bins: 'band' (up to 1.4 freq_cut) or 'all'
     (up to the Nyquist of the decimated database); plan: the resource plan of run_inter
     (receivers per process, checkpoint interval, ruptures per pass), defaults without it;
@@ -373,7 +375,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
             c = stage2_freq(model, h5_database_name, dt=dt, nfft=nfft, tb=tb, tmin=tmin, tmax=tmax,
                             writer_mode=writer_mode, precision=precision, node_spectrum=node_spectrum,
                             bins=bins, plan=plan, resume=resume, ruptures=ruptures[k:k + per_pass],
-                            backend=backend, showProgress=showProgress)
+                            backend=backend, showProgress=showProgress, gf_db_version=gf_db_version)
         return c
     if backend == 'gpu' and len(ruptures) > 1:
         raise ValueError("backend='gpu' sums one rupture per pass (plan ruptures_per_pass=1)")
@@ -390,7 +392,7 @@ def stage2_freq(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0., t
     hg = h5py.File(h5_database_name.replace('.h5', '') + '_gf.h5', 'r', locking=False)
     gt = hm["tensor"]; order = int(gt.attrs["order"]); nkeep = int(gt.attrs["nkeep"])
     try:
-        check_database(gt, dt, nfft, tb, tmax)
+        check_database(gt, dt, nfft, tb, tmax, gf_db_version=gf_db_version, gf_attrs=dict(hg.attrs))
     except ValueError:
         hm.close(); hg.close()
         raise
