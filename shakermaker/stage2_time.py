@@ -17,7 +17,8 @@ import numpy as np
 
 from shakermaker.core_calls import _STFCache, _subtrav_t0
 from shakermaker.gf_database import COMPS, _require_hdf5plugin, check_database, decimation, grid_lookup, stencil, stencil4
-from shakermaker.perf import _perf_dump, _timed_write
+from shakermaker.perf import _timed_write
+from shakermaker.profiler import PROFILER
 
 _FUSED = [None]
 
@@ -379,5 +380,5 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
     if rank == 0 and showProgress:
         print(f"[Stage 2 tensor] {nsta} stations x {nsrc} sources: {total:.1f} s (read {c['read']:.1f}, "
               f"combine {c['combine']:.1f}, conv {c['conv']:.1f}, add {c['add']:.1f})", flush=True)
-    _perf_dump("stage2_tensor", {k: [v] for k, v in c.items()}, total)
+    PROFILER.stage("stage2_time", c, total, units={"pair": nsta * nsrc, "receiver": nsta})
     return c

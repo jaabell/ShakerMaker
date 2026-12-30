@@ -75,9 +75,9 @@ def test_unresolved_warn_continues_and_counts(tmp_path, unresolved, capsys, monk
     perf = tmp_path / "perf"
     monkeypatch.setattr(sm_perf, "_PERF_JSON_DIR", str(perf))
     db = _stage1(tmp_path, on_unresolved='warn')
-    lines = [x for x in capsys.readouterr().out.splitlines() if x.strip()]
-    assert lines[-1].startswith("WARNING run_inter: 7 distance cells") and "50.0 %" in lines[-1]
-    rec = json.load(open(glob.glob(str(perf / "stage01_tensor_rank0000.json"))[0]))
+    lines = [x for x in capsys.readouterr().out.splitlines() if x.startswith("WARNING run_inter: 7 distance cells")]
+    assert len(lines) == 1 and "50.0 %" in lines[0]       # the profile prints after it
+    rec = json.load(open(glob.glob(str(perf / "stage1_gf_rank0000.json"))[0]))
     assert rec["unresolved_cells"] == 7 and rec["unresolved_max_error"] == pytest.approx(0.5)
     with h5py.File(db + "_map.h5", "r") as hm:
         assert hm["tensor"].attrs["stat_unresolved_cells"] == 7

@@ -24,6 +24,7 @@ __pycache__/
 # Simulation outputs (large binaries, regenerate by running the examples)
 *.h5drm
 *.h5drm.vmax.json
+*.smprof.h5
 examples/**/drm_*_output/
 
 # Outputs written by the examples when run (e.g. by examples/run_all_smoke.py)

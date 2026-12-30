@@ -404,15 +404,19 @@ def stage01_tensor(model, h5_database_name, fk, tmax, delta_v_rec=1e-5, dz_src0=
 
     # ---------------- worker side -----------------------------------------
     if use_mpi and nprocs > 1 and rank > 0:
+        seconds_core, calls = 0.0, 0
         while True:
             task = comm.recv(source=0, tag=TAG_TASK)
             if task is None:
                 break
             tid, zs, zr, xs, *xm = task
-            comm.send((tid, core_call(zs, zr, xs, *xm)), dest=0, tag=TAG_RES)
+            t1 = perf_counter()
+            res = core_call(zs, zr, xs, *xm)
+            seconds_core += perf_counter() - t1; calls += 1
+            comm.send((tid, res), dest=0, tag=TAG_RES)
         comm.Barrier()
         comm.Barrier()                       # rank 0 has written the database
-        return
+        return dict(seconds_core=seconds_core, calls=calls)     # this worker's own time inside the core
 
     # ---------------- coordinator (rank 0) --------------------------------
     if src_levels == "exact":
