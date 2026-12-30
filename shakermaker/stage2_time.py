@@ -144,7 +144,7 @@ def stage2_tensor(model, h5_database_name, dt=0.05, nfft=4096, tb=1000, tmin=0.,
     gt = hm["tensor"]; order = int(gt.attrs["order"]); nkeep = int(gt.attrs["nkeep"])
     _require_hdf5plugin(gt.attrs.get("store", "zstd"))
     try:
-        check_database(gt, dt, nfft, tb, tmax, gf_db_version=gf_db_version)
+        check_database(gt, dt, nfft, tb, tmax, gf_db_version=gf_db_version, gf_attrs=dict(hg.attrs))
     except ValueError:
         hm.close(); hg.close()
         raise
