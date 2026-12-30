@@ -702,6 +702,7 @@ class ShakerMaker:
         (``gf_database.GF_DATABASE_VERSION`` for one written by this release); Stage 2
         raises ValueError on another version or on an unstamped file (ShakerMaker
         <= 3.0.0), so a campaign does not mix databases of different cores. None: any.
+        ValueError with ``stage`` 0 or 1, which read no database.
         """
         if scheme != 'tensor':
             raise ValueError(f"run_inter: scheme={scheme!r} is not available; only scheme='tensor' remains")
@@ -723,6 +724,8 @@ class ShakerMaker:
                 raise ValueError("ruptures carry their own writers: pass writer=None")
             if len(ruptures) == 0:
                 raise ValueError("ruptures is empty")
+        if gf_db_version is not None and stage in (0, 1):
+            raise ValueError(f"gf_db_version is checked by Stage 2: it has no effect with stage={stage}")
         if on_unresolved not in ('raise', 'warn'):
             raise ValueError(f"on_unresolved must be 'raise' or 'warn', not {on_unresolved!r}")
         if freq_cut is None:
