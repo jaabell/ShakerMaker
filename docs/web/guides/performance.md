@@ -732,7 +732,8 @@ What is printed, and stored, per run:
   rank 0, which makes none, keeps `dispatch` (sending tasks, receiving
   results, selecting the distances); a counter one rank keeps (`dispatch`,
   `write`, `recv`, `wstation`) is marked `rank 0 only` instead of being read
-  as an imbalance;
+  as an imbalance. When the ruptures need several passes of `stage2_freq`, the
+  passes add up in one stage and `passes` counts them;
 - the total, the peak resident memory per rank (maximum and mean; Linux,
   macOS and Windows);
 - the planner's estimate of each stage next to the measured time, and their
