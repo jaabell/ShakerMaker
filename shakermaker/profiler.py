@@ -119,6 +119,25 @@ def _reduce(keys, table):
     return reduced
 
 
+def _merge(old, new):
+    """One stage out of two calls with the same name (the passes of a multi-pass Stage 2).
+
+    Counters, wall time and units add up rank by rank; the extra scalars of the first
+    pass are kept and 'passes' counts the calls."""
+    rows = [{k: a.get(k, 0.0) + b.get(k, 0.0) for k in {**a, **b}}
+            for a, b in zip(*([dict(zip(st["columns"], r)) for r in st["ranks"]] for st in (old, new)))]
+    keys, table = _table(rows)
+    units = {k: old["units"].get(k, 0) + new["units"].get(k, 0) for k in {**old["units"], **new["units"]}}
+    return _stage(old["name"], keys, table, units, {**new["extra"], **old["extra"], "passes": old["extra"].get("passes", 1) + 1})
+
+
+def _stage(name, keys, table, units, extra):
+    """The entry of a stage in the record, from its rank x counter table ('wall' last)."""
+    walls = table[:, -1]
+    return dict(name=name, wall_s=float(walls.max()), wall_mean_s=float(walls.mean()),
+                counters=_reduce(keys, table), columns=keys + ["wall"], ranks=table, units=units, extra=extra)
+
+
 def _fmt_time(seconds):
     if seconds >= 1.0:
         return f"{seconds:.3g} s"
@@ -192,12 +211,14 @@ class Profiler:
     def stage(self, name, counters, wall, units=None, extra=None):
         """Collective. counters: {name: seconds} of this rank (floats or 1-element arrays);
         wall: this rank's wall time of the stage; units: {unit: count} for the cost per
-        unit; extra: scalars stored with the stage (rank 0's values are kept)."""
+        unit; extra: scalars stored with the stage (rank 0's values are kept). A stage called
+        again in the same run (one call per pass of the ruptures) adds to its first entry."""
         from shakermaker import perf
         smod = _mpi()
         if self.enabled and self.deep and smod.rank == 0:
             for k, v in perf._PERF_EXTRA.items():          # the write timeline, kept by _perf_timeline
-                self.series[f"{name}/{k}"] = np.asarray(v)
+                key, v = f"{name}/{k}", np.asarray(v)
+                self.series[key] = np.concatenate([self.series[key], v]) if key in self.series else v
         perf._perf_dump(name, {k: np.atleast_1d(np.asarray(v, dtype=float)) for k, v in counters.items()}, wall, extra)
         if not self.enabled:
             return
@@ -210,11 +231,13 @@ class Profiler:
         if smod.rank != 0:
             return
         keys, table = _table(rows)                       # nprocs x (ncounters + 1), by counter name
-        walls = table[:, -1]
-        self.stages.append(dict(name=name, wall_s=float(walls.max()), wall_mean_s=float(walls.mean()),
-                                counters=_reduce(keys, table), columns=keys + ["wall"], ranks=table,
-                                units={k: int(v) for k, v in (units or {}).items() if v},
-                                extra={k: v for k, v in (extra or {}).items() if v is not None}))
+        new = _stage(name, keys, table, {k: int(v) for k, v in (units or {}).items() if v},
+                     {k: v for k, v in (extra or {}).items() if v is not None})
+        for i, st in enumerate(self.stages):
+            if st["name"] == name:
+                self.stages[i] = _merge(st, new)
+                return
+        self.stages.append(new)
 
     def add_series(self, name, values):
         """Rank 0, deep mode only: keep a per-level or per-receiver series with the run."""
@@ -278,32 +301,39 @@ def write_record(record, path):
         while run_id in runs:
             n += 1
             run_id = f"{record['run']}_{n}"
-        g = runs.create_group(run_id)
-        for k, v in record["header"].items():
-            g.attrs[k] = _attr(v)
-        g.create_dataset("peak_rss_mb", data=np.asarray(record["peak_rss_mb"], dtype=float))
-        total = max(record["header"]["wall_s"], 1e-12)
-        for st in record["stages"]:
-            gs = g.create_group(f"phases/{st['name']}")
-            gs.attrs["wall_s"] = st["wall_s"]
-            gs.attrs["wall_mean_s"] = st["wall_mean_s"]
-            gs.attrs["share"] = st["wall_s"] / total
-            if st["units"]:
-                gs.attrs["units"] = list(st["units"])
-                gs.attrs["n_units"] = np.array(list(st["units"].values()), dtype=np.int64)
-                gs.attrs["s_per_unit"] = np.array([st["wall_s"] / n for n in st["units"].values()])
-            for k, v in st["extra"].items():
-                gs.attrs[k] = _attr(v)
-            for k, r in st["counters"].items():
-                gc = gs.create_group(k)
-                for kk, vv in r.items():
-                    gc.attrs[kk] = vv
-                gc.attrs["share"] = r["wall_max"] / total
-            gr = g.create_dataset(f"ranks/{st['name']}", data=np.asarray(st["ranks"], dtype=float))
-            gr.attrs["columns"] = list(st["columns"])
-        for k, v in record["series"].items():
-            g.create_dataset(f"series/{k}", data=np.asarray(v))
+        try:
+            _write_run(runs.create_group(run_id), record)
+        except Exception:
+            del runs[run_id]                       # no half-written run is left as the newest
+            raise
     return f"{path}:/runs/{run_id}"
+
+
+def _write_run(g, record):
+    for k, v in record["header"].items():
+        g.attrs[k] = _attr(v)
+    g.create_dataset("peak_rss_mb", data=np.asarray(record["peak_rss_mb"], dtype=float))
+    total = max(record["header"]["wall_s"], 1e-12)
+    for st in record["stages"]:
+        gs = g.create_group(f"phases/{st['name']}")
+        gs.attrs["wall_s"] = st["wall_s"]
+        gs.attrs["wall_mean_s"] = st["wall_mean_s"]
+        gs.attrs["share"] = st["wall_s"] / total
+        if st["units"]:
+            gs.attrs["units"] = list(st["units"])
+            gs.attrs["n_units"] = np.array(list(st["units"].values()), dtype=np.int64)
+            gs.attrs["s_per_unit"] = np.array([st["wall_s"] / n for n in st["units"].values()])
+        for k, v in st["extra"].items():
+            gs.attrs[k] = _attr(v)
+        for k, r in st["counters"].items():
+            gc = gs.create_group(k)
+            for kk, vv in r.items():
+                gc.attrs[kk] = vv
+            gc.attrs["share"] = r["wall_max"] / total
+        gr = g.create_dataset(f"ranks/{st['name']}", data=np.asarray(st["ranks"], dtype=float))
+        gr.attrs["columns"] = list(st["columns"])
+    for k, v in record["series"].items():
+        g.create_dataset(f"series/{k}", data=np.asarray(v))
 
 
 def read_record(path, run=None):
