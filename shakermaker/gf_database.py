@@ -821,18 +821,20 @@ def grid_lookup(grids, zr_lev):
     return grid_of
 
 
-def check_database(gt, dt, nfft, tb, tmax, gf_db_version=None):
+def check_database(gt, dt, nfft, tb, tmax, gf_db_version=None, gf_attrs=None):
     """Raise ValueError when the Stage 2 parameters do not match the Stage 1 database.
 
     ``gt`` is the ``tensor`` group of the map file. dt, nfft and tb must be the values Stage 1 used;
     tmax may be shorter than the database's but not longer. Attributes a database written by an
     older version lacks (nfft, tb) are not checked. ``gf_db_version``, when given, is the version
     the database must carry (a campaign check): an unstamped file, written by ShakerMaker <= 3.0.0,
-    never matches it.
+    never matches it. ``gf_attrs``: the attributes of the GF file, read when the map has no stamp
+    (the first databases of version 2 carry it in the GF file only).
     """
     bad = []
     if gf_db_version is not None:
-        have = int(gt.attrs["gf_db_version"]) if "gf_db_version" in gt.attrs else None
+        stamp = gt.attrs.get("gf_db_version", (gf_attrs or {}).get("gf_db_version"))
+        have = int(stamp) if stamp is not None else None
         if have != int(gf_db_version):
             bad.append(f"gf_db_version = {int(gf_db_version)} (database "
                        + (f"{have}" if have is not None else "unstamped, written by ShakerMaker <= 3.0.0") + ")")
