@@ -4,7 +4,8 @@ run_inter on the small model of run_inter_common with the profiler on writes one
 per run to the record next to the output, with the phases and counters the stages keep;
 the motions are bit-identical to a run with the profiler off (the default), which writes
 nothing; the record reads back, prints and compares; deep mode keeps the write timeline;
-ranks with different counters line up by name; showProgress=False prints no tree."""
+ranks with different counters line up by name; showProgress=False prints no tree; the
+passes of a multi-pass Stage 2 add up to one stage."""
 
 import os
 
@@ -135,6 +136,40 @@ def test_counters_kept_by_one_rank_are_not_an_imbalance():
                stages=[dict(name="stage1_gf", wall_s=5.0, wall_mean_s=4.925, counters=r, units={}, extra={})])
     text = prof.format_record(rec)
     assert "dispatch                   4.00" in text and "rank 0 only" in text and "slowest" not in text
+
+
+def test_passes_of_a_stage_add_up_rank_by_rank():
+    a = prof._stage("s", *prof._table([dict(read=1.0, wall=3.0), dict(read=2.0, wall=2.0)]), {"pair": 5}, {"nf": 7})
+    b = prof._stage("s", *prof._table([dict(read=1.0, wall=1.0), dict(up=0.5, wall=4.0)]), {"pair": 5}, {"nf": 8})
+    s = prof._merge(prof._merge(a, b), b)
+    assert s["columns"] == ["read", "up", "wall"] and s["ranks"].tolist() == [[3.0, 0.0, 5.0], [2.0, 1.0, 10.0]]
+    assert s["wall_s"] == 10.0 and s["units"] == {"pair": 15} and s["extra"] == {"nf": 7, "passes": 3}
+
+
+def test_two_passes_of_stage2_freq_write_one_stage(runs, tmp_path, monkeypatch):
+    db = os.path.join(runs["off_dir"], "gf")
+    monkeypatch.setattr(prof.PROFILER, "mode", "deep")
+    monkeypatch.setenv("SM_PROFILE_FILE", str(tmp_path / "two.smprof.h5"))
+    m = _model()
+    ws = [_Capture(str(tmp_path / f"r{k}")) for k in range(2)]
+    m.run_inter(stage=2, h5_database_name=db, scheme="tensor", stage2="freq", backend="cpu",
+                ruptures=[(m._source, w) for w in ws], resources={"mem_gb": 0.003}, **KW)       # one rupture per pass
+    rec = prof.read_record(str(tmp_path / "two.smprof.h5"))
+    assert [s["name"] for s in rec["stages"]] == ["stage2_freq"]
+    st = rec["stages"][0]
+    assert st["extra"]["passes"] == 2 and st["units"]["pair"] == 2 * 12 * 137
+    assert rec["series"]["stage2_freq/write_timeline"].shape == (2 * 137, 3)
+    assert _same(ws[0].data, ws[1].data)
+
+
+def test_a_failed_write_leaves_no_run(tmp_path):
+    path = str(tmp_path / "bad.smprof.h5")
+    st = prof._stage("s", *prof._table([dict(read=1.0, wall=1.0)]), {}, {})
+    rec = dict(run="x", header=dict(wall_s=1.0), stages=[st, st], series={}, peak_rss_mb=[1.0])
+    with pytest.raises(ValueError):                                        # the same stage twice
+        prof.write_record(rec, path)
+    with h5py.File(path, "r") as f:
+        assert len(f["runs"]) == 0
 
 
 def test_show_false_writes_the_record_without_printing(tmp_path, capsys):
